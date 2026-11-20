@@ -1,0 +1,145 @@
+import type Database from 'better-sqlite3'
+import type { MediaType, ProgressRow, ProgressState } from '../domain/progress'
+
+export interface ContinueItem {
+  metaId: string
+  type: MediaType
+  season: number | null
+  episode: number | null
+  episodeTitle: string | null
+  positionMs: number
+  durationMs: number
+  updatedAt: string
+}
+
+interface ProgressDbRow {
+  token_id: number
+  video_id: string
+  meta_id: string
+  type: MediaType
+  season: number | null
+  episode: number | null
+  episode_title: string | null
+  position_ms: number
+  duration_ms: number
+  state: ProgressState
+  updated_at: string
+}
+
+interface ContinueDbRow {
+  meta_id: string
+  type: MediaType
+  season: number | null
+  episode: number | null
+  episode_title: string | null
+  position_ms: number
+  duration_ms: number
+  updated_at: string
+}
+
+function toProgressRow(row: ProgressDbRow): ProgressRow {
+  return {
+    tokenId: row.token_id,
+    videoId: row.video_id,
+    metaId: row.meta_id,
+    type: row.type,
+    season: row.season,
+    episode: row.episode,
+    episodeTitle: row.episode_title,
+    positionMs: row.position_ms,
+    durationMs: row.duration_ms,
+    state: row.state,
+    updatedAt: row.updated_at,
+  }
+}
+
+function toContinueItem(row: ContinueDbRow): ContinueItem {
+  return {
+    metaId: row.meta_id,
+    type: row.type,
+    season: row.season,
+    episode: row.episode,
+    episodeTitle: row.episode_title,
+    positionMs: row.position_ms,
+    durationMs: row.duration_ms,
+    updatedAt: row.updated_at,
+  }
+}
+
+export function upsertProgress(db: Database.Database, row: ProgressRow): void {
+  db.prepare(`
+    INSERT INTO progress (
+      token_id, video_id, meta_id, type, season, episode, episode_title,
+      position_ms, duration_ms, state, updated_at
+    ) VALUES (
+      @tokenId, @videoId, @metaId, @type, @season, @episode, @episodeTitle,
+      @positionMs, @durationMs, @state, @updatedAt
+    )
+    ON CONFLICT(token_id, video_id) DO UPDATE SET
+      meta_id = excluded.meta_id,
+      type = excluded.type,
+      season = excluded.season,
+      episode = excluded.episode,
+      episode_title = excluded.episode_title,
+      position_ms = excluded.position_ms,
+      duration_ms = excluded.duration_ms,
+      state = excluded.state,
+      updated_at = excluded.updated_at
+  `).run(row)
+}
+
+export function getProgress(
+  db: Database.Database,
+  tokenId: number,
+  videoId: string,
+): ProgressRow | null {
+  const row = db.prepare(`
+    SELECT token_id, video_id, meta_id, type, season, episode, episode_title,
+      position_ms, duration_ms, state, updated_at
+    FROM progress
+    WHERE token_id = ? AND video_id = ?
+  `).get(tokenId, videoId) as ProgressDbRow | undefined
+
+  return row ? toProgressRow(row) : null
+}
+
+export function listContinueWatching(
+  db: Database.Database,
+  tokenId: number,
+  limit = 50,
+): ContinueItem[] {
+  const rows = db.prepare(`
+    SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, updated_at
+    FROM (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY meta_id ORDER BY updated_at DESC) AS rn
+      FROM progress
+      WHERE token_id = @tokenId
+        AND state = 'in_progress'
+        AND duration_ms > 0
+        AND (position_ms >= 60000 OR position_ms * 100 >= duration_ms * 2)
+    ) WHERE rn = 1
+    ORDER BY updated_at DESC
+    LIMIT @limit
+  `).all({ tokenId, limit }) as ContinueDbRow[]
+
+  return rows.map(toContinueItem)
+}
+
+export function listRecent(
+  db: Database.Database,
+  tokenId: number,
+  limit = 100,
+): ContinueItem[] {
+  const rows = db.prepare(`
+    SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, updated_at
+    FROM (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY meta_id ORDER BY updated_at DESC) AS rn
+      FROM progress
+      WHERE token_id = @tokenId
+    ) WHERE rn = 1
+    ORDER BY updated_at DESC
+    LIMIT @limit
+  `).all({ tokenId, limit }) as ContinueDbRow[]
+
+  return rows.map(toContinueItem)
+}
