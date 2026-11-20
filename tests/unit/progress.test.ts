@@ -45,6 +45,27 @@ describe('applyPlayerEvent', () => {
     const next = applyPlayerEvent(prev, { ...base, videoId: 'tt1', action: 'pause', positionMs: 1_800_000, durationMs: 6_000_000 })
     expect(next?.positionMs).toBe(3_000_000)
   })
+  it('mengabaikan pause berposisi rendah yang datang terlambat', () => {
+    const prev = row({ positionMs: 3_600_000, durationMs: 6_000_000 })
+    const next = applyPlayerEvent(prev, {
+      ...base, videoId: 'tt1', action: 'pause', positionMs: 180_000, durationMs: 6_000_000,
+    })
+    expect(next).toMatchObject({ state: 'in_progress', positionMs: 3_600_000 })
+  })
+  it('tidak menurunkan watched pada stop berposisi rendah yang terlambat', () => {
+    const prev = row({ positionMs: 6_000_000, durationMs: 6_000_000, state: 'watched' })
+    const next = applyPlayerEvent(prev, {
+      ...base, videoId: 'tt1', action: 'stop', positionMs: 180_000, durationMs: 6_000_000,
+    })
+    expect(next).toMatchObject({ state: 'watched', positionMs: 6_000_000 })
+  })
+  it('membatasi progres lama bila durasi berubah menjadi lebih pendek', () => {
+    const prev = row({ positionMs: 5_000_000, durationMs: 6_000_000 })
+    const next = applyPlayerEvent(prev, {
+      ...base, videoId: 'tt1', action: 'pause', positionMs: 2_000_000, durationMs: 3_000_000,
+    })
+    expect(next).toMatchObject({ positionMs: 3_000_000, durationMs: 3_000_000, state: 'watched' })
+  })
   it('mengabaikan durasi nol tanpa merusak progres', () => {
     const prev = row({ positionMs: 600_000, durationMs: 6_000_000 })
     expect(applyPlayerEvent(prev, { ...base, videoId: 'tt1', action: 'stop', positionMs: 900_000, durationMs: 0 })).toBe(prev)

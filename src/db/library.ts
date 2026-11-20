@@ -7,9 +7,15 @@ import type { MetaVideo } from '../metadata/types'
 interface MetaMarkRow {
   token_id: number
   state: MetaMarkState
+  updated_at: string
 }
 
 export type MetaMarkState = 'watched' | 'unwatched'
+
+export interface MetaMarkRecord {
+  state: MetaMarkState
+  updatedAt: string
+}
 
 export function setLibraryState(
   db: Database.Database,
@@ -48,11 +54,31 @@ export function getMetaMark(
   tokenId: number,
   metaId: string,
 ): MetaMarkState | null {
-  const row = db.prepare(`
-    SELECT state FROM meta_marks WHERE token_id = ? AND meta_id = ?
-  `).get(tokenId, metaId) as { state: MetaMarkState } | undefined
+  return getMetaMarkRecord(db, tokenId, metaId)?.state ?? null
+}
 
-  return row?.state ?? null
+export function getMetaMarkRecord(
+  db: Database.Database,
+  tokenId: number,
+  metaId: string,
+): MetaMarkRecord | null {
+  const row = db.prepare(`
+    SELECT state, updated_at FROM meta_marks WHERE token_id = ? AND meta_id = ?
+  `).get(tokenId, metaId) as { state: MetaMarkState; updated_at: string } | undefined
+
+  return row ? { state: row.state, updatedAt: row.updated_at } : null
+}
+
+export function listMetaMarks(db: Database.Database, tokenId: number): Array<MetaMarkRecord & { metaId: string }> {
+  const rows = db.prepare(`
+    SELECT meta_id, state, updated_at FROM meta_marks WHERE token_id = ?
+  `).all(tokenId) as Array<{ meta_id: string; state: MetaMarkState; updated_at: string }>
+
+  return rows.map((row) => ({
+    metaId: row.meta_id,
+    state: row.state,
+    updatedAt: row.updated_at,
+  }))
 }
 
 export function clearMetaMark(db: Database.Database, tokenId: number, metaId: string): void {
@@ -65,9 +91,12 @@ function applyMarkToVideo(
   metaId: string,
   state: ProgressState,
   video: MetaVideo,
-  now: string,
+  markedAt: string,
 ): void {
   const prev = getProgress(db, tokenId, video.id)
+  if (prev && prev.updatedAt >= markedAt) {
+    return
+  }
   const durationMs = prev?.durationMs ?? 0
   const parsed = parseVideoId(video.id)
 
@@ -82,7 +111,7 @@ function applyMarkToVideo(
     positionMs: state === 'watched' ? durationMs : 0,
     durationMs,
     state,
-    updatedAt: now,
+    updatedAt: markedAt,
   })
 }
 
@@ -97,14 +126,14 @@ export function expandMetaMarks(
   }
 
   const marks = db.prepare(`
-    SELECT token_id, state FROM meta_marks WHERE meta_id = ?
+    SELECT token_id, state, updated_at FROM meta_marks WHERE meta_id = ?
   `).all(metaId) as MetaMarkRow[]
 
   const expand = db.transaction(() => {
     for (const mark of marks) {
       const progressState: ProgressState = mark.state === 'watched' ? 'watched' : 'in_progress'
       for (const video of videos) {
-        applyMarkToVideo(db, mark.token_id, metaId, progressState, video, now)
+        applyMarkToVideo(db, mark.token_id, metaId, progressState, video, mark.updated_at || now)
       }
       clearMetaMark(db, mark.token_id, metaId)
     }

@@ -122,6 +122,14 @@ export function listContinueWatching(
         AND duration_ms > 0
         AND (position_ms >= 60000 OR position_ms * 100 >= duration_ms * 2)
         AND (@type IS NULL OR type = @type)
+        AND NOT EXISTS (
+          SELECT 1
+          FROM meta_marks
+          WHERE meta_marks.token_id = progress.token_id
+            AND meta_marks.meta_id = progress.meta_id
+            AND meta_marks.state = 'watched'
+            AND progress.updated_at <= meta_marks.updated_at
+        )
     ) WHERE rn = 1
     ORDER BY updated_at DESC
     LIMIT @limit

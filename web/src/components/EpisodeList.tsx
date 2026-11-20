@@ -58,6 +58,12 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                   )
                 })}
               </div>
+            ) : data.item.state ? (
+              <p className="empty-inline">
+                {data.item.state === 'watched'
+                  ? 'Serial ini ditandai selesai. Progres episode akan dilengkapi saat metadata tersedia.'
+                  : 'Serial ini ditandai belum ditonton.'}
+              </p>
             ) : (
               <p className="empty-inline">Belum ada detail episode untuk judul ini.</p>
             )}

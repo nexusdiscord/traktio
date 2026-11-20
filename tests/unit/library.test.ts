@@ -117,6 +117,60 @@ describe('library events', () => {
     expect(getProgress(db, 1, 'tt1:1:1')?.state).toBe('watched')
   })
 
+  it('mempertahankan perubahan episode yang lebih baru dari mark series tertunda', async () => {
+    let resolveMetadata!: (value: MetaInfo | null) => void
+    const pending = new Promise<MetaInfo | null>((resolve) => { resolveMetadata = resolve })
+    const base = makeDeps(async () => null)
+    const deps: Deps = {
+      ...base,
+      metadata: { ensure: () => pending, getCached: () => null },
+    }
+    const wholeSeries = applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'watched', videoIds: [], now: '2026-11-19T09:00:00.000Z',
+    })
+
+    await applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'unwatched',
+      videoIds: ['tt1:1:2'], now: '2026-11-19T10:00:00.000Z',
+    })
+    resolveMetadata(meta)
+    await wholeSeries
+
+    expect(getProgress(db, 1, 'tt1:1:1')?.state).toBe('watched')
+    expect(getProgress(db, 1, 'tt1:1:2')).toMatchObject({
+      state: 'in_progress',
+      positionMs: 0,
+      updatedAt: '2026-11-19T10:00:00.000Z',
+    })
+    expect(getMetaMark(db, 1, 'tt1')).toBeNull()
+  })
+
+  it('menggunakan mark series terbaru saat metadata request selesai terbalik', async () => {
+    const resolvers: Array<(value: MetaInfo | null) => void> = []
+    const base = makeDeps(async () => null)
+    const deps: Deps = {
+      ...base,
+      metadata: {
+        ensure: () => new Promise((resolve) => resolvers.push(resolve)),
+        getCached: () => null,
+      },
+    }
+    const watched = applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'watched', videoIds: [], now: '2026-11-19T09:00:00.000Z',
+    })
+    const unwatched = applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'unwatched', videoIds: [], now: '2026-11-19T10:00:00.000Z',
+    })
+
+    resolvers[1](meta)
+    await unwatched
+    resolvers[0](meta)
+    await watched
+
+    expect(getProgress(db, 1, 'tt1:1:1')?.state).toBe('in_progress')
+    expect(getProgress(db, 1, 'tt1:1:2')?.state).toBe('in_progress')
+  })
+
   it('unwatched mengembalikan progres video ke awal', async () => {
     upsertProgress(db, progressRow())
     const deps = makeDeps(async () => null)

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, UnauthorizedError, type MeResponse } from '../api'
+import { tokenRevealAction } from '../tokenVisibility'
 
 interface ConfigureProps {
   navigate: (path: string) => void
@@ -66,6 +67,14 @@ export function Configure({ navigate }: ConfigureProps) {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function toggleReveal() {
+    if (tokenRevealAction(revealedToken) === 'hide') {
+      setRevealedToken('')
+      return
+    }
+    await reveal()
   }
 
   async function copyInstallUrl() {
@@ -156,8 +165,10 @@ export function Configure({ navigate }: ConfigureProps) {
         </div>
 
         <div className="configure-bottom">
-          <button className="text-button" onClick={reveal} disabled={busy}>
-            {revealedToken ? 'Sembunyikan token' : 'Tampilkan token untuk perangkat lain'}
+          <button className="text-button" onClick={toggleReveal} disabled={busy}>
+            {tokenRevealAction(revealedToken) === 'hide'
+              ? 'Sembunyikan token'
+              : 'Tampilkan token untuk perangkat lain'}
           </button>
           {revealedToken && <code className="revealed-token">{revealedToken}</code>}
           <button className="button button-secondary" onClick={() => navigate('/dashboard')}>Buka dashboard</button>

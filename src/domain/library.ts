@@ -1,5 +1,5 @@
 import type { Deps } from '../deps'
-import { clearMetaMark, setLibraryState, setMetaMark } from '../db/library'
+import { clearMetaMark, expandMetaMarks, setLibraryState, setMetaMark } from '../db/library'
 import { getProgress, upsertProgress } from '../db/progress'
 import { parseVideoId, type MediaType, type ProgressState } from './progress'
 
@@ -37,10 +37,10 @@ function setVideoState(
   })
 }
 
-export async function applyLibraryEvent(deps: Deps, event: LibraryEvent): Promise<void> {
+export function applyLibraryEvent(deps: Deps, event: LibraryEvent): Promise<void> {
   if (event.action === 'libraryAdd' || event.action === 'libraryRemove') {
     setLibraryState(deps.db, event.tokenId, event.metaId, event.action === 'libraryAdd', event.now)
-    return
+    return Promise.resolve()
   }
 
   const state: ProgressState = event.action === 'watched' ? 'watched' : 'in_progress'
@@ -48,24 +48,19 @@ export async function applyLibraryEvent(deps: Deps, event: LibraryEvent): Promis
     for (const videoId of event.videoIds) {
       setVideoState(deps, event, videoId, state)
     }
-    clearMetaMark(deps.db, event.tokenId, event.metaId)
-    return
+    return Promise.resolve()
   }
 
   if (event.type === 'movie') {
     setVideoState(deps, event, event.metaId, state)
     clearMetaMark(deps.db, event.tokenId, event.metaId)
-    return
+    return Promise.resolve()
   }
 
   setMetaMark(deps.db, event.tokenId, event.metaId, event.action, event.now)
-  const meta = await deps.metadata.ensure('series', event.metaId)
-  if (meta?.videos && meta.videos.length > 0) {
-    for (const video of meta.videos) {
-      setVideoState(deps, event, video.id, state)
+  return deps.metadata.ensure('series', event.metaId).then((meta) => {
+    if (meta?.videos && meta.videos.length > 0) {
+      expandMetaMarks(deps.db, event.metaId, meta.videos, event.now)
     }
-    clearMetaMark(deps.db, event.tokenId, event.metaId)
-    return
-  }
-
+  })
 }

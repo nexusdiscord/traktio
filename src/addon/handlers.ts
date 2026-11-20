@@ -4,7 +4,7 @@ import { getProgress, upsertProgress } from '../db/progress'
 import { findTokenIdByRawToken } from '../db/tokens'
 import type { Deps } from '../deps'
 import { applyLibraryEvent, type LibraryEvent } from '../domain/library'
-import { applyPlayerEvent, parseVideoId, type MediaType } from '../domain/progress'
+import { applyPlayerEvent, parseVideoId, type MediaType, type ProgressRow } from '../domain/progress'
 import { enrichInBackground } from '../metadata/service'
 import { getCatalogForToken } from './catalog'
 import { manifest } from './manifest'
@@ -43,6 +43,7 @@ export function createAddonInterface(deps: Deps): AddonInterface {
     if (!validMediaType(args.type) || !args.id || typeof args.id !== 'string') {
       return { success: false }
     }
+    const type: MediaType = args.type
     const extra = args.extra ?? {}
     const action = extra.action
     if (action !== 'start' && action !== 'pause' && action !== 'stop') {
@@ -62,29 +63,33 @@ export function createAddonInterface(deps: Deps): AddonInterface {
       const positionMs = parseMillis(extra.currentTime)
       const durationMs = parseMillis(extra.duration)
       const parsed = parseVideoId(args.id)
-      recordEvent(deps.db, {
-        tokenId,
-        resource: 'player',
-        action,
-        type: args.type,
-        metaId: parsed.metaId,
-        videoId: args.id,
-        positionMs,
-        durationMs,
-        createdAt: now,
+      let progress: ProgressRow | null = null
+      const persistEvent = deps.db.transaction(() => {
+        recordEvent(deps.db, {
+          tokenId,
+          resource: 'player',
+          action,
+          type,
+          metaId: parsed.metaId,
+          videoId: args.id,
+          positionMs,
+          durationMs,
+          createdAt: now,
+        })
+        progress = applyPlayerEvent(getProgress(deps.db, tokenId, args.id), {
+          tokenId,
+          videoId: args.id,
+          type,
+          action,
+          positionMs,
+          durationMs,
+          now,
+        })
+        if (progress) {
+          upsertProgress(deps.db, progress)
+        }
       })
-      const progress = applyPlayerEvent(getProgress(deps.db, tokenId, args.id), {
-        tokenId,
-        videoId: args.id,
-        type: args.type,
-        action,
-        positionMs,
-        durationMs,
-        now,
-      })
-      if (progress) {
-        upsertProgress(deps.db, progress)
-      }
+      persistEvent()
       enrichInBackground(deps.metadata, args.type, parsed.metaId)
       return { success: true }
     } catch (error) {
@@ -97,6 +102,7 @@ export function createAddonInterface(deps: Deps): AddonInterface {
     if (!validMediaType(args.type) || !args.id || typeof args.id !== 'string') {
       return { success: false }
     }
+    const type: MediaType = args.type
     const extra = args.extra ?? {}
     const action = extra.action
     if (action !== 'libraryAdd' && action !== 'libraryRemove' &&
@@ -117,26 +123,31 @@ export function createAddonInterface(deps: Deps): AddonInterface {
       const videoIds = typeof extra.videoId === 'string'
         ? extra.videoId.split(',').map((id) => id.trim()).filter(Boolean)
         : []
-      recordEvent(deps.db, {
-        tokenId,
-        resource: 'library',
-        action,
-        type: args.type,
-        metaId: args.id,
-        videoId: videoIds.length > 0 ? videoIds.join(',') : null,
-        positionMs: null,
-        durationMs: null,
-        createdAt: now,
-      })
       const event: LibraryEvent = {
         tokenId,
-        type: args.type,
+        type,
         metaId: args.id,
         action,
         videoIds,
         now,
       }
-      void applyLibraryEvent(deps, event).catch((error) => {
+      let libraryWork = Promise.resolve()
+      const persistEvent = deps.db.transaction(() => {
+        recordEvent(deps.db, {
+          tokenId,
+          resource: 'library',
+          action,
+          type,
+          metaId: args.id,
+          videoId: videoIds.length > 0 ? videoIds.join(',') : null,
+          positionMs: null,
+          durationMs: null,
+          createdAt: now,
+        })
+        libraryWork = applyLibraryEvent(deps, event)
+      })
+      persistEvent()
+      void libraryWork.catch((error) => {
         logHandlerError(deps, 'library', args.type, args.id, error)
       })
       if (action === 'libraryAdd' || action === 'libraryRemove' ||

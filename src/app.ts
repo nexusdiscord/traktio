@@ -5,7 +5,6 @@ import path from 'node:path'
 import { getRouter } from 'stremio-addon-sdk'
 import { createAddonInterface } from './addon/handlers'
 import type { Deps } from './deps'
-import { redactConfigPath } from './logger'
 import { createApiRouter } from './web/routes'
 
 export function createApp(deps: Deps): Express {
@@ -18,7 +17,16 @@ export function createApp(deps: Deps): Express {
     res.json({ ok: true })
   })
 
-  app.use('/api', createApiRouter(deps))
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'private, no-store')
+    next()
+  }, createApiRouter(deps))
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && req.path.endsWith('.json')) {
+      res.setHeader('Cache-Control', 'private, no-store')
+    }
+    next()
+  })
   app.use(getRouter(createAddonInterface(deps)))
   app.use(express.static(deps.config.webDistPath))
 
@@ -36,12 +44,30 @@ export function createApp(deps: Deps): Express {
   })
 
   app.use((error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const errorInfo = typeof error === 'object' && error !== null
+      ? error as { status?: unknown; type?: unknown }
+      : {}
+    const status = errorInfo.status === 400 ? 400 : errorInfo.status === 413 ? 413 : 500
+    const segments = req.path.split('/').filter(Boolean)
+    const resource = segments.find((segment) =>
+      ['catalog', 'player', 'library', 'meta', 'stream', 'subtitles'].includes(segment),
+    )
+    const route = req.path.startsWith('/api/') ? '/api'
+      : resource ? `/addon/${resource}`
+        : req.path.endsWith('/manifest.json') ? '/manifest.json'
+          : req.path === '/healthz' ? '/healthz' : '/web'
     deps.logger.error('http request failed', {
-      path: redactConfigPath(req.url),
-      error: error instanceof Error ? error.message : String(error),
+      method: req.method,
+      route,
+      status,
+      errorType: typeof errorInfo.type === 'string' ? errorInfo.type : 'internal',
     })
     if (!res.headersSent) {
-      res.status(500).json({ error: 'internal server error' })
+      res.status(status).json({
+        error: status === 400 ? 'invalid request'
+          : status === 413 ? 'request too large'
+            : 'internal server error',
+      })
     }
   })
 

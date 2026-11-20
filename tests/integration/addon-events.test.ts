@@ -4,6 +4,8 @@ import { createTestContext } from '../helpers/context'
 import type { Deps } from '../../src/deps'
 import type { MetaInfo } from '../../src/metadata/types'
 import { getMetaMark } from '../../src/db/library'
+import type Database from 'better-sqlite3'
+import { createAddonInterface } from '../../src/addon/handlers'
 
 describe('Traktio event handlers', () => {
   let cleanup: (() => void) | undefined
@@ -119,5 +121,31 @@ describe('Traktio event handlers', () => {
     expect(response).toEqual({ success: true })
     expect(getMetaMark(ctx.db, tokenId, 'tt1')).toBe('watched')
     resolveMetadata(null)
+  })
+
+  it('tidak mengakui perubahan library bila state lokal gagal disimpan', async () => {
+    const ctx = createTestContext()
+    cleanup = () => ctx.db.close()
+    const { token } = ctx.newToken()
+    const brokenDb = new Proxy(ctx.db, {
+      get(target, property) {
+        if (property === 'prepare') {
+          return (sql: string) => {
+            if (sql.includes('INSERT INTO library_items')) throw new Error('simulated disk error')
+            return target.prepare(sql)
+          }
+        }
+        const value = Reflect.get(target, property, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    }) as Database.Database
+    const addon = createAddonInterface({ ...ctx.deps, db: brokenDb })
+
+    const response = await addon.get(
+      'library', 'movie', 'tt2', { action: 'libraryAdd' }, { token },
+    )
+
+    expect(response).toEqual({ success: false })
+    expect(ctx.db.prepare('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 0 })
   })
 })

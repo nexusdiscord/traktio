@@ -76,6 +76,22 @@ describe('HTTP addon and web routes', () => {
     }
   })
 
+  it('memberi Cache-Control no-store pada event player', async () => {
+    const ctx = createTestContext()
+    try {
+      const app = createApp(ctx.deps)
+      const { token } = ctx.newToken()
+      const path = `/${buildConfigSegment(token)}/player/movie/tt-cache/action=stop&currentTime=300000&duration=6000000.json`
+
+      const res = await request(app).get(path)
+
+      expect(res.status).toBe(200)
+      expect(res.headers['cache-control']).toContain('no-store')
+    } finally {
+      ctx.db.close()
+    }
+  })
+
   it('tidak membajak route resource dengan SPA fallback', async () => {
     const ctx = createTestContext()
     try {
@@ -104,6 +120,47 @@ describe('HTTP addon and web routes', () => {
 
       expect(res.status).toBe(200)
       expect(res.text).toContain('<main>Traktio app</main>')
+    } finally {
+      ctx.db.close()
+    }
+  })
+
+  it('mengembalikan 400 untuk JSON rusak tanpa mencatat token dari URL atau body', async () => {
+    const sentinel = 'PRIVATE-TOKEN-SENTINEL'
+    const logged: string[] = []
+    const ctx = createTestContext({
+      logger: {
+        info: () => undefined,
+        warn: () => undefined,
+        error: (message, fields) => logged.push(JSON.stringify({ message, fields })),
+      },
+    })
+    try {
+      const app = createApp(ctx.deps)
+      const res = await request(app)
+        .post(`/api/tokens?token=${sentinel}`)
+        .set('Content-Type', 'application/json')
+        .send(`{"token":"${sentinel}",`)
+
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(logged)).not.toContain(sentinel)
+    } finally {
+      ctx.db.close()
+    }
+  })
+
+  it('mengembalikan 413 untuk body terlalu besar', async () => {
+    const ctx = createTestContext()
+    try {
+      const app = createApp(ctx.deps)
+      const body = JSON.stringify({ content: 'x'.repeat(40_000) })
+      const res = await request(app)
+        .post('/api/tokens')
+        .set('Content-Type', 'application/json')
+        .send(body)
+
+      expect(res.status).toBe(413)
+      expect(res.body).toEqual({ error: 'request too large' })
     } finally {
       ctx.db.close()
     }

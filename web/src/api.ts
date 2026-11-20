@@ -56,6 +56,8 @@ export interface ItemResponse {
     poster: string | null
     background: string | null
     releaseInfo: string | null
+    state?: 'in_progress' | 'watched'
+    updatedAt?: string
   }
   episodes: Array<{
     videoId: string

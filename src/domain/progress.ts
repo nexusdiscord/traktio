@@ -49,15 +49,19 @@ export function applyPlayerEvent(prev: ProgressRow | null, input: PlayerInput): 
 
   const durationMs = input.durationMs
   const position = Math.min(Math.max(0, input.positionMs), durationMs)
-  const isRewatch = position < durationMs * REWATCH_THRESHOLD
+  const isRewatch = input.action === 'start' &&
+    prev?.state === 'watched' &&
+    position < durationMs * REWATCH_THRESHOLD
+  const positionMs = isRewatch
+    ? position
+    : Math.min(durationMs, Math.max(prev?.positionMs ?? 0, position))
   const state: ProgressState = isRewatch
     ? 'in_progress'
     : prev?.state === 'watched'
       ? 'watched'
-      : position / durationMs >= WATCHED_THRESHOLD
+      : positionMs / durationMs >= WATCHED_THRESHOLD
         ? 'watched'
         : 'in_progress'
-  const positionMs = isRewatch ? position : Math.max(prev?.positionMs ?? 0, position)
   const parsed = parseVideoId(input.videoId)
 
   return {

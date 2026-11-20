@@ -40,5 +40,11 @@
   },
   "engines": {
     "node": ">=22 <23"
+  },
+  "overrides": {
+    "router": {
+      "path-to-regexp": "0.1.13"
+    },
+    "tmp": "0.2.7"
   }
 }

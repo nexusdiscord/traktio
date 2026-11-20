@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../src/app'
 import { upsertItem } from '../../src/db/items'
 import { upsertProgress } from '../../src/db/progress'
+import { setMetaMark } from '../../src/db/library'
 import type { ProgressRow } from '../../src/domain/progress'
 import type { CachedMeta } from '../../src/metadata/types'
 import { createTestContext } from '../helpers/context'
@@ -155,6 +156,54 @@ describe('watch history API', () => {
     expect(res.status).toBe(200)
     expect(res.body.item).toMatchObject({ metaId: 'local:unknown', name: 'local:unknown' })
     expect(res.body.episodes).toEqual([])
+  })
+
+  it('mencerminkan mark series tertunda pada continue, recent, dan detail', async () => {
+    const { db, agent, newToken } = setup()
+    const identity = newToken()
+    await agent.post('/api/tokens').send({ token: identity.token })
+    upsertProgress(db, row(identity.tokenId, 'kitsu:show:1:1', 'kitsu:show', {
+      type: 'series',
+      season: 1,
+      episode: 1,
+      positionMs: 3_000_000,
+      updatedAt: '2026-11-19T09:00:00.000Z',
+    }))
+    setMetaMark(db, identity.tokenId, 'kitsu:show', 'watched', timestamp)
+
+    const continueHistory = await agent.get('/api/history?filter=continue')
+    const recent = await agent.get('/api/history?filter=recent')
+    const detail = await agent.get('/api/items/series/kitsu:show')
+
+    expect(continueHistory.body.items.some((entry: { metaId: string }) => entry.metaId === 'kitsu:show')).toBe(false)
+    expect(recent.body.items.filter((entry: { metaId: string }) => entry.metaId === 'kitsu:show')).toHaveLength(1)
+    expect(recent.body.items.find((entry: { metaId: string }) => entry.metaId === 'kitsu:show'))
+      .toMatchObject({ state: 'watched', updatedAt: timestamp })
+    expect(detail.body.item).toMatchObject({ state: 'watched', updatedAt: timestamp })
+    expect(detail.body.episodes[0]).toMatchObject({
+      state: 'watched',
+      positionMs: 6_000_000,
+      updatedAt: timestamp,
+    })
+
+    upsertProgress(db, row(identity.tokenId, 'kitsu:show:1:1', 'kitsu:show', {
+      type: 'series',
+      season: 1,
+      episode: 1,
+      positionMs: 4_000_000,
+      updatedAt: '2026-11-19T11:00:00.000Z',
+    }))
+    const continuedAfterEpisode = await agent.get('/api/history?filter=continue')
+    const recentAfterEpisode = await agent.get('/api/history?filter=recent')
+    const detailAfterEpisode = await agent.get('/api/items/series/kitsu:show')
+
+    expect(continuedAfterEpisode.body.items.some((entry: { metaId: string }) => entry.metaId === 'kitsu:show')).toBe(true)
+    expect(recentAfterEpisode.body.items.find((entry: { metaId: string }) => entry.metaId === 'kitsu:show'))
+      .toMatchObject({ state: 'in_progress', updatedAt: '2026-11-19T11:00:00.000Z' })
+    expect(detailAfterEpisode.body.item).toMatchObject({
+      state: 'in_progress',
+      updatedAt: '2026-11-19T11:00:00.000Z',
+    })
   })
 
   it('membatasi limit history maksimum 100', async () => {

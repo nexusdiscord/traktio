@@ -2,6 +2,7 @@ import express, { type Request, type Router } from 'express'
 import { z } from 'zod'
 import { createToken, findTokenByHash, findTokenIdByRawToken, touchToken } from '../db/tokens'
 import { getItem } from '../db/items'
+import { getMetaMarkRecord, listMetaMarks } from '../db/library'
 import { listContinueWatching, listItemProgress, listRecent } from '../db/progress'
 import { generateToken, hashToken } from '../domain/token'
 import { buildInstallUrl } from '../domain/install'
@@ -133,10 +134,36 @@ export function createApiRouter(deps: Deps): Router {
         day: dayInTimeZone(row.updatedAt, deps.config.tz),
       }
     })
+    if (filter === 'recent') {
+      for (const mark of listMetaMarks(deps.db, req.tokenId!)) {
+        const index = items.findIndex((item) => item.metaId === mark.metaId)
+        const existing = index >= 0 ? items[index] : null
+        if (existing && existing.updatedAt > mark.updatedAt) continue
+        const cached = getItem(deps.db, mark.metaId)
+        const markedItem = {
+          metaId: mark.metaId,
+          type: existing?.type ?? cached?.type ?? 'series',
+          name: cached?.name ?? mark.metaId,
+          poster: cached?.poster ?? null,
+          season: null,
+          episode: null,
+          episodeTitle: null,
+          positionMs: 0,
+          durationMs: 0,
+          progress: mark.state === 'watched' ? 1 : 0,
+          state: mark.state === 'watched' ? 'watched' as const : 'in_progress' as const,
+          updatedAt: mark.updatedAt,
+          day: dayInTimeZone(mark.updatedAt, deps.config.tz),
+        }
+        if (existing) items[index] = markedItem
+        else items.push(markedItem)
+      }
+      items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    }
 
     res.json({
       today: dayInTimeZone(deps.clock().toISOString(), deps.config.tz),
-      items,
+      items: items.slice(0, query.data.limit),
     })
   })
 
@@ -149,7 +176,34 @@ export function createApiRouter(deps: Deps): Router {
     const metaId = req.params.id
     const cached = getItem(deps.db, metaId)
     const rows = listItemProgress(deps.db, req.tokenId!, metaId)
+    const mark = type === 'series' ? getMetaMarkRecord(deps.db, req.tokenId!, metaId) : null
+    const latestProgress = rows.reduce<typeof rows[number] | null>(
+      (latest, row) => !latest || row.updatedAt > latest.updatedAt ? row : latest,
+      null,
+    )
+    const markedState = mark
+      ? latestProgress && latestProgress.updatedAt > mark.updatedAt
+        ? latestProgress.state
+        : mark.state === 'watched' ? 'watched' : 'in_progress'
+      : null
+    const markedUpdatedAt = mark
+      ? latestProgress && latestProgress.updatedAt > mark.updatedAt
+        ? latestProgress.updatedAt
+        : mark.updatedAt
+      : null
     const progressById = new Map(rows.map((row) => [row.videoId, row]))
+    const effectiveProgress = (progress: typeof rows[number] | undefined) => {
+      if (mark && (!progress || progress.updatedAt < mark.updatedAt)) {
+        const durationMs = progress?.durationMs ?? 0
+        return {
+          positionMs: mark.state === 'watched' ? durationMs : 0,
+          durationMs,
+          state: mark.state === 'watched' ? 'watched' as const : 'in_progress' as const,
+          updatedAt: mark.updatedAt,
+        }
+      }
+      return progress
+    }
     const seen = new Set<string>()
     const episodes: Array<{
       videoId: string
@@ -163,7 +217,7 @@ export function createApiRouter(deps: Deps): Router {
     }> = type === 'series'
       ? (cached?.videos ?? []).map((video) => {
           seen.add(video.id)
-          const progress = progressById.get(video.id)
+          const progress = effectiveProgress(progressById.get(video.id))
           return {
             videoId: video.id,
             season: video.season,
@@ -179,15 +233,16 @@ export function createApiRouter(deps: Deps): Router {
     if (type === 'series') {
       for (const row of rows) {
         if (!seen.has(row.videoId)) {
+          const progress = effectiveProgress(row)!
           episodes.push({
             videoId: row.videoId,
             season: row.season,
             episode: row.episode,
             title: row.episodeTitle,
-            positionMs: row.positionMs,
-            durationMs: row.durationMs,
-            state: row.state,
-            updatedAt: row.updatedAt,
+            positionMs: progress.positionMs,
+            durationMs: progress.durationMs,
+            state: progress.state,
+            updatedAt: progress.updatedAt,
           })
         }
       }
@@ -205,6 +260,10 @@ export function createApiRouter(deps: Deps): Router {
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,
         releaseInfo: cached?.releaseInfo ?? null,
+        ...(markedState ? {
+          state: markedState,
+          updatedAt: markedUpdatedAt,
+        } : {}),
       },
       episodes,
     })

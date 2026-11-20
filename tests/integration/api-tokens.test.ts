@@ -77,6 +77,7 @@ describe('token API', () => {
     const me = await agent.get('/api/me')
 
     expect(me.status).toBe(200)
+    expect(me.headers['cache-control']).toContain('no-store')
     expect(me.body.installUrl).toContain('/manifest.json')
     expect(me.body.tokenPreview).toBe(`${created.body.token.slice(0, 6)}…`)
     expect(me.body.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
