@@ -22,3 +22,8 @@ export function recordEvent(db: Database.Database, event: EventRecord): void {
     )
   `).run(event)
 }
+
+export function pruneEvents(db: Database.Database, cutoffIso: string): number {
+  const result = db.prepare('DELETE FROM events WHERE created_at < @cutoff').run({ cutoff: cutoffIso })
+  return result.changes
+}
