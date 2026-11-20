@@ -1,8 +1,12 @@
 import express, { type Request, type Router } from 'express'
 import { z } from 'zod'
 import { createToken, findTokenByHash, findTokenIdByRawToken, touchToken } from '../db/tokens'
+import { getItem } from '../db/items'
+import { listContinueWatching, listItemProgress, listRecent } from '../db/progress'
 import { generateToken, hashToken } from '../domain/token'
 import { buildInstallUrl } from '../domain/install'
+import type { MediaType } from '../domain/progress'
+import { dayInTimeZone } from '../domain/time'
 import type { Deps } from '../deps'
 import { clearTokenCookie, requireToken, setTokenCookie, TOKEN_COOKIE } from './auth'
 import { createRateLimiter } from './rateLimit'
@@ -10,6 +14,9 @@ import { createRateLimiter } from './rateLimit'
 const tokenBodySchema = z.object({
   token: z.string().min(1).optional(),
 }).strict()
+const historyQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+})
 
 function getCookieToken(req: Request): string | null {
   const value = req.cookies?.[TOKEN_COOKIE]
@@ -95,6 +102,112 @@ export function createApiRouter(deps: Deps): Router {
   router.post('/logout', requireToken(deps.db), (_req, res) => {
     clearTokenCookie(res, deps.config.cookieSecure)
     res.json({ success: true })
+  })
+
+  router.get('/history', requireToken(deps.db), (req, res) => {
+    const query = historyQuerySchema.safeParse(req.query)
+    if (!query.success) {
+      res.status(400).json({ error: 'invalid query' })
+      return
+    }
+
+    const filter = req.query.filter === 'recent' ? 'recent' : 'continue'
+    const rows = filter === 'recent'
+      ? listRecent(deps.db, req.tokenId!, query.data.limit)
+      : listContinueWatching(deps.db, req.tokenId!, query.data.limit)
+    const items = rows.map((row) => {
+      const cached = getItem(deps.db, row.metaId)
+      return {
+        metaId: row.metaId,
+        type: row.type,
+        name: cached?.name ?? row.metaId,
+        poster: cached?.poster ?? null,
+        season: row.season,
+        episode: row.episode,
+        episodeTitle: row.episodeTitle,
+        positionMs: row.positionMs,
+        durationMs: row.durationMs,
+        progress: row.durationMs > 0 ? row.positionMs / row.durationMs : 0,
+        state: row.state,
+        updatedAt: row.updatedAt,
+        day: dayInTimeZone(row.updatedAt, deps.config.tz),
+      }
+    })
+
+    res.json({
+      today: dayInTimeZone(deps.clock().toISOString(), deps.config.tz),
+      items,
+    })
+  })
+
+  router.get('/items/:type/:id', requireToken(deps.db), (req, res) => {
+    if (req.params.type !== 'movie' && req.params.type !== 'series') {
+      res.status(400).json({ error: 'invalid media type' })
+      return
+    }
+    const type: MediaType = req.params.type
+    const metaId = req.params.id
+    const cached = getItem(deps.db, metaId)
+    const rows = listItemProgress(deps.db, req.tokenId!, metaId)
+    const progressById = new Map(rows.map((row) => [row.videoId, row]))
+    const seen = new Set<string>()
+    const episodes: Array<{
+      videoId: string
+      season: number | null
+      episode: number | null
+      title: string | null
+      positionMs: number
+      durationMs: number
+      state: 'in_progress' | 'watched'
+      updatedAt: string
+    }> = type === 'series'
+      ? (cached?.videos ?? []).map((video) => {
+          seen.add(video.id)
+          const progress = progressById.get(video.id)
+          return {
+            videoId: video.id,
+            season: video.season,
+            episode: video.episode,
+            title: video.title,
+            positionMs: progress?.positionMs ?? 0,
+            durationMs: progress?.durationMs ?? 0,
+            state: progress?.state ?? 'in_progress',
+            updatedAt: progress?.updatedAt ?? cached!.fetchedAt,
+          }
+        })
+      : []
+    if (type === 'series') {
+      for (const row of rows) {
+        if (!seen.has(row.videoId)) {
+          episodes.push({
+            videoId: row.videoId,
+            season: row.season,
+            episode: row.episode,
+            title: row.episodeTitle,
+            positionMs: row.positionMs,
+            durationMs: row.durationMs,
+            state: row.state,
+            updatedAt: row.updatedAt,
+          })
+        }
+      }
+      episodes.sort((a, b) =>
+        (a.season ?? Number.NEGATIVE_INFINITY) - (b.season ?? Number.NEGATIVE_INFINITY) ||
+        (a.episode ?? Number.NEGATIVE_INFINITY) - (b.episode ?? Number.NEGATIVE_INFINITY),
+      )
+    }
+
+    res.json({
+      item: {
+        metaId,
+        type,
+        name: cached?.name ?? metaId,
+        poster: cached?.poster ?? null,
+        background: cached?.background ?? null,
+        releaseInfo: cached?.releaseInfo ?? null,
+      },
+      episodes,
+    })
   })
 
   return router

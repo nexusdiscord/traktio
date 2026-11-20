@@ -9,6 +9,7 @@ export interface ContinueItem {
   episodeTitle: string | null
   positionMs: number
   durationMs: number
+  state: ProgressState
   updatedAt: string
 }
 
@@ -34,6 +35,7 @@ interface ContinueDbRow {
   episode_title: string | null
   position_ms: number
   duration_ms: number
+  state: ProgressState
   updated_at: string
 }
 
@@ -62,6 +64,7 @@ function toContinueItem(row: ContinueDbRow): ContinueItem {
     episodeTitle: row.episode_title,
     positionMs: row.position_ms,
     durationMs: row.duration_ms,
+    state: row.state,
     updatedAt: row.updated_at,
   }
 }
@@ -110,7 +113,7 @@ export function listContinueWatching(
   type?: MediaType,
 ): ContinueItem[] {
   const rows = db.prepare(`
-    SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, updated_at
+    SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, state, updated_at
     FROM (
       SELECT *, ROW_NUMBER() OVER (PARTITION BY meta_id ORDER BY updated_at DESC) AS rn
       FROM progress
@@ -133,7 +136,7 @@ export function listRecent(
   limit = 100,
 ): ContinueItem[] {
   const rows = db.prepare(`
-    SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, updated_at
+    SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, state, updated_at
     FROM (
       SELECT *, ROW_NUMBER() OVER (PARTITION BY meta_id ORDER BY updated_at DESC) AS rn
       FROM progress
@@ -144,4 +147,20 @@ export function listRecent(
   `).all({ tokenId, limit }) as ContinueDbRow[]
 
   return rows.map(toContinueItem)
+}
+
+export function listItemProgress(
+  db: Database.Database,
+  tokenId: number,
+  metaId: string,
+): ProgressRow[] {
+  const rows = db.prepare(`
+    SELECT token_id, video_id, meta_id, type, season, episode, episode_title,
+      position_ms, duration_ms, state, updated_at
+    FROM progress
+    WHERE token_id = ? AND meta_id = ?
+    ORDER BY season NULLS FIRST, episode NULLS FIRST, updated_at DESC
+  `).all(tokenId, metaId) as ProgressDbRow[]
+
+  return rows.map(toProgressRow)
 }
