@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Configure } from './pages/Configure'
+import { Dashboard } from './pages/Dashboard'
 import { Landing } from './pages/Landing'
 
 export default function App() {
@@ -23,18 +24,7 @@ export default function App() {
     return <Configure navigate={navigate} />
   }
   if (pathname === '/dashboard') {
-    return (
-      <main className="page-shell centered-state">
-        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}>
-          <span className="brand-mark">t</span>
-          <span>traktio</span>
-        </a>
-        <div className="configure-icon">✦</div>
-        <h1>Dashboard segera hadir</h1>
-        <p>Hubungkan addon dan mulai menonton. Riwayatmu akan muncul di sini.</p>
-        <button className="button button-primary" onClick={() => navigate('/configure')}>Ke halaman pemasangan</button>
-      </main>
-    )
+    return <Dashboard navigate={navigate} />
   }
   return <Landing navigate={navigate} />
 }
