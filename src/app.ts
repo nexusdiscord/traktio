@@ -6,6 +6,7 @@ import { getRouter } from 'stremio-addon-sdk'
 import { createAddonInterface } from './addon/handlers'
 import type { Deps } from './deps'
 import { redactConfigPath } from './logger'
+import { createApiRouter } from './web/routes'
 
 export function createApp(deps: Deps): Express {
   const app = express()
@@ -17,6 +18,7 @@ export function createApp(deps: Deps): Express {
     res.json({ ok: true })
   })
 
+  app.use('/api', createApiRouter(deps))
   app.use(getRouter(createAddonInterface(deps)))
   app.use(express.static(deps.config.webDistPath))
 
