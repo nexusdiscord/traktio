@@ -1,0 +1,148 @@
+import type Database from 'better-sqlite3'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openDatabase } from '../../src/db'
+import { migrate } from '../../src/db/migrate'
+import { getProgress, upsertProgress } from '../../src/db/progress'
+import { expandMetaMarks, getMetaMark } from '../../src/db/library'
+import { applyLibraryEvent } from '../../src/domain/library'
+import { createMetadataService } from '../../src/metadata/service'
+import type { Deps } from '../../src/deps'
+import type { ProgressRow } from '../../src/domain/progress'
+import type { MetaInfo } from '../../src/metadata/types'
+import { loadConfig } from '../../src/config'
+
+let db: Database.Database
+const now = '2026-11-19T10:00:00.000Z'
+const videos = [
+  { id: 'tt1:1:1', title: 'Pilot', season: 1, episode: 1 },
+  { id: 'tt1:1:2', title: 'Second Episode', season: 1, episode: 2 },
+]
+const meta: MetaInfo = {
+  metaId: 'tt1',
+  type: 'series',
+  name: 'Series',
+  poster: null,
+  background: null,
+  releaseInfo: null,
+  videos,
+  fetchedAt: now,
+}
+
+beforeEach(() => {
+  db = openDatabase(':memory:')
+  migrate(db)
+})
+
+afterEach(() => db.close())
+
+function makeDeps(fetcher: (type: 'movie' | 'series', id: string, signal: AbortSignal) => Promise<MetaInfo | null>): Deps {
+  const metadata = createMetadataService(db, fetcher, {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  })
+  return {
+    db,
+    config: loadConfig({ BASE_URL: 'http://localhost:7000' }),
+    metadata,
+    clock: () => new Date(now),
+    logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  }
+}
+
+function progressRow(overrides: Partial<ProgressRow> = {}): ProgressRow {
+  return {
+    tokenId: 1,
+    videoId: 'tt1:1:1',
+    metaId: 'tt1',
+    type: 'series',
+    season: 1,
+    episode: 1,
+    episodeTitle: 'Pilot',
+    positionMs: 1_000_000,
+    durationMs: 6_000_000,
+    state: 'in_progress',
+    updatedAt: '2026-11-19T09:00:00.000Z',
+    ...overrides,
+  }
+}
+
+describe('library events', () => {
+  it('menandai video tertentu watched', async () => {
+    const deps = makeDeps(async () => null)
+
+    await applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'watched', videoIds: ['tt1:1:1'], now,
+    })
+
+    expect(getProgress(db, 1, 'tt1:1:1')?.state).toBe('watched')
+  })
+
+  it('menandai semua episode saat metadata tersedia', async () => {
+    const deps = makeDeps(async () => meta)
+
+    await applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'watched', videoIds: [], now,
+    })
+
+    expect(getProgress(db, 1, 'tt1:1:1')?.state).toBe('watched')
+    expect(getProgress(db, 1, 'tt1:1:2')?.state).toBe('watched')
+  })
+
+  it('menyimpan lalu mengekspansi meta mark saat metadata belum tersedia', async () => {
+    const deps = makeDeps(async () => null)
+
+    await applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'watched', videoIds: [], now,
+    })
+    expect(getMetaMark(db, 1, 'tt1')).toBe('watched')
+
+    expandMetaMarks(db, 'tt1', videos, now)
+
+    expect(getProgress(db, 1, 'tt1:1:1')).toMatchObject({ state: 'watched', episodeTitle: 'Pilot' })
+    expect(getProgress(db, 1, 'tt1:1:2')?.state).toBe('watched')
+    expect(getMetaMark(db, 1, 'tt1')).toBeNull()
+  })
+
+  it('mengekspansi penanda otomatis saat metadata service berhasil mengambil data', async () => {
+    const deps = makeDeps(async () => null)
+    await applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'watched', videoIds: [], now,
+    })
+    const service = createMetadataService(db, async () => meta, deps.logger)
+
+    await service.ensure('series', 'tt1')
+
+    // Task 7 wires expansion into MetadataService; assert progress rather than the item cache.
+    expect(getProgress(db, 1, 'tt1:1:1')?.state).toBe('watched')
+  })
+
+  it('unwatched mengembalikan progres video ke awal', async () => {
+    upsertProgress(db, progressRow())
+    const deps = makeDeps(async () => null)
+
+    await applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'unwatched', videoIds: ['tt1:1:1'], now,
+    })
+
+    expect(getProgress(db, 1, 'tt1:1:1')).toMatchObject({
+      state: 'in_progress',
+      positionMs: 0,
+      durationMs: 6_000_000,
+      episodeTitle: 'Pilot',
+      updatedAt: now,
+    })
+  })
+
+  it('libraryAdd hanya mengubah status library', async () => {
+    const deps = makeDeps(async () => null)
+
+    await applyLibraryEvent(deps, {
+      tokenId: 1, type: 'movie', metaId: 'tt2', action: 'libraryAdd', videoIds: [], now,
+    })
+
+    expect(db.prepare('SELECT in_library FROM library_items WHERE token_id = 1 AND meta_id = ?').get('tt2'))
+      .toEqual({ in_library: 1 })
+    expect(getProgress(db, 1, 'tt2')).toBeNull()
+  })
+})

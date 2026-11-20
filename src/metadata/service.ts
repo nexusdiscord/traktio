@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { getItem, upsertItem } from '../db/items'
+import { expandMetaMarks } from '../db/library'
 import type { Logger } from '../logger'
 import { createLogger } from '../logger'
 import type { CachedMeta, MediaType, MetadataService, MetaInfo } from './types'
@@ -39,6 +40,9 @@ export function createMetadataService(
         return cached
       }
       upsertItem(db, fetched)
+      if (fetched.videos && fetched.videos.length > 0) {
+        expandMetaMarks(db, fetched.metaId, fetched.videos, fetched.fetchedAt)
+      }
       return fetched
     } catch (error) {
       logger.warn('Cinemeta metadata lookup failed', {
