@@ -107,6 +107,7 @@ export function listContinueWatching(
   db: Database.Database,
   tokenId: number,
   limit = 50,
+  type?: MediaType,
 ): ContinueItem[] {
   const rows = db.prepare(`
     SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, updated_at
@@ -117,10 +118,11 @@ export function listContinueWatching(
         AND state = 'in_progress'
         AND duration_ms > 0
         AND (position_ms >= 60000 OR position_ms * 100 >= duration_ms * 2)
+        AND (@type IS NULL OR type = @type)
     ) WHERE rn = 1
     ORDER BY updated_at DESC
     LIMIT @limit
-  `).all({ tokenId, limit }) as ContinueDbRow[]
+  `).all({ tokenId, limit, type: type ?? null }) as ContinueDbRow[]
 
   return rows.map(toContinueItem)
 }
