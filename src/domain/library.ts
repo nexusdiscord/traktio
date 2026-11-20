@@ -58,6 +58,7 @@ export async function applyLibraryEvent(deps: Deps, event: LibraryEvent): Promis
     return
   }
 
+  setMetaMark(deps.db, event.tokenId, event.metaId, event.action, event.now)
   const meta = await deps.metadata.ensure('series', event.metaId)
   if (meta?.videos && meta.videos.length > 0) {
     for (const video of meta.videos) {
@@ -67,5 +68,4 @@ export async function applyLibraryEvent(deps: Deps, event: LibraryEvent): Promis
     return
   }
 
-  setMetaMark(deps.db, event.tokenId, event.metaId, event.action, event.now)
 }
