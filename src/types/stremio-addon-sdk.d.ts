@@ -44,5 +44,5 @@ declare module 'stremio-addon-sdk' {
     getInterface(): AddonInterface
   }
 
-  export function getRouter(addonInterface: AddonInterface): unknown
+  export function getRouter(addonInterface: AddonInterface): any
 }

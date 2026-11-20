@@ -30,7 +30,7 @@ function logHandlerError(deps: Deps, resource: string, type: string, id: string,
 export function createAddonInterface(deps: Deps): AddonInterface {
   const builder = new addonBuilder(manifest)
 
-  builder.defineCatalogHandler((args) => {
+  builder.defineCatalogHandler(async (args) => {
     const type = args.type
     if ((type !== 'movie' && type !== 'series') ||
         (args.id !== 'traktio-continue-movie' && args.id !== 'traktio-continue-series')) {
