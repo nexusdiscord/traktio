@@ -1,4 +1,6 @@
-export type MediaType = 'movie' | 'series'
+import type { MediaType } from '../domain/progress'
+
+export type { MediaType }
 
 export interface MetaVideo {
   id: string
