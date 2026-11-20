@@ -97,7 +97,7 @@ describe('HTTP addon and web routes', () => {
     try {
       const app = createApp({
         ...ctx.deps,
-        config: { ...ctx.deps.config, webDistPath },
+        config: { ...ctx.deps.config, webDistPath: path.relative(process.cwd(), webDistPath) },
       })
 
       const res = await request(app).get('/dashboard')

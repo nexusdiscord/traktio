@@ -23,7 +23,7 @@ export function createApp(deps: Deps): Express {
   app.use(express.static(deps.config.webDistPath))
 
   app.get(['/', '/configure', '/dashboard'], (_req, res) => {
-    const indexPath = path.join(deps.config.webDistPath, 'index.html')
+    const indexPath = path.resolve(deps.config.webDistPath, 'index.html')
     if (!fs.existsSync(indexPath)) {
       res.status(404).json({ error: 'not found' })
       return
