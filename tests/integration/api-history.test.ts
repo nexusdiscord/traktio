@@ -215,4 +215,25 @@ describe('watch history API', () => {
     expect(res.status).toBe(400)
     expect(res.body).toEqual({ error: 'invalid query' })
   })
+
+  it('mark unwatched tertunda menyembunyikan continue dan menandai detail belum ditonton', async () => {
+    const { db, agent, newToken } = setup()
+    const identity = newToken()
+    await agent.post('/api/tokens').send({ token: identity.token })
+    upsertProgress(db, row(identity.tokenId, 'tt-show:1:1', 'tt-show', {
+      type: 'series',
+      season: 1,
+      episode: 1,
+      positionMs: 3_000_000,
+      updatedAt: '2026-11-19T09:00:00.000Z',
+    }))
+    setMetaMark(db, identity.tokenId, 'tt-show', 'unwatched', timestamp)
+
+    const continued = await agent.get('/api/history?filter=continue')
+    const detail = await agent.get('/api/items/series/tt-show')
+
+    expect(continued.body.items.some((entry: { metaId: string }) => entry.metaId === 'tt-show')).toBe(false)
+    expect(detail.body.item).toMatchObject({ state: 'in_progress', updatedAt: timestamp })
+    expect(detail.body.episodes[0]).toMatchObject({ state: 'in_progress', positionMs: 0 })
+  })
 })

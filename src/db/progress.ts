@@ -127,7 +127,6 @@ export function listContinueWatching(
           FROM meta_marks
           WHERE meta_marks.token_id = progress.token_id
             AND meta_marks.meta_id = progress.meta_id
-            AND meta_marks.state = 'watched'
             AND progress.updated_at <= meta_marks.updated_at
         )
     ) WHERE rn = 1

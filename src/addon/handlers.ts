@@ -1,5 +1,6 @@
 import { addonBuilder, type AddonInterface } from 'stremio-addon-sdk'
 import { recordEvent } from '../db/events'
+import { getMetaMarkRecord } from '../db/library'
 import { getProgress, upsertProgress } from '../db/progress'
 import { findTokenIdByRawToken } from '../db/tokens'
 import type { Deps } from '../deps'
@@ -84,6 +85,9 @@ export function createAddonInterface(deps: Deps): AddonInterface {
           positionMs,
           durationMs,
           now,
+          pendingMark: type === 'series'
+            ? getMetaMarkRecord(deps.db, tokenId, parsed.metaId)
+            : null,
         })
         if (progress) {
           upsertProgress(deps.db, progress)

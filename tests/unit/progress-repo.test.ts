@@ -145,4 +145,41 @@ describe('progress repository', () => {
 
     expect(listContinueWatching(db, 1, 1)).toHaveLength(1)
   })
+
+  it('menyembunyikan progres lama saat mark series tertunda berstatus unwatched', () => {
+    upsertProgress(db, progress({
+      videoId: 'tt1:1:1',
+      metaId: 'tt1',
+      season: 1,
+      episode: 1,
+      positionMs: 3_000_000,
+      updatedAt: '2026-11-19T09:00:00.000Z',
+    }))
+    db.prepare(`
+      INSERT INTO meta_marks (token_id, meta_id, state, updated_at)
+      VALUES (1, 'tt1', 'unwatched', '2026-11-19T10:00:00.000Z')
+    `).run()
+
+    expect(listContinueWatching(db, 1)).toHaveLength(0)
+  })
+
+  it('menampilkan lagi progres episode yang lebih baru dari mark unwatched', () => {
+    upsertProgress(db, progress({
+      videoId: 'tt1:1:1',
+      metaId: 'tt1',
+      season: 1,
+      episode: 1,
+      positionMs: 3_000_000,
+      updatedAt: '2026-11-19T11:00:00.000Z',
+    }))
+    db.prepare(`
+      INSERT INTO meta_marks (token_id, meta_id, state, updated_at)
+      VALUES (1, 'tt1', 'unwatched', '2026-11-19T10:00:00.000Z')
+    `).run()
+
+    const items = listContinueWatching(db, 1)
+
+    expect(items).toHaveLength(1)
+    expect(items[0].metaId).toBe('tt1')
+  })
 })

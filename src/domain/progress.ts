@@ -7,10 +7,16 @@ export interface ProgressRow {
   positionMs: number; durationMs: number; state: ProgressState; updatedAt: string
 }
 
+export interface PendingMark {
+  state: 'watched' | 'unwatched'
+  updatedAt: string
+}
+
 export interface PlayerInput {
   tokenId: number; videoId: string; type: MediaType
   action: 'start' | 'pause' | 'stop'
   positionMs: number; durationMs: number; now: string
+  pendingMark?: PendingMark | null
 }
 
 export interface ParsedVideoId {
@@ -42,22 +48,77 @@ export function parseVideoId(videoId: string): ParsedVideoId {
   return { metaId: videoId, season: null, episode: null }
 }
 
+/**
+ * Applies a pending whole-series mark that has not been expanded into per-episode
+ * progress yet. Without this, a player event arriving before metadata resolves
+ * would inherit a stale position from a row the mark already superseded.
+ */
+function applyPendingMark(
+  prev: ProgressRow | null,
+  mark: PendingMark | null | undefined,
+  fallback: { tokenId: number; videoId: string; type: MediaType },
+): { prev: ProgressRow | null; rewatchLike: boolean } {
+  if (!mark) {
+    return { prev, rewatchLike: false }
+  }
+  if (prev && prev.updatedAt > mark.updatedAt) {
+    return { prev, rewatchLike: false }
+  }
+
+  if (mark.state === 'watched') {
+    const durationMs = prev?.durationMs ?? 0
+    const base: ProgressRow = prev ?? {
+      tokenId: fallback.tokenId,
+      videoId: fallback.videoId,
+      metaId: parseVideoId(fallback.videoId).metaId,
+      type: fallback.type,
+      season: null,
+      episode: null,
+      episodeTitle: null,
+      positionMs: 0,
+      durationMs: 0,
+      state: 'in_progress',
+      updatedAt: mark.updatedAt,
+    }
+    return {
+      prev: {
+        ...base,
+        positionMs: durationMs,
+        state: 'watched',
+        updatedAt: mark.updatedAt,
+      },
+      rewatchLike: false,
+    }
+  }
+
+  // An unwatched mark clears progress: the next player event starts fresh.
+  return {
+    prev: prev ? { ...prev, positionMs: 0, state: 'in_progress', updatedAt: mark.updatedAt } : null,
+    rewatchLike: true,
+  }
+}
+
 export function applyPlayerEvent(prev: ProgressRow | null, input: PlayerInput): ProgressRow | null {
   if (!Number.isFinite(input.durationMs) || input.durationMs <= 0) {
     return prev
   }
 
+  const effective = applyPendingMark(prev, input.pendingMark, input)
+  const base = effective.prev
   const durationMs = input.durationMs
   const position = Math.min(Math.max(0, input.positionMs), durationMs)
   const isRewatch = input.action === 'start' &&
-    prev?.state === 'watched' &&
+    (base?.state === 'watched' || effective.rewatchLike) &&
     position < durationMs * REWATCH_THRESHOLD
+  const resetFromMark = effective.rewatchLike && input.action === 'start'
   const positionMs = isRewatch
     ? position
-    : Math.min(durationMs, Math.max(prev?.positionMs ?? 0, position))
+    : resetFromMark
+      ? position
+      : Math.min(durationMs, Math.max(base?.positionMs ?? 0, position))
   const state: ProgressState = isRewatch
     ? 'in_progress'
-    : prev?.state === 'watched'
+    : base?.state === 'watched'
       ? 'watched'
       : positionMs / durationMs >= WATCHED_THRESHOLD
         ? 'watched'
@@ -71,7 +132,7 @@ export function applyPlayerEvent(prev: ProgressRow | null, input: PlayerInput): 
     type: input.type,
     season: parsed.season,
     episode: parsed.episode,
-    episodeTitle: prev?.episodeTitle ?? null,
+    episodeTitle: base?.episodeTitle ?? null,
     positionMs,
     durationMs,
     state,

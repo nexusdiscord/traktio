@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getProgress } from '../../src/db/progress'
+import { getProgress, upsertProgress } from '../../src/db/progress'
 import { createTestContext } from '../helpers/context'
 import type { Deps } from '../../src/deps'
 import type { MetaInfo } from '../../src/metadata/types'
-import { getMetaMark } from '../../src/db/library'
+import { getMetaMark, setMetaMark } from '../../src/db/library'
 import type Database from 'better-sqlite3'
 import { createAddonInterface } from '../../src/addon/handlers'
 
@@ -123,8 +123,69 @@ describe('Traktio event handlers', () => {
     resolveMetadata(null)
   })
 
-  it('tidak mengakui perubahan library bila state lokal gagal disimpan', async () => {
+  it('menerapkan mark watched tertunda pada event player sebelum metadata tersedia', async () => {
     const ctx = createTestContext()
+    cleanup = () => ctx.db.close()
+    const { token, tokenId } = ctx.newToken()
+    setMetaMark(ctx.db, tokenId, 'tt1', 'watched', '2026-11-19T09:00:00.000Z')
+    upsertProgress(ctx.db, {
+      tokenId,
+      videoId: 'tt1:1:1',
+      metaId: 'tt1',
+      type: 'series',
+      season: 1,
+      episode: 1,
+      episodeTitle: null,
+      positionMs: 600_000,
+      durationMs: 6_000_000,
+      state: 'in_progress',
+      updatedAt: '2026-11-19T08:00:00.000Z',
+    })
+
+    await ctx.addon.get(
+      'player', 'series', 'tt1:1:1',
+      { action: 'pause', currentTime: '900000', duration: '6000000' },
+      { token },
+    )
+
+    expect(getProgress(ctx.db, tokenId, 'tt1:1:1')).toMatchObject({
+      state: 'watched',
+      positionMs: 6_000_000,
+    })
+  })
+
+  it('memulai dari awal saat mark unwatched tertunda lebih baru dari progres', async () => {
+    const ctx = createTestContext()
+    cleanup = () => ctx.db.close()
+    const { token, tokenId } = ctx.newToken()
+    upsertProgress(ctx.db, {
+      tokenId,
+      videoId: 'tt1:1:1',
+      metaId: 'tt1',
+      type: 'series',
+      season: 1,
+      episode: 1,
+      episodeTitle: null,
+      positionMs: 5_700_000,
+      durationMs: 6_000_000,
+      state: 'watched',
+      updatedAt: '2026-11-19T08:00:00.000Z',
+    })
+    setMetaMark(ctx.db, tokenId, 'tt1', 'unwatched', '2026-11-19T09:00:00.000Z')
+
+    await ctx.addon.get(
+      'player', 'series', 'tt1:1:1',
+      { action: 'start', currentTime: '5000', duration: '6000000' },
+      { token },
+    )
+
+    expect(getProgress(ctx.db, tokenId, 'tt1:1:1')).toMatchObject({
+      state: 'in_progress',
+      positionMs: 5_000,
+    })
+  })
+
+  it('tidak mengakui perubahan library bila state lokal gagal disimpan', async () => {    const ctx = createTestContext()
     cleanup = () => ctx.db.close()
     const { token } = ctx.newToken()
     const brokenDb = new Proxy(ctx.db, {

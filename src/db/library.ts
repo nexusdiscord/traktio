@@ -94,7 +94,7 @@ function applyMarkToVideo(
   markedAt: string,
 ): void {
   const prev = getProgress(db, tokenId, video.id)
-  if (prev && prev.updatedAt >= markedAt) {
+  if (prev && prev.updatedAt > markedAt) {
     return
   }
   const durationMs = prev?.durationMs ?? 0

@@ -75,4 +75,51 @@ describe('applyPlayerEvent', () => {
     const next = applyPlayerEvent(null, { ...base, videoId: 'tt1', action: 'stop', positionMs: 7_000_000, durationMs: 6_000_000 })
     expect(next).toMatchObject({ positionMs: 6_000_000, state: 'watched' })
   })
+
+  it('memulai dari posisi baru saat mark unwatched tertunda lebih baru dari progres', () => {
+    const prev = row({ positionMs: 5_400_000, durationMs: 6_000_000, state: 'watched' })
+    const next = applyPlayerEvent(prev, {
+      ...base,
+      videoId: 'tt1',
+      action: 'start',
+      positionMs: 5_000,
+      durationMs: 6_000_000,
+      pendingMark: { state: 'unwatched', updatedAt: '2026-11-19T09:59:00.000Z' },
+    })
+
+    expect(next).toMatchObject({ state: 'in_progress', positionMs: 5_000 })
+  })
+
+  it('tidak memakai posisi lama saat mark watched tertunda belum diekspansi', () => {
+    const prev = row({
+      positionMs: 600_000,
+      durationMs: 6_000_000,
+      state: 'in_progress',
+      updatedAt: '2026-11-19T09:00:00.000Z',
+    })
+    const next = applyPlayerEvent(prev, {
+      ...base,
+      videoId: 'tt1',
+      action: 'pause',
+      positionMs: 900_000,
+      durationMs: 6_000_000,
+      pendingMark: { state: 'watched', updatedAt: '2026-11-19T09:59:00.000Z' },
+    })
+
+    expect(next).toMatchObject({ state: 'watched', positionMs: 6_000_000 })
+  })
+
+  it('mengabaikan mark yang lebih lama dari progres terakhir', () => {
+    const prev = row({ positionMs: 3_000_000, durationMs: 6_000_000, updatedAt: '2026-11-19T10:00:00.000Z' })
+    const next = applyPlayerEvent(prev, {
+      ...base,
+      videoId: 'tt1',
+      action: 'pause',
+      positionMs: 3_600_000,
+      durationMs: 6_000_000,
+      pendingMark: { state: 'watched', updatedAt: '2026-11-19T09:00:00.000Z' },
+    })
+
+    expect(next).toMatchObject({ state: 'in_progress', positionMs: 3_600_000 })
+  })
 })

@@ -199,4 +199,49 @@ describe('library events', () => {
       .toEqual({ in_library: 1 })
     expect(getProgress(db, 1, 'tt2')).toBeNull()
   })
+
+  it('mark series menang saat timestamp episode dan mark sama persis', async () => {
+    upsertProgress(db, progressRow({
+      videoId: 'tt1:1:1',
+      updatedAt: now,
+      positionMs: 60_000,
+      state: 'in_progress',
+    }))
+    const deps = makeDeps(async () => null)
+
+    await applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'unwatched', videoIds: [], now,
+    })
+    expandMetaMarks(db, 'tt1', videos, now)
+
+    // Episode activity is only as old as the mark, so the newer-or-equal mark wins.
+    expect(getProgress(db, 1, 'tt1:1:1')).toMatchObject({
+      state: 'in_progress',
+      positionMs: 0,
+      updatedAt: now,
+    })
+    expect(getProgress(db, 1, 'tt1:1:2')).toMatchObject({ state: 'in_progress', positionMs: 0 })
+  })
+
+  it('aktivitas episode yang lebih baru tetap menang atas mark pada timestamp berbeda', async () => {
+    upsertProgress(db, progressRow({
+      videoId: 'tt1:1:1',
+      updatedAt: '2026-11-19T10:00:00.001Z',
+      positionMs: 2_000_000,
+      state: 'in_progress',
+    }))
+    const deps = makeDeps(async () => null)
+
+    await applyLibraryEvent(deps, {
+      tokenId: 1, type: 'series', metaId: 'tt1', action: 'watched', videoIds: [], now,
+    })
+    expandMetaMarks(db, 'tt1', videos, now)
+
+    expect(getProgress(db, 1, 'tt1:1:1')).toMatchObject({
+      state: 'in_progress',
+      positionMs: 2_000_000,
+      updatedAt: '2026-11-19T10:00:00.001Z',
+    })
+    expect(getProgress(db, 1, 'tt1:1:2')?.state).toBe('watched')
+  })
 })

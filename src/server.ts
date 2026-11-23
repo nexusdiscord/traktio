@@ -4,6 +4,7 @@ import { createApp } from './app'
 import { loadConfig } from './config'
 import { openDatabase } from './db'
 import { migrate } from './db/migrate'
+import { createMonotonicClock } from './domain/clock'
 import { createLogger } from './logger'
 import { createMetadataService } from './metadata/service'
 import { startEventRetention } from './retention'
@@ -20,7 +21,7 @@ const app = createApp({
   db,
   config,
   metadata,
-  clock: () => new Date(),
+  clock: createMonotonicClock(),
   logger,
 })
 
