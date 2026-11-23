@@ -92,6 +92,26 @@ describe('HTTP addon and web routes', () => {
     }
   })
 
+  it('memberi no-store pada path resource JSON walau bersufiks huruf besar', async () => {
+    const ctx = createTestContext()
+    try {
+      const app = createApp(ctx.deps)
+      const { token } = ctx.newToken()
+
+      for (const suffix of ['.json', '.JSON', '.Json', '.jSoN']) {
+        const res = await request(app)
+          .get(`/${buildConfigSegment(token)}/catalog/movie/traktio-continue-movie${suffix}`)
+
+        expect(res.headers['cache-control']).toContain('no-store')
+      }
+
+      const manifest = await request(app).get('/MANIFEST.JSON')
+      expect(manifest.headers['cache-control']).toContain('no-store')
+    } finally {
+      ctx.db.close()
+    }
+  })
+
   it('tidak membajak route resource dengan SPA fallback', async () => {
     const ctx = createTestContext()
     try {

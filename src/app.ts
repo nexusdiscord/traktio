@@ -22,7 +22,9 @@ export function createApp(deps: Deps): Express {
     next()
   }, createApiRouter(deps))
   app.use((req, res, next) => {
-    if (req.method === 'GET' && req.path.endsWith('.json')) {
+    // Resource paths are matched case-insensitively by the SDK router, so the
+    // no-store boundary must be too; otherwise `.JSON` can be cached.
+    if (req.method === 'GET' && /\.json$/i.test(req.path)) {
       res.setHeader('Cache-Control', 'private, no-store')
     }
     next()
