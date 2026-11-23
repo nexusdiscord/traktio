@@ -15,4 +15,20 @@ describe('token', () => {
     expect(verifyTokenHash(t, hashToken('lain'))).toBe(false)
     expect(verifyTokenHash(t, 'bukan-hex')).toBe(false)
   })
+  it('menolak hash yang bukan tepat 64 digit hex lowercase', () => {
+    const t = generateToken()
+    const valid = hashToken(t)
+
+    expect(verifyTokenHash(t, valid + 'ff')).toBe(false)
+    expect(verifyTokenHash(t, valid.slice(0, 63))).toBe(false)
+    expect(verifyTokenHash(t, valid.toUpperCase())).toBe(false)
+    expect(verifyTokenHash(t, `${valid.slice(0, 60)}zzzz`)).toBe(false)
+    expect(verifyTokenHash(t, `${valid.slice(0, 62)}0g`)).toBe(false)
+    expect(verifyTokenHash(t, ` ${valid}`)).toBe(false)
+  })
+  it('menolak argumen yang bukan string', () => {
+    expect(verifyTokenHash(undefined as unknown as string, hashToken('x'))).toBe(false)
+    expect(verifyTokenHash('x', undefined as unknown as string)).toBe(false)
+    expect(verifyTokenHash(null as unknown as string, null as unknown as string)).toBe(false)
+  })
 })

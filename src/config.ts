@@ -9,23 +9,79 @@ export interface AppConfig {
   webDistPath: string
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
-  const baseUrl = env.BASE_URL?.trim().replace(/\/+$/, '')
-  if (!baseUrl) {
+const DEFAULT_PORT = 7000
+const DEFAULT_TZ = 'Asia/Jakarta'
+const FULL_DIGITS = /^\d+$/
+const HTTP_URL = /^https?:\/\/[^\s/?#]+(?:[/?#].*)?$/
+
+function parseBaseUrl(value: string | undefined): string {
+  const raw = value?.trim()
+  if (!raw) {
     throw new Error('BASE_URL is required')
   }
 
-  const port = Number.parseInt(env.PORT ?? '7000', 10)
-  if (!Number.isInteger(port)) {
-    throw new Error('PORT must be an integer')
+  const withoutTrailingSlash = raw.replace(/\/+$/, '')
+  if (!HTTP_URL.test(withoutTrailingSlash)) {
+    throw new Error('BASE_URL must be an absolute http(s) URL without query or hash')
   }
+
+  let parsed: URL
+  try {
+    parsed = new URL(withoutTrailingSlash)
+  } catch {
+    throw new Error('BASE_URL must be an absolute http(s) URL')
+  }
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+    throw new Error('BASE_URL must be an absolute http(s) URL')
+  }
+  if (parsed.search !== '' || parsed.hash !== '') {
+    throw new Error('BASE_URL must not contain a query or hash')
+  }
+
+  return withoutTrailingSlash
+}
+
+function parsePort(value: string | undefined): number {
+  const raw = value?.trim()
+  if (raw === undefined || raw === '') {
+    return DEFAULT_PORT
+  }
+  if (!FULL_DIGITS.test(raw)) {
+    throw new Error('PORT must contain digits only')
+  }
+
+  const port = Number(raw)
+  if (!Number.isSafeInteger(port) || port < 0 || port > 65535) {
+    throw new Error('PORT must be an integer between 0 and 65535')
+  }
+  return port
+}
+
+function parseTimeZone(value: string | undefined): string {
+  const raw = value?.trim()
+  if (raw === undefined || raw === '') {
+    return DEFAULT_TZ
+  }
+
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: raw })
+  } catch {
+    throw new Error('TZ must be a valid IANA time zone')
+  }
+  return raw
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
+  const baseUrl = parseBaseUrl(env.BASE_URL)
+  const port = parsePort(env.PORT)
+  const tz = parseTimeZone(env.TZ)
 
   return {
     baseUrl,
     port,
     databasePath: env.DATABASE_PATH ?? './data/traktio.db',
     trustProxy: env.TRUST_PROXY === '1',
-    tz: env.TZ ?? 'Asia/Jakarta',
+    tz,
     isProduction: env.NODE_ENV === 'production',
     cookieSecure: baseUrl.startsWith('https://'),
     webDistPath: 'web/dist',
