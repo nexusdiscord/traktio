@@ -50,6 +50,30 @@ describe('createLogger', () => {
     expect(JSON.parse(lines[0])).toMatchObject({ level: 'warn', message: 'masih tercatat' })
   })
 
+  it('tidak salah menyebut objek yang dipakai berulang sebagai circular', () => {
+    const { lines, logger } = capture()
+    const shared = { id: 7 }
+
+    logger.info('dua referensi', { first: shared, second: shared })
+
+    const record = JSON.parse(lines[0])
+    expect(record.first).toEqual({ id: 7 })
+    expect(record.second).toEqual({ id: 7 })
+  })
+
+  it('tetap menandai siklus sebenarnya di dalam satu field', () => {
+    const { lines, logger } = capture()
+    const loop: Record<string, unknown> = { name: 'loop' }
+    loop.self = loop
+    const shared = { id: 7 }
+
+    logger.info('campuran', { nodes: { a: shared, b: shared }, loop })
+
+    const record = JSON.parse(lines[0])
+    expect(record.nodes).toEqual({ a: { id: 7 }, b: { id: 7 } })
+    expect(record.loop).toEqual({ name: 'loop', self: '[circular]' })
+  })
+
   it('tidak membiarkan caller menimpa level, message, atau time', () => {
     const { lines, logger } = capture()
 

@@ -19,7 +19,7 @@ export function redactConfigPath(url: string): string {
   return `/<config>${url.slice(segment.length)}`
 }
 
-function safeValue(value: unknown, seen = new WeakSet<object>()): unknown {
+function safeValue(value: unknown, ancestors: object[] = []): unknown {
   if (typeof value === 'bigint') {
     return value.toString()
   }
@@ -29,13 +29,15 @@ function safeValue(value: unknown, seen = new WeakSet<object>()): unknown {
   if (value === null || typeof value !== 'object') {
     return value
   }
-  if (seen.has(value)) {
+  // Only the current path counts as a cycle; the same object twice side by side
+  // is a repeated reference and must still be serialised.
+  if (ancestors.includes(value)) {
     return '[circular]'
   }
-  seen.add(value)
+  const path = [...ancestors, value]
 
   if (Array.isArray(value)) {
-    return value.map((entry) => safeValue(entry, seen))
+    return value.map((entry) => safeValue(entry, path))
   }
   if (value instanceof Error) {
     return { name: value.name, message: value.message }
@@ -43,7 +45,7 @@ function safeValue(value: unknown, seen = new WeakSet<object>()): unknown {
 
   const plain: Record<string, unknown> = {}
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    plain[key] = safeValue(entry, seen)
+    plain[key] = safeValue(entry, path)
   }
   return plain
 }
