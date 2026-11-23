@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { formatDayLabel, formatTimeAgo, groupHistoryByDay, progressPercent } from '../../web/src/dashboard'
+import {
+  continueEmptyState,
+  formatDayLabel,
+  formatTimeAgo,
+  groupHistoryByDay,
+  progressPercent,
+} from '../../web/src/dashboard'
 import type { HistoryItem } from '../../web/src/api'
 
 const item = (metaId: string, day: string): HistoryItem => ({
@@ -51,5 +57,12 @@ describe('dashboard presentation helpers', () => {
       ['2026-11-20', ['movie-new']],
       ['2026-11-19', ['series-old', 'movie-old']],
     ])
+  })
+
+  it('membedakan belum ada riwayat dari tidak ada yang perlu dilanjutkan', () => {
+    expect(continueEmptyState(true, 0, 0)).toBe('loading')
+    expect(continueEmptyState(false, 2, 3)).toBe('list')
+    expect(continueEmptyState(false, 0, 0)).toBe('no-history')
+    expect(continueEmptyState(false, 0, 5)).toBe('nothing-to-continue')
   })
 })

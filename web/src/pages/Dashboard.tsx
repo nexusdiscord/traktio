@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, UnauthorizedError, type HistoryItem, type MeResponse } from '../api'
-import { formatDayLabel, groupHistoryByDay } from '../dashboard'
+import { continueEmptyState, formatDayLabel, groupHistoryByDay } from '../dashboard'
 import { EpisodeList } from '../components/EpisodeList'
 import { MediaCard } from '../components/MediaCard'
 
@@ -75,6 +75,7 @@ export function Dashboard({ navigate }: DashboardProps) {
   }
 
   const recentGroups = groupHistoryByDay(recentItems)
+  const continueState = continueEmptyState(loading, continueItems.length, recentItems.length)
 
   return (
     <main className="page-shell dashboard-page">
@@ -117,14 +118,21 @@ export function Dashboard({ navigate }: DashboardProps) {
           <span className="section-count">{continueItems.length} judul</span>
         </div>
 
-        {loading ? (
+        {continueState === 'loading' ? (
           <div className="dashboard-loading"><div className="spinner" /><span>Memuat riwayat…</span></div>
-        ) : continueItems.length === 0 ? (
+        ) : continueState === 'no-history' ? (
           <div className="empty-state">
             <span className="empty-icon">▷</span>
             <h3>Belum ada tontonan tercatat</h3>
             <p>Pasang addon di Stremio lalu putar sesuatu. Progresmu akan muncul di sini.</p>
             <button className="button button-primary" onClick={() => navigate('/configure')}>Cara memasang addon</button>
+          </div>
+        ) : continueState === 'nothing-to-continue' ? (
+          <div className="empty-state">
+            <span className="empty-icon">✓</span>
+            <h3>Tidak ada yang perlu dilanjutkan</h3>
+            <p>Semua tontonanmu sudah selesai atau belum melewati batas lanjut tonton.</p>
+            <button className="button button-secondary" onClick={() => navigate('/configure')}>Pengaturan addon</button>
           </div>
         ) : (
           <div className="media-grid">

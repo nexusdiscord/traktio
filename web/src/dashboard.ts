@@ -47,3 +47,16 @@ export function groupHistoryByDay(items: HistoryItem[]): HistoryGroup[] {
   }
   return Array.from(groups, ([day, entries]) => ({ day, items: entries }))
 }
+
+export type ContinueEmptyState = 'loading' | 'no-history' | 'nothing-to-continue' | 'list'
+
+/**
+ * "Belum ada riwayat" and "tidak ada yang perlu dilanjutkan" are different
+ * states: a user can have watched things with nothing left mid-progress.
+ */
+export function continueEmptyState(loading: boolean, continueCount: number, recentCount: number): ContinueEmptyState {
+  if (loading) return 'loading'
+  if (continueCount > 0) return 'list'
+  return recentCount > 0 ? 'nothing-to-continue' : 'no-history'
+}
+
