@@ -8,6 +8,7 @@ import { applyLibraryEvent, type LibraryEvent } from '../domain/library'
 import { applyPlayerEvent, parseVideoId, type MediaType, type ProgressRow } from '../domain/progress'
 import { enrichInBackground } from '../metadata/service'
 import { getCatalogForToken } from './catalog'
+import { withSuppressedManifestWarnings } from './linterFilter'
 import { manifest } from './manifest'
 
 function parseMillis(value: unknown): number {
@@ -29,7 +30,8 @@ function logHandlerError(deps: Deps, resource: string, type: string, id: string,
 }
 
 export function createAddonInterface(deps: Deps): AddonInterface {
-  const builder = new addonBuilder(manifest)
+  // Construction is where the SDK linter runs and logs its stale resource warnings.
+  const builder = withSuppressedManifestWarnings(() => new addonBuilder(manifest))
 
   builder.defineCatalogHandler(async (args) => {
     const type = args.type
