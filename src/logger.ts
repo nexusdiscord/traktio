@@ -4,6 +4,11 @@ export interface Logger {
   error(message: string, fields?: Record<string, unknown>): void
 }
 
+export interface LoggerSinks {
+  out?: { write(chunk: string): boolean }
+  err?: { write(chunk: string): boolean }
+}
+
 const CONFIG_SEGMENT = /^\/[^/]*%7B|^\/\{/
 
 export function redactConfigPath(url: string): string {
@@ -14,19 +19,89 @@ export function redactConfigPath(url: string): string {
   return `/<config>${url.slice(segment.length)}`
 }
 
-function write(
-  stream: NodeJS.WriteStream,
+function safeValue(value: unknown, seen = new WeakSet<object>()): unknown {
+  if (typeof value === 'bigint') {
+    return value.toString()
+  }
+  if (typeof value === 'function' || typeof value === 'symbol') {
+    return String(value)
+  }
+  if (value === null || typeof value !== 'object') {
+    return value
+  }
+  if (seen.has(value)) {
+    return '[circular]'
+  }
+  seen.add(value)
+
+  if (Array.isArray(value)) {
+    return value.map((entry) => safeValue(entry, seen))
+  }
+  if (value instanceof Error) {
+    return { name: value.name, message: value.message }
+  }
+
+  const plain: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    plain[key] = safeValue(entry, seen)
+  }
+  return plain
+}
+
+function serialise(
+  level: string,
+  message: string,
+  fields: Record<string, unknown> | undefined,
+): string {
+  // Reserved keys are written last so a caller can never override the envelope.
+  const record: Record<string, unknown> = {}
+  if (fields) {
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === 'level' || key === 'time' || key === 'message') {
+        continue
+      }
+      record[key] = safeValue(value)
+    }
+  }
+  record.level = level
+  record.time = new Date().toISOString()
+  record.message = message
+
+  try {
+    return JSON.stringify(record)
+  } catch {
+    return JSON.stringify({
+      level,
+      time: new Date().toISOString(),
+      message,
+      serialisationError: true,
+    })
+  }
+}
+
+function emit(
+  stream: { write(chunk: string): boolean } | undefined,
   level: string,
   message: string,
   fields?: Record<string, unknown>,
 ): void {
-  stream.write(`${JSON.stringify({ level, time: new Date().toISOString(), message, ...fields })}\n`)
+  if (!stream) {
+    return
+  }
+  try {
+    stream.write(`${serialise(level, message, fields)}\n`)
+  } catch {
+    // Logging must never take down the caller, even on EPIPE or a closed stream.
+  }
 }
 
-export function createLogger(): Logger {
+export function createLogger(sinks: LoggerSinks = {}): Logger {
+  const out = sinks.out ?? process.stdout
+  const err = sinks.err ?? process.stderr
+
   return {
-    info: (message, fields) => write(process.stdout, 'info', message, fields),
-    warn: (message, fields) => write(process.stderr, 'warn', message, fields),
-    error: (message, fields) => write(process.stderr, 'error', message, fields),
+    info: (message, fields) => emit(out, 'info', message, fields),
+    warn: (message, fields) => emit(err, 'warn', message, fields),
+    error: (message, fields) => emit(err, 'error', message, fields),
   }
 }

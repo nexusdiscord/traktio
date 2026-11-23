@@ -6,7 +6,7 @@ import { openDatabase } from './db'
 import { migrate } from './db/migrate'
 import { createLogger } from './logger'
 import { createMetadataService } from './metadata/service'
-import { pruneEvents } from './db/events'
+import { startEventRetention } from './retention'
 
 const config = loadConfig(process.env)
 const logger = createLogger()
@@ -28,20 +28,10 @@ const server = app.listen(config.port, () => {
   logger.info('traktio listening', { port: config.port, baseUrl: config.baseUrl })
 })
 
-const retentionInterval = setInterval(() => {
-  const cutoff = new Date(Date.now() - 90 * 864e5).toISOString()
-  try {
-    pruneEvents(db, cutoff)
-  } catch (error) {
-    logger.error('event retention failed', {
-      error: error instanceof Error ? error.message : String(error),
-    })
-  }
-}, 24 * 60 * 60 * 1000)
-retentionInterval.unref()
+const retention = startEventRetention(db, logger)
 
 function shutdown(): void {
-  clearInterval(retentionInterval)
+  retention.stop()
   server.close(() => {
     db.close()
   })
