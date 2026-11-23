@@ -216,6 +216,40 @@ describe('watch history API', () => {
     expect(res.body).toEqual({ error: 'invalid query' })
   })
 
+  it('membatasi Continue pada 50 item walau limit lebih besar diminta', async () => {
+    const { db, agent, newToken } = setup()
+    const identity = newToken()
+    await agent.post('/api/tokens').send({ token: identity.token })
+    for (let i = 0; i < 60; i++) {
+      upsertProgress(db, row(identity.tokenId, `tt-${i}`, `tt-${i}`, {
+        type: 'movie',
+        updatedAt: new Date(Date.parse(timestamp) + i * 1000).toISOString(),
+      }))
+    }
+
+    const res = await agent.get('/api/history?filter=continue&limit=100')
+
+    expect(res.status).toBe(200)
+    expect(res.body.items).toHaveLength(50)
+  })
+
+  it('tetap mengizinkan Recent sampai 100 item', async () => {
+    const { db, agent, newToken } = setup()
+    const identity = newToken()
+    await agent.post('/api/tokens').send({ token: identity.token })
+    for (let i = 0; i < 60; i++) {
+      upsertProgress(db, row(identity.tokenId, `tt-${i}`, `tt-${i}`, {
+        type: 'movie',
+        updatedAt: new Date(Date.parse(timestamp) + i * 1000).toISOString(),
+      }))
+    }
+
+    const res = await agent.get('/api/history?filter=recent&limit=100')
+
+    expect(res.status).toBe(200)
+    expect(res.body.items).toHaveLength(60)
+  })
+
   it('mark unwatched tertunda menyembunyikan continue dan menandai detail belum ditonton', async () => {
     const { db, agent, newToken } = setup()
     const identity = newToken()

@@ -5,8 +5,8 @@ export type { MediaType }
 export interface MetaVideo {
   id: string
   title: string
-  season: number
-  episode: number
+  season: number | null
+  episode: number | null
 }
 
 export interface MetaInfo {

@@ -49,6 +49,51 @@ describe('fetchCinemeta', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
+  it('hanya menerima ID berbentuk IMDb lengkap', async () => {
+    const spy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ meta: { id: 'x', name: 'X' } }),
+    })
+    vi.stubGlobal('fetch', spy)
+
+    for (const id of ['tt', 'ttabc', 'tt12abc', 'tt0898266:1:1', 'xxtt0898266', 'tt0898266x', 'TT0898266', ' tt0898266']) {
+      expect(await fetchCinemeta('series', id, new AbortController().signal)).toBeNull()
+    }
+    expect(spy).not.toHaveBeenCalled()
+
+    await fetchCinemeta('series', 'tt0898266', new AbortController().signal)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('memetakan season/episode yang tidak diketahui menjadi null bukan nol', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        meta: {
+          id: 'tt0898266',
+          name: 'Series',
+          videos: [
+            { id: 'tt0898266:1:1', title: 'Pilot', season: 1, episode: 1 },
+            { id: 'tt0898266:special', title: 'Special' },
+            { id: 'tt0898266:1:extra', title: 'Extra', season: 1 },
+            { id: 'tt0898266:x:y', title: 'Letters', season: 'x', episode: 'y' },
+            { id: 'tt0898266:2:3', title: 'Third', season: '2', episode: '3' },
+          ],
+        },
+      }),
+    }))
+
+    const meta = await fetchCinemeta('series', 'tt0898266', new AbortController().signal)
+
+    expect(meta?.videos).toEqual([
+      { id: 'tt0898266:1:1', title: 'Pilot', season: 1, episode: 1 },
+      { id: 'tt0898266:special', title: 'Special', season: null, episode: null },
+      { id: 'tt0898266:1:extra', title: 'Extra', season: 1, episode: null },
+      { id: 'tt0898266:x:y', title: 'Letters', season: null, episode: null },
+      { id: 'tt0898266:2:3', title: 'Third', season: 2, episode: 3 },
+    ])
+  })
+
   it('mengembalikan null saat HTTP gagal atau JSON rusak', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 503 })

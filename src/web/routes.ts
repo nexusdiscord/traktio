@@ -18,6 +18,8 @@ const tokenBodySchema = z.object({
 const historyQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 })
+// Continue is a fixed-size shelf; Recent can page deeper.
+const CONTINUE_LIMIT_MAX = 50
 
 function getCookieToken(req: Request): string | null {
   const value = req.cookies?.[TOKEN_COOKIE]
@@ -113,9 +115,12 @@ export function createApiRouter(deps: Deps): Router {
     }
 
     const filter = req.query.filter === 'recent' ? 'recent' : 'continue'
+    const limit = filter === 'continue'
+      ? Math.min(query.data.limit, CONTINUE_LIMIT_MAX)
+      : query.data.limit
     const rows = filter === 'recent'
-      ? listRecent(deps.db, req.tokenId!, query.data.limit)
-      : listContinueWatching(deps.db, req.tokenId!, query.data.limit)
+      ? listRecent(deps.db, req.tokenId!, limit)
+      : listContinueWatching(deps.db, req.tokenId!, limit)
     const items = rows.map((row) => {
       const cached = getItem(deps.db, row.metaId)
       return {
@@ -163,7 +168,7 @@ export function createApiRouter(deps: Deps): Router {
 
     res.json({
       today: dayInTimeZone(deps.clock().toISOString(), deps.config.tz),
-      items: items.slice(0, query.data.limit),
+      items: items.slice(0, limit),
     })
   })
 

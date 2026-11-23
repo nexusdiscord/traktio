@@ -20,8 +20,18 @@ interface CinemetaResponse {
   meta?: CinemetaMeta
 }
 
+const IMDB_ID = /^tt\d+$/
+
 function nullableString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
+}
+
+function nullableNumber(value: unknown): number | null {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  if (typeof value === 'boolean' || value === null || value === '') {
+    return null
+  }
+  return Number.isInteger(parsed) ? parsed : null
 }
 
 function mapVideos(value: unknown): MetaVideo[] | null {
@@ -34,13 +44,11 @@ function mapVideos(value: unknown): MetaVideo[] | null {
       return []
     }
 
-    const season = Number(entry.season)
-    const episode = Number(entry.episode)
     return [{
       id: entry.id,
       title: entry.title,
-      season: Number.isInteger(season) ? season : 0,
-      episode: Number.isInteger(episode) ? episode : 0,
+      season: nullableNumber(entry.season),
+      episode: nullableNumber(entry.episode),
     }]
   })
 }
@@ -50,7 +58,7 @@ export async function fetchCinemeta(
   metaId: string,
   signal: AbortSignal,
 ): Promise<MetaInfo | null> {
-  if (!metaId.startsWith('tt')) {
+  if (!IMDB_ID.test(metaId)) {
     return null
   }
 
