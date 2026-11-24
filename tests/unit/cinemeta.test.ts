@@ -94,6 +94,35 @@ describe('fetchCinemeta', () => {
     ])
   })
 
+  it('menolak nilai season/episode yang bukan bilangan bulat murni', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        meta: {
+          id: 'tt0898266',
+          name: 'Series',
+          videos: [
+            { id: 'a', title: 'Space', season: ' ', episode: '  2  ' },
+            { id: 'b', title: 'Float', season: 1.5, episode: '2.0' },
+            { id: 'c', title: 'Bool', season: true, episode: false },
+            { id: 'd', title: 'Empty', season: '', episode: null },
+            { id: 'e', title: 'Zero', season: '0', episode: 0 },
+          ],
+        },
+      }),
+    }))
+
+    const meta = await fetchCinemeta('series', 'tt0898266', new AbortController().signal)
+
+    expect(meta?.videos).toEqual([
+      { id: 'a', title: 'Space', season: null, episode: 2 },
+      { id: 'b', title: 'Float', season: null, episode: null },
+      { id: 'c', title: 'Bool', season: null, episode: null },
+      { id: 'd', title: 'Empty', season: null, episode: null },
+      { id: 'e', title: 'Zero', season: 0, episode: 0 },
+    ])
+  })
+
   it('mengembalikan null saat HTTP gagal atau JSON rusak', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 503 })

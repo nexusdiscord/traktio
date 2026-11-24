@@ -26,12 +26,21 @@ function nullableString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
+const INTEGER = /^-?\d+$/
+
 function nullableNumber(value: unknown): number | null {
-  const parsed = typeof value === 'number' ? value : Number(value)
-  if (typeof value === 'boolean' || value === null || value === '') {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) ? value : null
+  }
+  if (typeof value !== 'string') {
     return null
   }
-  return Number.isInteger(parsed) ? parsed : null
+  const trimmed = value.trim()
+  if (!INTEGER.test(trimmed)) {
+    return null
+  }
+  const parsed = Number(trimmed)
+  return Number.isSafeInteger(parsed) ? parsed : null
 }
 
 function mapVideos(value: unknown): MetaVideo[] | null {
