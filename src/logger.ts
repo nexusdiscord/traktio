@@ -36,6 +36,9 @@ function safeValue(value: unknown, ancestors: object[] = []): unknown {
   }
   const path = [...ancestors, value]
 
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString()
+  }
   if (Array.isArray(value)) {
     return value.map((entry) => safeValue(entry, path))
   }

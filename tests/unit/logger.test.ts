@@ -74,6 +74,17 @@ describe('createLogger', () => {
     expect(record.loop).toEqual({ name: 'loop', self: '[circular]' })
   })
 
+  it('mempertahankan Date sebagai string ISO, bukan objek kosong', () => {
+    const { lines, logger } = capture()
+    const at = new Date('2026-11-24T06:00:00.000Z')
+
+    logger.info('waktu', { at, nested: { at } })
+
+    const record = JSON.parse(lines[0])
+    expect(record.at).toBe('2026-11-24T06:00:00.000Z')
+    expect(record.nested).toEqual({ at: '2026-11-24T06:00:00.000Z' })
+  })
+
   it('tidak membiarkan caller menimpa level, message, atau time', () => {
     const { lines, logger } = capture()
 
