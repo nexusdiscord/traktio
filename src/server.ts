@@ -5,10 +5,13 @@ import { loadConfig } from './config'
 import { openDatabase } from './db'
 import { migrate } from './db/migrate'
 import { createMonotonicClock } from './domain/clock'
+import { loadDotEnv } from './env'
 import { createLogger } from './logger'
 import { createMetadataService } from './metadata/service'
 import { startEventRetention } from './retention'
 
+// Must run before loadConfig reads process.env. Shell values still win.
+loadDotEnv()
 const config = loadConfig(process.env)
 const logger = createLogger()
 if (config.databasePath !== ':memory:') {
