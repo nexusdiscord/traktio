@@ -33,6 +33,11 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ BASE_URL: 'http://example.com/#x' })).toThrow(/BASE_URL/)
   })
 
+  it('menolak BASE_URL yang memuat kredensial', () => {
+    expect(() => loadConfig({ BASE_URL: 'http://user:pass@example.com' })).toThrow(/BASE_URL/)
+    expect(() => loadConfig({ BASE_URL: 'https://token@example.com' })).toThrow(/BASE_URL/)
+  })
+
   it('menerima PORT numerik penuh dalam rentang 0-65535', () => {
     expect(loadConfig({ BASE_URL: 'http://localhost', PORT: '0' }).port).toBe(0)
     expect(loadConfig({ BASE_URL: 'http://localhost', PORT: '7001' }).port).toBe(7001)

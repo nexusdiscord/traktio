@@ -34,6 +34,9 @@ function parseBaseUrl(value: string | undefined): string {
   if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
     throw new Error('BASE_URL must be an absolute http(s) URL')
   }
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw new Error('BASE_URL must not contain credentials')
+  }
   if (parsed.search !== '' || parsed.hash !== '') {
     throw new Error('BASE_URL must not contain a query or hash')
   }
