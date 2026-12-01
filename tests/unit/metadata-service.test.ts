@@ -1,12 +1,12 @@
-import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Database } from 'bun:sqlite'
+import { afterEach, beforeEach, describe, expect, it, setSystemTime, vi } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
 import { getItem, upsertItem } from '../../src/db/items'
 import { createMetadataService } from '../../src/metadata/service'
 import type { MetaInfo } from '../../src/metadata/types'
 
-let db: Database.Database
+let db: Database
 const now = new Date('2026-11-19T10:00:00.000Z')
 const fetched = (fetchedAt: string): MetaInfo => ({
   metaId: 'tt0898266',
@@ -19,9 +19,9 @@ const fetched = (fetchedAt: string): MetaInfo => ({
   fetchedAt,
 })
 
-beforeEach(() => {
+beforeEach(async () => {
   db = openDatabase(':memory:')
-  migrate(db)
+  await migrate(db)
 })
 
 afterEach(() => {
@@ -32,7 +32,7 @@ afterEach(() => {
 describe('metadata service', () => {
   it('mengisi cache lalu menggunakannya tanpa fetch ulang', async () => {
     vi.useFakeTimers()
-    vi.setSystemTime(now)
+    setSystemTime(now)
     const fetcher = vi.fn(async () => fetched(now.toISOString()))
     const service = createMetadataService(db, fetcher)
 
@@ -44,7 +44,7 @@ describe('metadata service', () => {
 
   it('memperbarui cache yang lebih tua dari tujuh hari', async () => {
     vi.useFakeTimers()
-    vi.setSystemTime(now)
+    setSystemTime(now)
     const old = fetched('2026-11-11T09:59:59.999Z')
     const fresh = fetched(now.toISOString())
     const fetcher = vi.fn(async () => fresh)
@@ -57,7 +57,7 @@ describe('metadata service', () => {
 
   it('mengembalikan cache bila fetch ulang gagal', async () => {
     vi.useFakeTimers()
-    vi.setSystemTime(now)
+    setSystemTime(now)
     const old = fetched('2026-11-11T09:59:59.999Z')
     const fetcher = vi.fn(async () => null)
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -69,5 +69,52 @@ describe('metadata service', () => {
       type: 'series',
       metaId: 'tt0898266',
     })
+  })
+
+  it('mempertahankan jadwal dan still cache saat fetch baru hanya menyediakan Cinemeta', async () => {
+    vi.useFakeTimers()
+    setSystemTime(now)
+    const old = {
+      ...fetched('2026-11-11T09:59:59.999Z'),
+      videos: [{
+        id: 'tt0898266:1:1',
+        title: 'Pilot',
+        season: 1,
+        episode: 1,
+        stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg',
+      }],
+      nextEpisode: {
+        season: 1,
+        episode: 2,
+        title: 'The Next One',
+        airDate: '2026-12-08',
+        stillUrl: null,
+      },
+    }
+    upsertItem(db, old)
+    const fresh = fetched(now.toISOString())
+    const service = createMetadataService(db, vi.fn(async () => fresh))
+
+    expect(await service.ensure('series', 'tt0898266')).toEqual({
+      ...fresh,
+      videos: [{ ...fresh.videos![0], stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg' }],
+      nextEpisode: old.nextEpisode,
+    })
+  })
+
+  it('mengisi metadata TMDB yang belum pernah dicek meski cache Cinemeta masih segar', async () => {
+    vi.useFakeTimers()
+    setSystemTime(now)
+    const old = fetched(now.toISOString())
+    upsertItem(db, old)
+    const enriched = { ...fetched(now.toISOString()), tmdbCheckedAt: now.toISOString() }
+    const fetcher = vi.fn(async () => enriched)
+    const service = createMetadataService(db, fetcher, undefined, {
+      shouldRefreshCached: (cached) => !cached.tmdbCheckedAt,
+    })
+
+    expect(await service.ensure('series', 'tt0898266')).toEqual(enriched)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(getItem(db, 'tt0898266')?.tmdbCheckedAt).toBe(now.toISOString())
   })
 })

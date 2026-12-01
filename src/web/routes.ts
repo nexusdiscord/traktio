@@ -1,19 +1,31 @@
-import express, { type Request, type Router } from 'express'
+import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { createToken, findTokenByHash, findTokenIdByRawToken, touchToken } from '../db/tokens'
+import { getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db/tokens'
 import { getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
-import { listContinueWatching, listItemProgress, listRecent } from '../db/progress'
-import { generateToken, hashToken } from '../domain/token'
+import { getProgress, listContinueWatching, listItemProgress, listRecent } from '../db/progress'
 import { buildInstallUrl } from '../domain/install'
+import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
 import { dayInTimeZone } from '../domain/time'
-import type { Deps } from '../deps'
-import { clearTokenCookie, requireToken, setTokenCookie, TOKEN_COOKIE } from './auth'
+import type { AppEnv, Deps } from '../deps'
+import { checkDashboardPassword, isGateUnlocked, requireGate, setGateCookie } from './auth'
 import { createRateLimiter } from './rateLimit'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import { getTraktAccount, getTraktAccountStatus, saveTraktAccount, clearTraktAccount } from '../db/trakt'
+import {
+  createCodeChallenge,
+  createCodeVerifier,
+  createOAuthState,
+  isValidOAuthState,
+  TRAKT_STATE_COOKIE,
+  TRAKT_STATE_MAX_AGE,
+  TRAKT_VERIFIER_COOKIE,
+} from '../trakt/oauth'
+import { TraktApiError } from '../trakt/client'
 
-const tokenBodySchema = z.object({
-  token: z.string().min(1).optional(),
+const passwordBodySchema = z.object({
+  password: z.string().min(1),
 }).strict()
 const historyQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -21,106 +33,230 @@ const historyQuerySchema = z.object({
 // Continue is a fixed-size shelf; Recent can page deeper.
 const CONTINUE_LIMIT_MAX = 50
 
-function getCookieToken(req: Request): string | null {
-  const value = req.cookies?.[TOKEN_COOKIE]
-  return typeof value === 'string' && value.length > 0 ? value : null
+function getUpcomingEpisodeForWatchedSeries(
+  db: Deps['db'],
+  tokenId: number,
+  cached: ReturnType<typeof getItem>,
+) {
+  const nextEpisode = cached?.nextEpisode
+  if (!nextEpisode) return null
+
+  const previousVideo = (cached.videos ?? [])
+    .filter((video) => video.season !== null && video.episode !== null)
+    .filter((video) => video.season! < nextEpisode.season ||
+      (video.season === nextEpisode.season && video.episode! < nextEpisode.episode))
+    .sort((a, b) => b.season! - a.season! || b.episode! - a.episode!)[0]
+  if (!previousVideo) return null
+
+  if (nextEpisode.episode === 1 && previousVideo.season! < nextEpisode.season) {
+    const previousSeasonEpisodes = (cached.videos ?? []).filter(
+      (video) => video.season === previousVideo.season && video.episode !== null,
+    )
+    const previousSeasonWatched = previousSeasonEpisodes.length > 0 && previousSeasonEpisodes.every(
+      (video) => getProgress(db, tokenId, video.id)?.state === 'watched',
+    )
+    return previousSeasonWatched ? nextEpisode : null
+  }
+
+  return getProgress(db, tokenId, previousVideo.id)?.state === 'watched' ? nextEpisode : null
 }
 
-export function createApiRouter(deps: Deps): Router {
-  const router = express.Router()
-  const allowCreateToken = createRateLimiter(5, 60 * 60 * 1000)
+async function getJsonBody(c: Context<AppEnv>): Promise<unknown> {
+  if (!c.req.raw.body) {
+    return {}
+  }
+  const contentType = c.req.header('content-type') ?? ''
+  if (!contentType.toLowerCase().includes('json')) {
+    return {}
+  }
+  try {
+    return await c.req.json()
+  } catch {
+    const error = new Error('invalid JSON body') as Error & { status: number; type: string }
+    error.status = 400
+    error.type = 'entity.parse.failed'
+    throw error
+  }
+}
 
-  router.post('/tokens', (req, res) => {
-    const parsedBody = tokenBodySchema.safeParse(req.body ?? {})
-    if (!parsedBody.success) {
-      res.status(400).json({ error: 'invalid request' })
-      return
+function rateLimitKey(c: Context<AppEnv>): string {
+  return c.env?.clientAddress ?? 'unknown'
+}
+
+export function createApiRouter(deps: Deps): Hono<AppEnv> {
+  const router = new Hono<AppEnv>()
+  const allowUnlock = createRateLimiter(5, 15 * 60 * 1000)
+  const gateDeps = {
+    appPasswordHash: deps.config.appPasswordHash,
+    publicDashboard: deps.config.publicDashboard,
+    sessionSecret: deps.config.sessionSecret,
+    cookieSecure: deps.config.cookieSecure,
+  }
+  const gate = requireGate(gateDeps)
+
+  router.get('/session', (c) => c.json({
+    public: deps.config.publicDashboard === true,
+    passwordRequired: deps.config.publicDashboard !== true && deps.config.appPasswordHash !== undefined,
+    unlocked: isGateUnlocked(c, gateDeps),
+    addonConfigured: hasAnyToken(deps.db),
+  }))
+
+  router.get('/trakt/status', gate, (c) => c.json({
+    available: deps.traktClient !== undefined,
+    callbackUrl: `${deps.config.baseUrl}/api/trakt/callback`,
+    ...getTraktAccountStatus(deps.db),
+  }))
+
+  router.get('/trakt/connect', gate, (c) => {
+    if (!deps.traktClient) return c.json({ error: 'Trakt Client ID is not configured.' }, 503)
+    const state = createOAuthState()
+    const verifier = createCodeVerifier()
+    const cookieOptions = {
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: deps.config.cookieSecure,
+      path: '/api/trakt',
+      maxAge: TRAKT_STATE_MAX_AGE,
+    } as const
+    setCookie(c, TRAKT_STATE_COOKIE, state, cookieOptions)
+    setCookie(c, TRAKT_VERIFIER_COOKIE, verifier, cookieOptions)
+    return c.redirect(deps.traktClient.authorizeUrl(state, createCodeChallenge(verifier)), 302)
+  })
+
+  router.get('/trakt/callback', async (c) => {
+    const state = c.req.query('state')
+    const cookieState = getCookie(c, TRAKT_STATE_COOKIE)
+    const verifier = getCookie(c, TRAKT_VERIFIER_COOKIE)
+    deleteCookie(c, TRAKT_STATE_COOKIE, { path: '/api/trakt', secure: deps.config.cookieSecure })
+    deleteCookie(c, TRAKT_VERIFIER_COOKIE, { path: '/api/trakt', secure: deps.config.cookieSecure })
+    if (!isValidOAuthState(cookieState, state)) {
+      return c.redirect('/configure?trakt=state-error', 302)
     }
+    if (c.req.query('error')) return c.redirect('/configure?trakt=denied', 302)
+    const code = c.req.query('code')
+    if (!code || !verifier || !deps.traktClient) return c.redirect('/configure?trakt=error', 302)
 
-    if (parsedBody.data.token !== undefined) {
-      const token = parsedBody.data.token
-      const record = findTokenByHash(deps.db, hashToken(token))
-      if (!record) {
-        res.status(401).json({ error: 'unauthorized' })
-        return
+    try {
+      const tokens = await deps.traktClient.exchangeCode(code, verifier)
+      let username = 'Trakt user'
+      try {
+        username = await deps.traktClient.getUsername(tokens.access_token)
+      } catch {
+        deps.logger.warn('Trakt username lookup failed')
       }
-      touchToken(deps.db, record.id, deps.clock().toISOString())
-      setTokenCookie(res, token, deps.config.cookieSecure)
-      res.json({
-        token,
-        installUrl: buildInstallUrl(deps.config.baseUrl, token),
-        dashboardUrl: `${deps.config.baseUrl}/dashboard`,
+      saveTraktAccount(deps.db, {
+        username,
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+        expiresAt: new Date(tokens.created_at * 1000 + tokens.expires_in * 1000).toISOString(),
       })
-      return
+      if (deps.traktSync) {
+        void deps.traktSync.syncNow().catch(() => undefined)
+      }
+      return c.redirect('/configure?trakt=connected', 302)
+    } catch (error) {
+      deps.logger.warn('Trakt OAuth callback failed', {
+        errorType: error instanceof TraktApiError ? error.status : 'internal',
+      })
+      return c.redirect('/configure?trakt=error', 302)
     }
+  })
 
-    const existingToken = getCookieToken(req)
-    const existingTokenId = existingToken
-      ? findTokenIdByRawToken(deps.db, existingToken, deps.clock().toISOString())
-      : null
-    if (existingToken && existingTokenId !== null && req.query.new !== '1') {
-      res.json({
-        token: existingToken,
-        installUrl: buildInstallUrl(deps.config.baseUrl, existingToken),
-        dashboardUrl: `${deps.config.baseUrl}/dashboard`,
-      })
-      return
+  router.post('/trakt/sync', gate, async (c) => {
+    if (!deps.traktSync) return c.json({ error: 'Trakt Client ID is not configured.' }, 503)
+    if (!getTraktAccount(deps.db)) return c.json({ error: 'Connect a Trakt account first.' }, 409)
+    try {
+      return c.json({ result: await deps.traktSync.syncNow() })
+    } catch (error) {
+      return c.json({
+        error: error instanceof TraktApiError && (error.status === 401 || error.status === 400)
+          ? 'Trakt authorization expired. Reconnect your account.'
+          : 'Trakt sync failed. Check the connection and try again.',
+      }, 502)
+    }
+  })
+
+  router.post('/trakt/disconnect', gate, async (c) => {
+    const account = getTraktAccount(deps.db)
+    if (account && deps.traktClient) {
+      try {
+        await deps.traktClient.revokeToken(account.accessToken)
+      } catch {
+        // Clear local authorization even if Trakt is temporarily unavailable.
+      }
+    }
+    clearTraktAccount(deps.db)
+    return c.json({ connected: false })
+  })
+
+  router.post('/install', async (c) => {
+    const parsedBody = passwordBodySchema.safeParse(await getJsonBody(c))
+    if (!parsedBody.success) {
+      return c.json({ error: 'invalid request' }, 400)
     }
 
     const now = deps.clock().toISOString()
-    const rateLimitKey = req.ip ?? req.socket.remoteAddress ?? 'unknown'
-    if (!allowCreateToken(rateLimitKey, nowAsMillis(now))) {
-      res.status(429).json({ error: 'rate limit exceeded' })
-      return
+    if (!allowUnlock(rateLimitKey(c), nowAsMillis(now))) {
+      return c.json({ error: 'rate limit exceeded' }, 429)
+    }
+    if (!await checkDashboardPassword(parsedBody.data.password, gateDeps)) {
+      return c.json({ error: 'invalid password' }, 401)
     }
 
+    setGateCookie(c, gateDeps)
     const token = generateToken()
-    createToken(deps.db, hashToken(token), now)
-    setTokenCookie(res, token, deps.config.cookieSecure)
-    res.json({
-      token,
-      installUrl: buildInstallUrl(deps.config.baseUrl, token),
-      dashboardUrl: `${deps.config.baseUrl}/dashboard`,
-    })
+    const rotate = deps.db.transaction(() =>
+      regeneratePrimaryToken(deps.db, hashToken(token), now),
+    )
+    rotate()
+    return c.json({ installUrl: buildInstallUrl(deps.config.baseUrl, token) })
   })
 
-  router.get('/me', requireToken(deps.db), (req, res) => {
-    const token = req.rawToken!
-    const record = findTokenByHash(deps.db, hashToken(token))
-    if (!record) {
-      res.status(401).json({ error: 'unauthorized' })
-      return
+  router.post('/session/unlock', async (c) => {
+    const parsedBody = passwordBodySchema.safeParse(await getJsonBody(c))
+    if (!parsedBody.success) {
+      return c.json({ error: 'invalid request' }, 400)
     }
-    res.json({
-      createdAt: record.createdAt,
-      installUrl: buildInstallUrl(deps.config.baseUrl, token),
-      tokenPreview: `${token.slice(0, 6)}…`,
-    })
+
+    const now = deps.clock().toISOString()
+    if (!allowUnlock(rateLimitKey(c), nowAsMillis(now))) {
+      return c.json({ error: 'rate limit exceeded' }, 429)
+    }
+
+    if (!await checkDashboardPassword(parsedBody.data.password, gateDeps)) {
+      return c.json({ error: 'invalid password' }, 401)
+    }
+
+    setGateCookie(c, gateDeps)
+    return c.json({ unlocked: true })
   })
 
-  router.post('/token/reveal', requireToken(deps.db), (req, res) => {
-    res.json({ token: req.rawToken })
-  })
-
-  router.post('/logout', requireToken(deps.db), (_req, res) => {
-    clearTokenCookie(res, deps.config.cookieSecure)
-    res.json({ success: true })
-  })
-
-  router.get('/history', requireToken(deps.db), (req, res) => {
-    const query = historyQuerySchema.safeParse(req.query)
+  router.get('/history', gate, async (c) => {
+    const query = historyQuerySchema.safeParse(c.req.query())
     if (!query.success) {
-      res.status(400).json({ error: 'invalid query' })
-      return
+      return c.json({ error: 'invalid query' }, 400)
     }
 
-    const filter = req.query.filter === 'recent' ? 'recent' : 'continue'
+    const tokenId = getPrimaryTrackingId(deps.db)
+    const filter = c.req.query('filter') === 'recent' ? 'recent' : 'continue'
     const limit = filter === 'continue'
       ? Math.min(query.data.limit, CONTINUE_LIMIT_MAX)
       : query.data.limit
     const rows = filter === 'recent'
-      ? listRecent(deps.db, req.tokenId!, limit)
-      : listContinueWatching(deps.db, req.tokenId!, limit)
+      ? listRecent(deps.db, tokenId, limit)
+      : listContinueWatching(deps.db, tokenId, limit)
+    const metadataRows = [...new Map(rows.map((row) => [`${row.type}:${row.metaId}`, row])).values()]
+      .filter((row) => {
+        const cached = deps.metadata.getCached(row.metaId)
+        return !cached || !cached.poster || (row.type === 'series' && !cached.tmdbCheckedAt)
+      })
+    let metadataIndex = 0
+    await Promise.all(Array.from({ length: Math.min(4, metadataRows.length) }, async () => {
+      while (metadataIndex < metadataRows.length) {
+        const row = metadataRows[metadataIndex++]
+        if (row) await deps.metadata.ensure(row.type, row.metaId)
+      }
+    }))
     const items = rows.map((row) => {
       const cached = getItem(deps.db, row.metaId)
       return {
@@ -128,19 +264,28 @@ export function createApiRouter(deps: Deps): Router {
         type: row.type,
         name: cached?.name ?? row.metaId,
         poster: cached?.poster ?? null,
+        background: cached?.background ?? null,
+        episodeStillUrl: row.type === 'series' && row.season !== null && row.episode !== null
+          ? cached?.videos?.find((video) => video.season === row.season && video.episode === row.episode)?.stillUrl ?? null
+          : null,
+        nextEpisode: row.type === 'series'
+          ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
+          : null,
         season: row.season,
         episode: row.episode,
         episodeTitle: row.episodeTitle,
         positionMs: row.positionMs,
         durationMs: row.durationMs,
-        progress: row.durationMs > 0 ? row.positionMs / row.durationMs : 0,
+        progress: row.progressPercent != null
+          ? row.progressPercent / 100
+          : row.durationMs > 0 ? row.positionMs / row.durationMs : 0,
         state: row.state,
         updatedAt: row.updatedAt,
         day: dayInTimeZone(row.updatedAt, deps.config.tz),
       }
     })
     if (filter === 'recent') {
-      for (const mark of listMetaMarks(deps.db, req.tokenId!)) {
+      for (const mark of listMetaMarks(deps.db, tokenId)) {
         const index = items.findIndex((item) => item.metaId === mark.metaId)
         const existing = index >= 0 ? items[index] : null
         if (existing && existing.updatedAt > mark.updatedAt) continue
@@ -150,11 +295,17 @@ export function createApiRouter(deps: Deps): Router {
           type: existing?.type ?? cached?.type ?? 'series',
           name: cached?.name ?? mark.metaId,
           poster: cached?.poster ?? null,
+          background: cached?.background ?? null,
+          episodeStillUrl: null,
+          nextEpisode: (existing?.type ?? cached?.type) === 'series'
+            ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
+            : null,
           season: null,
           episode: null,
           episodeTitle: null,
           positionMs: 0,
           durationMs: 0,
+          progressPercent: mark.state === 'watched' ? 100 : 0,
           progress: mark.state === 'watched' ? 1 : 0,
           state: mark.state === 'watched' ? 'watched' as const : 'in_progress' as const,
           updatedAt: mark.updatedAt,
@@ -166,22 +317,26 @@ export function createApiRouter(deps: Deps): Router {
       items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     }
 
-    res.json({
+    return c.json({
       today: dayInTimeZone(deps.clock().toISOString(), deps.config.tz),
       items: items.slice(0, limit),
     })
   })
 
-  router.get('/items/:type/:id', requireToken(deps.db), (req, res) => {
-    if (req.params.type !== 'movie' && req.params.type !== 'series') {
-      res.status(400).json({ error: 'invalid media type' })
-      return
+  router.get('/items/:type/:id', gate, async (c) => {
+    const requestedType = c.req.param('type')
+    if (requestedType !== 'movie' && requestedType !== 'series') {
+      return c.json({ error: 'invalid media type' }, 400)
     }
-    const type: MediaType = req.params.type
-    const metaId = req.params.id
+    const type: MediaType = requestedType
+    const metaId = c.req.param('id')
+    if (type === 'series' && deps.config.tmdbApiKey) {
+      await deps.metadata.ensure(type, metaId)
+    }
+    const tokenId = getPrimaryTrackingId(deps.db)
     const cached = getItem(deps.db, metaId)
-    const rows = listItemProgress(deps.db, req.tokenId!, metaId)
-    const mark = type === 'series' ? getMetaMarkRecord(deps.db, req.tokenId!, metaId) : null
+    const rows = listItemProgress(deps.db, tokenId, metaId)
+    const mark = type === 'series' ? getMetaMarkRecord(deps.db, tokenId, metaId) : null
     const latestProgress = rows.reduce<typeof rows[number] | null>(
       (latest, row) => !latest || row.updatedAt > latest.updatedAt ? row : latest,
       null,
@@ -204,6 +359,7 @@ export function createApiRouter(deps: Deps): Router {
           positionMs: mark.state === 'watched' ? durationMs : 0,
           durationMs,
           state: mark.state === 'watched' ? 'watched' as const : 'in_progress' as const,
+          progressPercent: mark.state === 'watched' ? 100 : 0,
           updatedAt: mark.updatedAt,
         }
       }
@@ -215,9 +371,11 @@ export function createApiRouter(deps: Deps): Router {
       season: number | null
       episode: number | null
       title: string | null
+      stillUrl: string | null
       positionMs: number
       durationMs: number
       state: 'in_progress' | 'watched'
+      progress: number
       updatedAt: string
     }> = type === 'series'
       ? (cached?.videos ?? []).map((video) => {
@@ -228,9 +386,13 @@ export function createApiRouter(deps: Deps): Router {
             season: video.season,
             episode: video.episode,
             title: video.title,
+            stillUrl: video.stillUrl ?? null,
             positionMs: progress?.positionMs ?? 0,
             durationMs: progress?.durationMs ?? 0,
             state: progress?.state ?? 'in_progress',
+            progress: progress?.progressPercent != null
+              ? progress.progressPercent / 100
+              : progress?.durationMs ? progress.positionMs / progress.durationMs : 0,
             updatedAt: progress?.updatedAt ?? cached!.fetchedAt,
           }
         })
@@ -244,9 +406,13 @@ export function createApiRouter(deps: Deps): Router {
             season: row.season,
             episode: row.episode,
             title: row.episodeTitle,
+            stillUrl: null,
             positionMs: progress.positionMs,
             durationMs: progress.durationMs,
             state: progress.state,
+            progress: progress.progressPercent != null
+              ? progress.progressPercent / 100
+              : progress.durationMs ? progress.positionMs / progress.durationMs : 0,
             updatedAt: progress.updatedAt,
           })
         }
@@ -257,7 +423,7 @@ export function createApiRouter(deps: Deps): Router {
       )
     }
 
-    res.json({
+    return c.json({
       item: {
         metaId,
         type,
@@ -265,6 +431,7 @@ export function createApiRouter(deps: Deps): Router {
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,
         releaseInfo: cached?.releaseInfo ?? null,
+        nextEpisode: cached?.nextEpisode ?? null,
         ...(markedState ? {
           state: markedState,
           updatedAt: markedUpdatedAt,

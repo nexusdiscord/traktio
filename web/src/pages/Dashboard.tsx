@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react'
-import { api, UnauthorizedError, type HistoryItem, type MeResponse } from '../api'
-import { continueEmptyState, formatDayLabel, groupHistoryByDay } from '../dashboard'
+import { useEffect, useState, type FormEvent } from 'react'
+import {
+  api,
+  PasswordRequiredError,
+  type HistoryItem,
+} from '../api'
+import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, recentActivityArtwork } from '../dashboard'
 import { EpisodeList } from '../components/EpisodeList'
 import { MediaCard } from '../components/MediaCard'
+import { ProgressBar } from '../components/ProgressBar'
 
 interface DashboardProps {
   navigate: (path: string) => void
@@ -12,12 +17,17 @@ export function Dashboard({ navigate }: DashboardProps) {
   const [continueItems, setContinueItems] = useState<HistoryItem[]>([])
   const [recentItems, setRecentItems] = useState<HistoryItem[]>([])
   const [today, setToday] = useState('')
-  const [me, setMe] = useState<MeResponse | null>(null)
   const [selected, setSelected] = useState<HistoryItem | null>(null)
-  const [revealedToken, setRevealedToken] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [refreshRequest, setRefreshRequest] = useState(0)
   const [error, setError] = useState('')
+
+  // Gate + onboarding state, both resolved against the same dashboard page.
+  const [locked, setLocked] = useState(false)
+  const [publicDashboard, setPublicDashboard] = useState(false)
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -25,22 +35,32 @@ export function Dashboard({ navigate }: DashboardProps) {
       if (initial) setLoading(true)
       else setRefreshing(true)
       try {
-        const [continuing, recent, profile] = await Promise.all([
+        const session = await api.getSession()
+        if (session.passwordRequired && !session.unlocked) {
+          if (!active) return
+          setPublicDashboard(session.public)
+          setLocked(true)
+          setError('')
+          return
+        }
+        if (active) setPublicDashboard(session.public)
+        const [continuing, recent] = await Promise.all([
           api.getHistory('continue'),
           api.getHistory('recent'),
-          api.getMe(),
         ])
         if (!active) return
         setContinueItems(continuing.items)
         setRecentItems(recent.items)
         setToday(continuing.today)
-        setMe(profile)
+        setLocked(false)
         setError('')
       } catch (err) {
-        if (err instanceof UnauthorizedError) {
-          navigate('/configure')
-        } else if (active) {
-          setError(err instanceof Error ? err.message : 'Riwayat tidak dapat dimuat.')
+        if (!active) return
+        if (err instanceof PasswordRequiredError) {
+          setLocked(true)
+          setError('')
+        } else {
+          setError(err instanceof Error ? err.message : 'Unable to load watch history.')
         }
       } finally {
         if (active) {
@@ -49,90 +69,108 @@ export function Dashboard({ navigate }: DashboardProps) {
         }
       }
     }
-    void load(true)
-    const interval = window.setInterval(() => { void load() }, 15_000)
+    void load(refreshRequest === 0)
     return () => {
       active = false
-      window.clearInterval(interval)
     }
-  }, [navigate])
+  }, [navigate, refreshRequest])
 
-  async function revealToken() {
+  async function unlock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
     try {
-      setRevealedToken((await api.revealToken()).token)
+      await api.unlock(password)
+      setPassword('')
+      setLocked(false)
+      window.location.reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Token tidak dapat ditampilkan.')
-    }
-  }
-
-  async function logout() {
-    try {
-      await api.logout()
-      navigate('/')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Tidak dapat keluar.')
+      setError(err instanceof Error && err.message.includes('invalid')
+        ? 'Incorrect password.'
+        : err instanceof Error ? err.message : 'Unable to verify your password.')
+    } finally {
+      setBusy(false)
     }
   }
 
   const recentGroups = groupHistoryByDay(recentItems)
   const continueState = continueEmptyState(loading, continueItems.length, recentItems.length)
 
+  if (locked) {
+    return (
+      <main className="page-shell centered-state dashboard-page locked-page">
+        <span className="brand"><span className="brand-mark">t</span><span>traktio</span></span>
+        <h1>Dashboard locked</h1>
+        <p>Enter your dashboard password to view your watch history.</p>
+        <form className="stacked-form" onSubmit={unlock}>
+          <label htmlFor="dashboard-password">Password</label>
+          <input
+            id="dashboard-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            autoFocus
+          />
+          <button className="button button-primary full-width" disabled={busy || !password}>
+            {busy ? 'Checking…' : 'Unlock dashboard'}
+          </button>
+        </form>
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </main>
+    )
+  }
+
   return (
     <main className="page-shell dashboard-page">
       <header className="topbar dashboard-topbar">
-        <a className="brand" href="/dashboard" onClick={(event) => { event.preventDefault(); navigate('/dashboard') }}>
+        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}>
           <span className="brand-mark">t</span><span>traktio</span>
         </a>
         <div className="dashboard-actions">
-          <span className="profile-chip"><span className="status-dot" /> {me?.tokenPreview ?? 'Sesi aktif'}</span>
-          <button className="text-button" onClick={revealToken}>Tampilkan token</button>
-          <button className="text-button text-button-muted" onClick={logout}>Keluar</button>
+          {publicDashboard && <span className="profile-chip">Public dashboard</span>}
+          <a className="dashboard-settings-link" href="/configure" onClick={(event) => { event.preventDefault(); navigate('/configure') }}>
+            Settings
+          </a>
+          <button
+            className="text-button refresh-button"
+            type="button"
+            aria-label="Refresh all watch history"
+            onClick={() => setRefreshRequest((request) => request + 1)}
+            disabled={refreshing}
+          >
+            {refreshing ? 'Refreshing…' : 'Refresh'}
+          </button>
         </div>
       </header>
 
-      {revealedToken && (
-        <div className="token-reveal-banner">
-          <div><strong>Token Traktio</strong><code>{revealedToken}</code></div>
-          <button className="text-button" onClick={() => setRevealedToken('')}>Sembunyikan</button>
-        </div>
-      )}
       {error && <div className="dashboard-error" role="alert">{error}</div>}
-
-      <section className="dashboard-heading">
-        <div>
-          <span className="eyebrow"><span className="status-dot" /> RUANG TONTON PRIBADI</span>
-          <h1>Riwayat tontonan</h1>
-          <p>Semua progresmu, kembali tepat di tempat kamu berhenti.</p>
-        </div>
-        <a className="button button-secondary" href="/configure" onClick={(event) => { event.preventDefault(); navigate('/configure') }}>
-          Pengaturan addon
-        </a>
-      </section>
 
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <span className="card-kicker">LANJUTKAN CERITANYA</span>
-            <h2>Lanjut Tonton</h2>
+            <span className="card-kicker">RECORDED PROGRESS</span>
+            <h2>In progress</h2>
           </div>
-          <span className="section-count">{continueItems.length} judul</span>
+          <span className="section-count">{continueItems.length} {continueItems.length === 1 ? 'title' : 'titles'}</span>
         </div>
 
         {continueState === 'loading' ? (
-          <div className="dashboard-loading"><div className="spinner" /><span>Memuat riwayat…</span></div>
+          <div className="dashboard-loading"><div className="spinner" /><span>Loading history…</span></div>
         ) : continueState === 'no-history' ? (
           <div className="empty-state">
             <span className="empty-icon">▷</span>
-            <h3>Belum ada tontonan tercatat</h3>
-            <p>Pasang addon di Stremio lalu putar sesuatu. Progresmu akan muncul di sini.</p>
-            <button className="button button-primary" onClick={() => navigate('/configure')}>Cara memasang addon</button>
+            <h3>No watch history yet</h3>
+            <p>Install the Traktio add-on in Stremio and play a title there. Your progress will be tracked here.</p>
+            <button className="button button-primary" onClick={() => navigate('/configure')}>How to install the add-on</button>
           </div>
         ) : continueState === 'nothing-to-continue' ? (
           <div className="empty-state">
             <span className="empty-icon">✓</span>
-            <h3>Tidak ada yang perlu dilanjutkan</h3>
-            <p>Semua tontonanmu sudah selesai atau belum melewati batas lanjut tonton.</p>
-            <button className="button button-secondary" onClick={() => navigate('/configure')}>Pengaturan addon</button>
+            <h3>No titles in progress</h3>
+            <p>Playback progress appears here when Stremio reports activity. Completed titles remain in Recent activity.</p>
+            <button className="button button-secondary" onClick={() => navigate('/configure')}>Settings</button>
           </div>
         ) : (
           <div className="media-grid">
@@ -140,6 +178,7 @@ export function Dashboard({ navigate }: DashboardProps) {
               <MediaCard
                 key={`${item.type}-${item.metaId}`}
                 item={item}
+                today={today}
                 onClick={item.type === 'series' ? () => setSelected(item) : undefined}
               />
             ))}
@@ -150,41 +189,74 @@ export function Dashboard({ navigate }: DashboardProps) {
       <section className="dashboard-section recent-section">
         <div className="section-heading">
           <div>
-            <span className="card-kicker">JEJAK TERAKHIR</span>
-            <h2>Terakhir Ditonton</h2>
+            <span className="card-kicker">RECENT ACTIVITY</span>
+            <h2>Recent activity</h2>
           </div>
-          <span className="refresh-state">{refreshing ? 'Memperbarui…' : 'Pembaruan otomatis · 15 dtk'}</span>
         </div>
 
         {!loading && recentGroups.length === 0 ? (
-          <div className="recent-empty">Belum ada aktivitas menonton.</div>
+          <div className="recent-empty">No watch activity yet.</div>
         ) : (
           <div className="recent-groups">
             {recentGroups.map((group) => (
               <section className="recent-group" key={group.day}>
                 <h3>{formatDayLabel(group.day, today)}</h3>
                 <div className="recent-list">
-                  {group.items.map((item) => (
-                    <button
-                      className="recent-row"
-                      key={`${item.type}-${item.metaId}`}
-                      onClick={item.type === 'series' ? () => setSelected(item) : undefined}
-                      disabled={item.type !== 'series'}
-                    >
-                      <span className="recent-poster">
-                        {item.poster ? <img src={item.poster} alt="" loading="lazy" /> : item.name.slice(0, 1)}
-                      </span>
-                      <span className="recent-copy">
-                        <strong>{item.name}</strong>
-                        <small>
-                          {item.type === 'series' && item.season !== null && item.episode !== null
-                            ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
-                            : 'Film'}
-                        </small>
-                      </span>
-                      <span className="recent-status">{item.state === 'watched' ? 'Selesai' : 'Berjalan'}</span>
-                    </button>
-                  ))}
+                  {group.items.map((item) => {
+                    const airing = item.nextEpisode
+                      ? formatAirCountdown(item.nextEpisode.airDate, today)
+                      : null
+                    return (
+                      <button
+                        className="recent-row"
+                        key={`${item.type}-${item.metaId}`}
+                        onClick={item.type === 'series' ? () => setSelected(item) : undefined}
+                        disabled={item.type !== 'series'}
+                      >
+                        <span className="recent-poster">
+                          <span className="recent-poster-fallback">{item.name.slice(0, 1)}</span>
+                          {recentActivityArtwork(item)
+                            ? (
+                              <img
+                                src={recentActivityArtwork(item) || ''}
+                                alt=""
+                                loading="lazy"
+                                onError={(event) => {
+                                  const image = event.currentTarget
+                                  if (item.poster && item.background && image.src !== item.background) {
+                                    image.src = item.background
+                                  } else {
+                                    image.style.display = 'none'
+                                  }
+                                }}
+                              />
+                            )
+                            : null}
+                        </span>
+                        <span className="recent-copy">
+                          <strong>{item.name}</strong>
+                          <small>
+                            {item.type === 'series' && item.season !== null && item.episode !== null
+                              ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
+                              : 'Movie'}
+                          </small>
+                          {airing && item.nextEpisode && (
+                            <small className="recent-airing">
+                              {airing} · Next S{item.nextEpisode.season} E{item.nextEpisode.episode}
+                              {item.nextEpisode.title ? ` · ${item.nextEpisode.title}` : ''}
+                            </small>
+                          )}
+                          {item.state === 'in_progress' && item.durationMs > 0 && (
+                            <ProgressBar
+                              value={Math.round(item.progress * 100)}
+                              label={`Progress for ${item.name}`}
+                            />
+                          )}
+                        </span>
+                        <span className="recent-status">{item.state === 'watched' ? 'Watched' : 'In progress'}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               </section>
             ))}
@@ -193,8 +265,8 @@ export function Dashboard({ navigate }: DashboardProps) {
       </section>
 
       <footer className="site-footer">
-        <span>traktio <span className="muted">·</span> riwayat tontonan pribadi</span>
-        <span>{me ? `Token ${me.tokenPreview}` : 'Tersinkron dari Stremio'}</span>
+        <span>traktio <span className="muted">·</span> {publicDashboard ? 'public watch history' : 'private watch history'}</span>
+        <span>Stremio tracking with optional Trakt import</span>
       </footer>
 
       {selected && (

@@ -1,10 +1,40 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
 web/dist/
+coverage/
+*.tsbuildinfo
+
+# Local databases and runtime data
 data/
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Local secrets and environment overrides
 .env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+bun-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local agent tooling
 .superpowers/
 .codegraph/

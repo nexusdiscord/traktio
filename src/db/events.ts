@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { Database } from 'bun:sqlite'
 import type { MediaType } from '../domain/progress'
 
 export interface EventRecord {
@@ -13,17 +13,27 @@ export interface EventRecord {
   createdAt: string
 }
 
-export function recordEvent(db: Database.Database, event: EventRecord): void {
-  db.prepare(`
+export function recordEvent(db: Database, event: EventRecord): void {
+  db.query(`
     INSERT INTO events (
       token_id, resource, action, type, meta_id, video_id, position_ms, duration_ms, created_at
     ) VALUES (
       @tokenId, @resource, @action, @type, @metaId, @videoId, @positionMs, @durationMs, @createdAt
     )
-  `).run(event)
+  `).run({
+    '@tokenId': event.tokenId,
+    '@resource': event.resource,
+    '@action': event.action,
+    '@type': event.type,
+    '@metaId': event.metaId,
+    '@videoId': event.videoId,
+    '@positionMs': event.positionMs,
+    '@durationMs': event.durationMs,
+    '@createdAt': event.createdAt,
+  })
 }
 
-export function pruneEvents(db: Database.Database, cutoffIso: string): number {
-  const result = db.prepare('DELETE FROM events WHERE created_at < @cutoff').run({ cutoff: cutoffIso })
+export function pruneEvents(db: Database, cutoffIso: string): number {
+  const result = db.query('DELETE FROM events WHERE created_at < @cutoff').run({ '@cutoff': cutoffIso })
   return result.changes
 }

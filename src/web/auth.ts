@@ -1,17 +1,10 @@
-import type Database from 'better-sqlite3'
-import type { RequestHandler, Response } from 'express'
-import { findTokenIdByRawToken } from '../db/tokens'
+import type { Context, MiddlewareHandler } from 'hono'
+import { getCookie, setCookie } from 'hono/cookie'
+import { timingSafeEqual } from 'node:crypto'
+import type { AppEnv } from '../deps'
+import { verifyPassword } from './password'
 
-export const TOKEN_COOKIE = 'traktio_token'
-
-declare global {
-  namespace Express {
-    interface Request {
-      tokenId?: number
-      rawToken?: string
-    }
-  }
-}
+export const GATE_COOKIE = 'traktio_gate'
 
 function cookieOptions(secure: boolean) {
   return {
@@ -19,39 +12,53 @@ function cookieOptions(secure: boolean) {
     sameSite: 'lax' as const,
     secure,
     path: '/',
-    maxAge: 365 * 24 * 60 * 60 * 1000,
+    maxAge: 365 * 24 * 60 * 60,
   }
 }
 
-export function setTokenCookie(res: Response, token: string, secure: boolean): void {
-  res.cookie(TOKEN_COOKIE, token, cookieOptions(secure))
+/** A signed proof that the dashboard password was entered, so the cookie cannot be forged. */
+export function gateProof(secret: string): string {
+  return new Bun.CryptoHasher('sha256', secret).update('traktio-gate-v1').digest('hex')
 }
 
-export function clearTokenCookie(res: Response, secure: boolean): void {
-  res.clearCookie(TOKEN_COOKIE, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure,
-    path: '/',
-  })
+export interface PasswordGateDeps {
+  appPasswordHash?: string
+  publicDashboard?: boolean
+  sessionSecret: string
+  cookieSecure: boolean
 }
 
-export function requireToken(db: Database.Database): RequestHandler {
-  return (req, res, next) => {
-    const rawToken = req.cookies?.[TOKEN_COOKIE]
-    if (typeof rawToken !== 'string' || rawToken.length === 0) {
-      res.status(401).json({ error: 'unauthorized' })
+export function setGateCookie(c: Context<AppEnv>, deps: PasswordGateDeps): void {
+  setCookie(c, GATE_COOKIE, gateProof(deps.sessionSecret), cookieOptions(deps.cookieSecure))
+}
+
+function hasValidGateCookie(c: Context<AppEnv>, deps: PasswordGateDeps): boolean {
+  const value = getCookie(c, GATE_COOKIE)
+  if (typeof value !== 'string' || deps.appPasswordHash === undefined || !/^[0-9a-f]{64}$/.test(value)) {
+    return false
+  }
+  const expected = Buffer.from(gateProof(deps.sessionSecret), 'hex')
+  const actual = Buffer.from(value, 'hex')
+  return timingSafeEqual(actual, expected)
+}
+
+export async function checkDashboardPassword(password: unknown, deps: PasswordGateDeps): Promise<boolean> {
+  return deps.appPasswordHash !== undefined && await verifyPassword(password, deps.appPasswordHash)
+}
+
+export function isGateUnlocked(c: Context<AppEnv>, deps: PasswordGateDeps): boolean {
+  return deps.publicDashboard === true || deps.appPasswordHash === undefined || hasValidGateCookie(c, deps)
+}
+
+/**
+ * Protect dashboard read routes when public dashboard access is disabled.
+ */
+export function requireGate(deps: PasswordGateDeps): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    if (isGateUnlocked(c, deps)) {
+      await next()
       return
     }
-
-    const tokenId = findTokenIdByRawToken(db, rawToken)
-    if (tokenId === null) {
-      res.status(401).json({ error: 'unauthorized' })
-      return
-    }
-
-    req.tokenId = tokenId
-    req.rawToken = rawToken
-    next()
+    return c.json({ error: 'password required', gate: 'password' }, 403)
   }
 }

@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { generateToken, hashToken, verifyTokenHash } from '../../src/domain/token'
 
 describe('token', () => {
-  it('menghasilkan 43 karakter base64url yang unik', () => {
+  it('generates 22 unique base64url characters from 128 random bits', () => {
     const a = generateToken(); const b = generateToken()
-    expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(a).toMatch(/^[A-Za-z0-9_-]{22}$/)
     expect(a).not.toBe(b)
   })
   it('hash deterministik dan verifikasi benar', () => {

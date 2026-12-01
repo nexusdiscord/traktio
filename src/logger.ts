@@ -9,6 +9,16 @@ export interface LoggerSinks {
   err?: { write(chunk: string): boolean }
 }
 
+export function sqliteErrorFields(error: unknown): Record<string, string> {
+  if (!(error instanceof Error) || error.name !== 'SQLiteError') return {}
+
+  const code = (error as Error & { code?: unknown }).code
+  return {
+    sqliteError: error.message.slice(0, 240),
+    ...(typeof code === 'string' ? { sqliteCode: code } : {}),
+  }
+}
+
 const CONFIG_SEGMENT = /^\/[^/]*%7B|^\/\{/
 
 export function redactConfigPath(url: string): string {

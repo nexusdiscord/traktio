@@ -1,11 +1,11 @@
-import request from 'supertest'
-import { describe, expect, it } from 'vitest'
+import request from '../helpers/http'
+import { describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
 import { createTestContext } from '../helpers/context'
 
 describe('GET /healthz', () => {
   it('membalas 200 dengan { ok: true }', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
       const res = await request(app).get('/healthz')

@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { Database } from 'bun:sqlite'
 import { pruneEvents } from './db/events'
 import type { Logger } from './logger'
 
@@ -9,7 +9,7 @@ export interface EventRetention {
   stop(): void
 }
 
-export function runEventRetention(db: Database.Database, logger: Logger, now = new Date()): void {
+export function runEventRetention(db: Database, logger: Logger, now = new Date()): void {
   const cutoff = new Date(now.getTime() - RETENTION_MS).toISOString()
   try {
     pruneEvents(db, cutoff)
@@ -21,7 +21,7 @@ export function runEventRetention(db: Database.Database, logger: Logger, now = n
 }
 
 export function startEventRetention(
-  db: Database.Database,
+  db: Database,
   logger: Logger,
   intervalMs = DAY_MS,
 ): EventRetention {

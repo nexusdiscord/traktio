@@ -5,6 +5,8 @@ export interface ProgressRow {
   tokenId: number; videoId: string; metaId: string; type: MediaType
   season: number | null; episode: number | null; episodeTitle: string | null
   positionMs: number; durationMs: number; state: ProgressState; updatedAt: string
+  /** Trakt reports playback as a percentage and does not provide a reliable duration. */
+  progressPercent?: number | null
 }
 
 export interface PendingMark {

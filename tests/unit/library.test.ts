@@ -1,5 +1,5 @@
-import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Database } from 'bun:sqlite'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
 import { getProgress, upsertProgress } from '../../src/db/progress'
@@ -9,9 +9,10 @@ import { createMetadataService } from '../../src/metadata/service'
 import type { Deps } from '../../src/deps'
 import type { ProgressRow } from '../../src/domain/progress'
 import type { MetaInfo } from '../../src/metadata/types'
-import { loadConfig } from '../../src/config'
+import { loadConfig, type AppConfig } from '../../src/config'
 
-let db: Database.Database
+let db: Database
+let config: AppConfig
 const now = '2026-11-19T10:00:00.000Z'
 const videos = [
   { id: 'tt1:1:1', title: 'Pilot', season: 1, episode: 1 },
@@ -28,9 +29,10 @@ const meta: MetaInfo = {
   fetchedAt: now,
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   db = openDatabase(':memory:')
-  migrate(db)
+  await migrate(db)
+  config = await loadConfig({ BASE_URL: 'http://localhost:7000', APP_PASSWORD: 'test-password' })
 })
 
 afterEach(() => db.close())
@@ -43,7 +45,7 @@ function makeDeps(fetcher: (type: 'movie' | 'series', id: string, signal: AbortS
   })
   return {
     db,
-    config: loadConfig({ BASE_URL: 'http://localhost:7000' }),
+    config,
     metadata,
     clock: () => new Date(now),
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -195,7 +197,7 @@ describe('library events', () => {
       tokenId: 1, type: 'movie', metaId: 'tt2', action: 'libraryAdd', videoIds: [], now,
     })
 
-    expect(db.prepare('SELECT in_library FROM library_items WHERE token_id = 1 AND meta_id = ?').get('tt2'))
+    expect(db.query('SELECT in_library FROM library_items WHERE token_id = 1 AND meta_id = ?').get('tt2'))
       .toEqual({ in_library: 1 })
     expect(getProgress(db, 1, 'tt2')).toBeNull()
   })

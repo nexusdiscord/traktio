@@ -1,135 +1,134 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, UnauthorizedError, type MeResponse } from '../api'
-import { tokenRevealAction } from '../tokenVisibility'
+import { api, UnauthorizedError, type TraktStatusResponse } from '../api'
 
 interface ConfigureProps {
   navigate: (path: string) => void
 }
 
 export function Configure({ navigate }: ConfigureProps) {
-  const [me, setMe] = useState<MeResponse | null>(null)
-  const [tokenInput, setTokenInput] = useState('')
-  const [revealedToken, setRevealedToken] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [addonConfigured, setAddonConfigured] = useState(false)
+  const [ownerPassword, setOwnerPassword] = useState('')
+  const [installUrl, setInstallUrl] = useState('')
   const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
+  const [traktStatus, setTraktStatus] = useState<TraktStatusResponse | null>(null)
+  const [traktUnlocked, setTraktUnlocked] = useState(false)
+  const [traktPassword, setTraktPassword] = useState('')
+  const [traktBusy, setTraktBusy] = useState(false)
+  const [traktMessage, setTraktMessage] = useState('')
+  const [traktError, setTraktError] = useState('')
 
   useEffect(() => {
     let active = true
-    api.getMe()
-      .then((value) => { if (active) setMe(value) })
+    const callbackResult = new URLSearchParams(window.location.search).get('trakt')
+    if (callbackResult === 'connected') setTraktMessage('Trakt account connected. The first sync will run shortly.')
+    else if (callbackResult === 'denied') setTraktError('Trakt authorization was cancelled.')
+    else if (callbackResult === 'state-error') setTraktError('The Trakt authorization session expired. Please connect again.')
+    else if (callbackResult === 'error') setTraktError('Could not connect your Trakt account. Please try again.')
+    if (callbackResult) window.history.replaceState({}, '', '/configure')
+
+    api.getSession()
+      .then(async (session) => {
+        if (!active) return
+        setAddonConfigured(session.addonConfigured)
+        const unlocked = !session.passwordRequired || session.unlocked
+        setTraktUnlocked(unlocked)
+        if (unlocked) setTraktStatus(await api.getTraktStatus())
+      })
       .catch((err: unknown) => {
-        if (active && !(err instanceof UnauthorizedError)) {
-          setError(err instanceof Error ? err.message : 'Tidak dapat memuat konfigurasi.')
-        }
+        if (active) setError(err instanceof Error ? err.message : 'Unable to load add-on setup.')
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])
 
-  async function createToken() {
-    setBusy(true)
-    setError('')
-    try {
-      await api.createToken()
-      setMe(await api.getMe())
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Token tidak dapat dibuat.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function login(event: FormEvent<HTMLFormElement>) {
+  async function generateInstallUrl(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     setError('')
     try {
-      await api.loginWithToken(tokenInput.trim())
-      setMe(await api.getMe())
-      setTokenInput('')
+      const result = await api.generateInstallUrl(ownerPassword)
+      setInstallUrl(result.installUrl)
+      setAddonConfigured(true)
+      setOwnerPassword('')
+      setTraktUnlocked(true)
+      setTraktStatus(await api.getTraktStatus())
     } catch (err) {
-      setError(err instanceof UnauthorizedError ? 'Token tidak dikenali.' :
-        err instanceof Error ? err.message : 'Tidak dapat masuk dengan token ini.')
+      setError(err instanceof UnauthorizedError
+        ? 'Incorrect owner password.'
+        : err instanceof Error ? err.message : 'Unable to generate the install link.')
     } finally {
       setBusy(false)
     }
   }
 
-  async function reveal() {
-    setBusy(true)
-    setError('')
+  async function unlockTrakt(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setTraktBusy(true)
+    setTraktError('')
     try {
-      setRevealedToken((await api.revealToken()).token)
+      await api.unlock(traktPassword)
+      setTraktPassword('')
+      setTraktUnlocked(true)
+      setTraktStatus(await api.getTraktStatus())
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Token tidak dapat ditampilkan.')
+      setTraktError(err instanceof Error && err.message.toLowerCase().includes('invalid')
+        ? 'Incorrect owner password.'
+        : err instanceof Error ? err.message : 'Unable to unlock Trakt settings.')
     } finally {
-      setBusy(false)
+      setTraktBusy(false)
     }
   }
 
-  async function toggleReveal() {
-    if (tokenRevealAction(revealedToken) === 'hide') {
-      setRevealedToken('')
-      return
+  async function syncTrakt() {
+    setTraktBusy(true)
+    setTraktError('')
+    setTraktMessage('')
+    try {
+      const { result } = await api.syncTrakt()
+      setTraktMessage(`Sync complete: ${result.imported} imported, ${result.updated} updated, ${result.unchanged} unchanged, ${result.skipped} skipped.`)
+      setTraktStatus(await api.getTraktStatus())
+    } catch (err) {
+      setTraktError(err instanceof Error ? err.message : 'Trakt sync failed.')
+    } finally {
+      setTraktBusy(false)
     }
-    await reveal()
+  }
+
+  async function disconnectTrakt() {
+    setTraktBusy(true)
+    setTraktError('')
+    setTraktMessage('')
+    try {
+      await api.disconnectTrakt()
+      setTraktStatus((status) => status ? { ...status, connected: false, username: null } : status)
+      setTraktMessage('Trakt account disconnected.')
+    } catch (err) {
+      setTraktError(err instanceof Error ? err.message : 'Unable to disconnect Trakt.')
+    } finally {
+      setTraktBusy(false)
+    }
   }
 
   async function copyInstallUrl() {
-    if (!me) return
+    if (!installUrl) return
     try {
-      await navigator.clipboard.writeText(me.installUrl)
+      await navigator.clipboard.writeText(installUrl)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
     } catch {
-      setError('Tidak dapat menyalin otomatis. Pilih URL lalu salin.')
+      setError('Could not copy the URL. Select it and copy it manually.')
     }
   }
 
   if (loading) {
-    return <main className="page-shell centered-state"><div className="spinner" /><p>Memuat konfigurasi…</p></main>
+    return <main className="page-shell centered-state configure-page configure-loading"><div className="spinner" /><p>Loading setup…</p></main>
   }
 
-  if (!me) {
-    return (
-      <main className="page-shell configure-page">
-        <Header navigate={navigate} />
-        <section className="configure-card">
-          <div className="configure-icon">✦</div>
-          <span className="card-kicker">MULAI DENGAN TRAKTIO</span>
-          <h1>Siapkan addon-mu</h1>
-          <p>Buat token pribadi untuk menghubungkan Stremio dengan dashboard ini.</p>
-          <button className="button button-primary button-large full-width" onClick={createToken} disabled={busy}>
-            {busy ? 'Menyiapkan…' : 'Buat token baru'}
-            <span aria-hidden="true">↗</span>
-          </button>
-          <div className="divider"><span>atau gunakan token yang ada</span></div>
-          <form className="stacked-form" onSubmit={login}>
-            <label htmlFor="configure-token">Token Traktio</label>
-            <input
-              id="configure-token"
-              type="password"
-              autoComplete="off"
-              placeholder="Tempel token di sini"
-              value={tokenInput}
-              onChange={(event) => setTokenInput(event.target.value)}
-              required
-            />
-            <button className="button button-secondary full-width" disabled={busy || !tokenInput.trim()}>
-              Masuk dengan token
-            </button>
-          </form>
-          {error && <p className="form-error" role="alert">{error}</p>}
-        </section>
-        <footer className="site-footer"><span>Token ini hanya menghubungkan perangkatmu.</span></footer>
-      </main>
-    )
-  }
-
-  const stremioUrl = me.installUrl.replace(/^https?:\/\//, 'stremio://')
-  const webStremioUrl = `https://web.stremio.com/#/addons?addon=${encodeURIComponent(me.installUrl)}`
+  const stremioUrl = installUrl.replace(/^https?:\/\//, 'stremio://')
+  const webStremioUrl = `https://web.stremio.com/#/addons?addon=${encodeURIComponent(installUrl)}`
 
   return (
     <main className="page-shell configure-page">
@@ -137,45 +136,129 @@ export function Configure({ navigate }: ConfigureProps) {
       <section className="configure-success">
         <div className="success-heading">
           <div>
-            <span className="eyebrow"><span className="status-dot" /> TOKEN SIAP</span>
-            <h1>Hubungkan ke Stremio</h1>
-            <p>Pasang addon ini. Tontonan berikutnya akan mulai tercatat otomatis.</p>
+            <span className="eyebrow"><span className="status-dot" /> OWNER ACCESS</span>
+            <h1>Connect Stremio</h1>
+            <p>Enter your owner password to create a private add-on link. The link contains the active tracking token.</p>
           </div>
           <span className="success-check">✓</span>
         </div>
 
-        <div className="install-panel">
-          <label htmlFor="install-url">URL addon pribadimu</label>
-          <div className="install-url-row">
-            <input id="install-url" value={me.installUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
-            <button className="button button-secondary" onClick={copyInstallUrl} aria-label="Salin URL addon">
-              {copied ? 'Tersalin ✓' : 'Salin'}
-            </button>
-          </div>
-          <div className="install-actions">
-            <a className="button button-primary" href={stremioUrl}>Pasang di Stremio <span aria-hidden="true">↗</span></a>
-            <a className="text-link" href={webStremioUrl} target="_blank" rel="noreferrer">Buka Stremio Web</a>
-          </div>
-        </div>
+        {addonConfigured && !installUrl && (
+          <p className="form-error" role="status">
+            Regenerating the token disables the previous link. Reinstall the add-on on every device after rotation.
+          </p>
+        )}
 
-        <div className="steps-list">
-          <div><span>1</span><p><strong>Pasang addon</strong><br />Klik tombol pasang, lalu konfirmasi di Stremio.</p></div>
-          <div><span>2</span><p><strong>Tonton seperti biasa</strong><br />Progres tontonan baru akan tersimpan otomatis.</p></div>
-          <div><span>3</span><p><strong>Lihat riwayatmu</strong><br />Buka dashboard kapan saja untuk lanjut menonton.</p></div>
-        </div>
-
-        <div className="configure-bottom">
-          <button className="text-button" onClick={toggleReveal} disabled={busy}>
-            {tokenRevealAction(revealedToken) === 'hide'
-              ? 'Sembunyikan token'
-              : 'Tampilkan token untuk perangkat lain'}
+        <form className="stacked-form" onSubmit={generateInstallUrl}>
+          <label htmlFor="owner-password">Owner password</label>
+          <input
+            id="owner-password"
+            type="password"
+            autoComplete="current-password"
+            value={ownerPassword}
+            onChange={(event) => setOwnerPassword(event.target.value)}
+            required
+          />
+          <button className="button button-primary button-large full-width" disabled={busy || !ownerPassword}>
+            {busy ? 'Generating link…' : addonConfigured ? 'Regenerate add-on link' : 'Generate add-on link'}
+            <span aria-hidden="true">↗</span>
           </button>
-          {revealedToken && <code className="revealed-token">{revealedToken}</code>}
-          <button className="button button-secondary" onClick={() => navigate('/dashboard')}>Buka dashboard</button>
-        </div>
+        </form>
+
+        {installUrl && (
+          <div className="install-panel">
+            <label htmlFor="install-url">Private add-on install URL</label>
+            <div className="install-url-row">
+              <input
+                id="install-url"
+                value={installUrl}
+                readOnly
+                onFocus={(event) => event.currentTarget.select()}
+                aria-label="Private add-on install URL"
+              />
+              <button className="button button-secondary" onClick={copyInstallUrl} aria-label="Copy add-on URL">
+                {copied ? 'Copied ✓' : 'Copy'}
+              </button>
+            </div>
+            <div className="install-actions">
+              <a className="button button-primary" href={stremioUrl}>Install in Stremio <span aria-hidden="true">↗</span></a>
+              <a className="text-link" href={webStremioUrl} target="_blank" rel="noreferrer">Open Stremio Web</a>
+            </div>
+            <p className="muted">Keep this URL private. Anyone with it can add activity to your tracking history.</p>
+          </div>
+        )}
+
         {error && <p className="form-error" role="alert">{error}</p>}
+
+        <section className="trakt-section" aria-labelledby="trakt-heading">
+          <span className="eyebrow">TRACKING SYNC</span>
+          <h2 id="trakt-heading">Trakt.tv sync</h2>
+          <p>Import watched movies, episodes, and paused playback from your Trakt account into this dashboard.</p>
+
+          {!traktUnlocked ? (
+            <form className="stacked-form trakt-unlock-form" onSubmit={unlockTrakt}>
+              <label htmlFor="trakt-owner-password">Owner password to manage Trakt sync</label>
+              <input
+                id="trakt-owner-password"
+                type="password"
+                autoComplete="current-password"
+                value={traktPassword}
+                onChange={(event) => setTraktPassword(event.target.value)}
+                required
+              />
+              <button className="button button-secondary" disabled={traktBusy || !traktPassword}>
+                {traktBusy ? 'Unlocking…' : 'Unlock settings'}
+              </button>
+            </form>
+          ) : traktStatus && !traktStatus.available ? (
+            <div className="trakt-setup-help">
+              <p>Set <code>TRAKT_CLIENT_ID</code> in your <code>.env</code> file, then restart Traktio.</p>
+              <p><a className="text-link" href="https://developer.trakt.tv/docs/create-an-app" target="_blank" rel="noreferrer">Create a Trakt API app</a></p>
+              <label htmlFor="trakt-callback-url">Register this callback URL in your Trakt API app</label>
+              <input id="trakt-callback-url" value={traktStatus.callbackUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
+            </div>
+          ) : traktStatus ? (
+            <div className="trakt-account-status">
+              <p className="trakt-connection-line">
+                <span className={`status-dot${traktStatus.connected ? '' : ' status-dot-off'}`} />
+                {traktStatus.connected ? `Connected as ${traktStatus.username}` : 'Trakt is not connected'}
+              </p>
+              {traktStatus.connected && traktStatus.lastSyncedAt && (
+                <p className="muted">Last synced {new Date(traktStatus.lastSyncedAt).toLocaleString('en-US')}</p>
+              )}
+              {traktStatus.connected && !traktStatus.lastSyncedAt && (
+                <p className="muted">The first sync is running in the background.</p>
+              )}
+              {!traktStatus.connected && (
+                <div className="trakt-setup-help">
+                  <p>Register this callback URL in your Trakt API app before connecting.</p>
+                  <p><a className="text-link" href="https://developer.trakt.tv/docs/create-an-app" target="_blank" rel="noreferrer">Create a Trakt API app</a></p>
+                  <input aria-label="Trakt OAuth callback URL" value={traktStatus.callbackUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
+                </div>
+              )}
+              {traktStatus.lastError && <p className="form-error" role="status">Last sync failed: {traktStatus.lastError}</p>}
+              <div className="trakt-actions">
+                <a className="button button-primary" href="/api/trakt/connect">
+                  {traktStatus.connected ? 'Reconnect Trakt account' : 'Connect Trakt account'}
+                </a>
+                {traktStatus.connected && (
+                  <>
+                    <button className="button button-secondary" type="button" onClick={syncTrakt} disabled={traktBusy}>
+                      {traktBusy ? 'Syncing…' : 'Sync now'}
+                    </button>
+                    <button className="text-button trakt-disconnect" type="button" onClick={disconnectTrakt} disabled={traktBusy}>
+                      Disconnect
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ) : <p className="muted">Loading Trakt status…</p>}
+          {traktMessage && <p className="trakt-message" role="status">{traktMessage}</p>}
+          {traktError && <p className="form-error" role="alert">{traktError}</p>}
+        </section>
       </section>
-      <footer className="site-footer"><span>Traktio tidak terhubung dengan Trakt.tv.</span><span>Token bersifat pribadi.</span></footer>
+      <footer className="site-footer"><span>Traktio tracking settings</span><span>Keep your owner password private.</span></footer>
     </main>
   )
 }
@@ -187,7 +270,7 @@ function Header({ navigate }: ConfigureProps) {
         <span className="brand-mark">t</span>
         <span>traktio</span>
       </a>
-      <a className="text-link" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}>Kembali</a>
+      <a className="text-link" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}>Dashboard</a>
     </header>
   )
 }

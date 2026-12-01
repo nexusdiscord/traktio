@@ -1,3 +1,5 @@
+import { hashPassword } from './web/password'
+
 export interface AppConfig {
   baseUrl: string
   port: number
@@ -7,6 +9,11 @@ export interface AppConfig {
   isProduction: boolean
   cookieSecure: boolean
   webDistPath: string
+  appPasswordHash?: string
+  publicDashboard?: boolean
+  sessionSecret: string
+  tmdbApiKey?: string
+  traktClientId?: string
 }
 
 const DEFAULT_PORT = 7000
@@ -74,10 +81,29 @@ function parseTimeZone(value: string | undefined): string {
   return raw
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
+function parsePublicDashboard(value: string | undefined): boolean {
+  const raw = value?.trim().toLowerCase()
+  if (raw === undefined || raw === '') return false
+  if (raw === 'true') return true
+  if (raw === 'false') return false
+  throw new Error('TRAKTIO_PUBLIC must be true or false')
+}
+
+export async function loadConfig(env: Record<string, string | undefined>): Promise<AppConfig> {
   const baseUrl = parseBaseUrl(env.BASE_URL)
   const port = parsePort(env.PORT)
   const tz = parseTimeZone(env.TZ)
+  const password = env.APP_PASSWORD?.trim()
+  if (!password) {
+    throw new Error('APP_PASSWORD is required')
+  }
+  const legacyPublic = env.PUBLIC?.trim()
+  const publicSetting = env.TRAKTIO_PUBLIC ?? (
+    legacyPublic && /^[a-z]:[\\/]/i.test(legacyPublic) ? undefined : env.PUBLIC
+  )
+  const publicDashboard = parsePublicDashboard(publicSetting)
+  const tmdbApiKey = env.TMDB_API_KEY?.trim()
+  const traktClientId = env.TRAKT_CLIENT_ID?.trim()
 
   return {
     baseUrl,
@@ -88,5 +114,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     isProduction: env.NODE_ENV === 'production',
     cookieSecure: baseUrl.startsWith('https://'),
     webDistPath: 'web/dist',
+    appPasswordHash: await hashPassword(password),
+    publicDashboard,
+    sessionSecret: password,
+    ...(tmdbApiKey ? { tmdbApiKey } : {}),
+    ...(traktClientId ? { traktClientId } : {}),
   }
 }

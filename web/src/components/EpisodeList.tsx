@@ -18,7 +18,7 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
     api.getItem(type, id)
       .then((result) => { if (active) setData(result) })
       .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : 'Episode tidak dapat dimuat.')
+        if (active) setError(err instanceof Error ? err.message : 'Unable to load episode details.')
       })
     return () => { active = false }
   }, [type, id])
@@ -33,26 +33,37 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
 
   return (
     <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <section className="episode-dialog" role="dialog" aria-modal="true" aria-label="Detail progres tontonan">
-        <button className="dialog-close" aria-label="Tutup" onClick={onClose}>×</button>
+      <section className="episode-dialog" role="dialog" aria-modal="true" aria-label="Watch progress details">
+        <button className="dialog-close" aria-label="Close" onClick={onClose}>×</button>
         {data ? (
           <>
-            <span className="card-kicker">{type === 'series' ? 'PROGRES SERIAL' : 'PROGRES FILM'}</span>
+            <span className="card-kicker">{type === 'series' ? 'SERIES PROGRESS' : 'MOVIE PROGRESS'}</span>
             <h2>{data.item.name}</h2>
             {data.item.releaseInfo && <p className="dialog-subtitle">{data.item.releaseInfo}</p>}
             {type === 'series' && data.episodes.length > 0 ? (
               <div className="episode-list">
                 {data.episodes.map((episode) => {
-                  const percent = progressPercent(episode.positionMs, episode.durationMs)
+                  const percent = episode.progress !== undefined
+                    ? Math.round(episode.progress * 100)
+                    : progressPercent(episode.positionMs, episode.durationMs)
+                  const episodeName = episode.title ?? `Episode ${episode.episode ?? ''}`
                   return (
                     <article className="episode-row" key={episode.videoId}>
-                      <div className="episode-number">
-                        S{episode.season ?? '–'}<br /><strong>E{episode.episode ?? '–'}</strong>
+                      <div className="episode-still">
+                        {episode.stillUrl
+                          ? <img
+                              src={episode.stillUrl}
+                              alt={`${episodeName} episode still`}
+                              loading="lazy"
+                              onError={(event) => { event.currentTarget.hidden = true }}
+                            />
+                          : <span aria-hidden="true">S{episode.season ?? '–'} E{episode.episode ?? '–'}</span>}
                       </div>
                       <div className="episode-copy">
-                        <strong>{episode.title ?? `Episode ${episode.episode ?? ''}`}</strong>
-                        <ProgressBar value={percent} label={`Progres ${episode.title ?? episode.videoId}`} />
-                        <small>{episode.state === 'watched' ? 'Selesai ditonton' : `${percent}% selesai`}</small>
+                        <small className="episode-number">S{episode.season ?? '–'} · E{episode.episode ?? '–'}</small>
+                        <strong>{episodeName}</strong>
+                        <ProgressBar value={percent} label={`Progress for ${episode.title ?? episode.videoId}`} />
+                        <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
                       </div>
                     </article>
                   )
@@ -61,17 +72,17 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
             ) : data.item.state ? (
               <p className="empty-inline">
                 {data.item.state === 'watched'
-                  ? 'Serial ini ditandai selesai. Progres episode akan dilengkapi saat metadata tersedia.'
-                  : 'Serial ini ditandai belum ditonton.'}
+                  ? 'This series is marked as watched. Episode progress will appear when metadata is available.'
+                  : 'This series is marked as unwatched.'}
               </p>
             ) : (
-              <p className="empty-inline">Belum ada detail episode untuk judul ini.</p>
+              <p className="empty-inline">No episode details are available for this title.</p>
             )}
           </>
         ) : error ? (
           <p className="form-error" role="alert">{error}</p>
         ) : (
-          <div className="centered-state dialog-loading"><div className="spinner" /><p>Memuat progres…</p></div>
+          <div className="centered-state dialog-loading"><div className="spinner" /><p>Loading progress…</p></div>
         )}
       </section>
     </div>

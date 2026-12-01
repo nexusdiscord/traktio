@@ -1,97 +1,137 @@
 # Traktio
 
-Addon Stremio dan web app untuk menyimpan progres tontonanmu. Traktio **tidak terhubung ke Trakt.tv**; namanya hanya terinspirasi.
+Traktio is a self-hosted Stremio add-on and web dashboard for tracking playback progress. It records activity from Stremio and can import watched history and active playback progress from Trakt.tv.
 
-Traktio menerima event pemutaran dan perubahan library dari Stremio, lalu memakai data yang sama untuk katalog **Lanjut Tonton** dan dashboard web.
+## Features
 
-## Fitur
+- Track movies and TV series from Stremio.
+- View in-progress titles, playback progress, and recent activity in the dashboard.
+- See episode previews, upcoming air dates, and episode details when metadata is available.
+- Optionally import watched history and paused playback from Trakt.tv. Sync is one-way: Trakt.tv to Traktio.
+- Protect the dashboard with an owner password or make it public.
+- Run locally with Bun or deploy with Docker Compose.
 
-- Katalog Stremio **Lanjut Tonton** untuk film dan serial.
-- Dashboard **Lanjut Tonton** dengan progres dan episode terakhir.
-- **Terakhir Ditonton**, dikelompokkan per hari.
-- Detail progres per episode.
-- Token pribadi untuk menghubungkan instalasi Stremio dengan dashboard.
+## Requirements
 
-## Jalankan lokal
+- [Bun](https://bun.sh/) 1.4.3 or newer, or Docker with Docker Compose.
+- A public HTTPS URL for an internet-facing deployment.
 
-Persyaratan: Node.js 22 dan npm.
+## Quick start with Bun
 
-```sh
-npm ci
-```
-
-Atur environment sebelum menjalankan server:
+Install the locked dependencies:
 
 ```sh
-# macOS/Linux
-export BASE_URL=http://localhost:7000
-npm run dev
+bun install --frozen-lockfile
 ```
+
+Create a local environment file and set the required values:
+
+```sh
+cp .env.example .env
+```
+
+On Windows PowerShell:
 
 ```powershell
-# Windows PowerShell
-$env:BASE_URL = "http://localhost:7000"
-npm run dev
+Copy-Item .env.example .env
 ```
 
-Untuk antarmuka Vite dengan proxy API ke backend lokal, jalankan di terminal kedua:
+Set `BASE_URL` and replace the example `APP_PASSWORD` with a strong password. Bun loads `.env` automatically. Shell environment variables take precedence over values in the file.
+
+Start the server:
 
 ```sh
-npm run dev:web
+bun run dev
 ```
 
-Buka URL Vite yang dicetak di terminal. API web diproxy ke `http://localhost:7000`.
-
-Build production lokal:
+Open `http://localhost:7000`. To use the Vite development server with API proxying, run this in a second terminal:
 
 ```sh
-npm run build
-npm start
+bun run dev:web
 ```
 
-## Jalankan dengan Docker
+## Optional integrations
 
-Salin `.env.example` menjadi `.env`, lalu atur `BASE_URL` ke URL publik server. Untuk deployment internet, gunakan HTTPS melalui reverse proxy.
+### TMDB
+
+Set `TMDB_API_KEY` in `.env` to enable TV episode artwork and air-date metadata, and movie artwork enrichment. Without a key, Traktio uses available Cinemeta metadata.
+
+### Trakt.tv
+
+Create an API application on [Trakt](https://trakt.tv/oauth/applications) and set its Client ID as `TRAKT_CLIENT_ID` in `.env`. Register `${BASE_URL}/api/trakt/callback` as the application's redirect URI, then restart Traktio.
+
+In **Configure**, choose **Connect Trakt account** and authorize access. Traktio imports watched movies and episodes plus active playback progress. It syncs on server startup, every six hours, and when you select **Sync now**. Traktio does not send local activity back to Trakt.tv.
+
+## Run with Docker Compose
+
+Create `.env` from `.env.example`, set `BASE_URL` to the public URL, and replace the example `APP_PASSWORD`. Set `TRAKTIO_PUBLIC=false` to password-protect the dashboard or `true` to make it public. Add the optional TMDB and Trakt credentials if needed.
+
+Build and start the service:
 
 ```sh
 docker compose up -d --build
 ```
 
-Periksa status:
+Check the service:
 
 ```sh
 docker compose ps
 curl http://localhost:7000/healthz
 ```
 
-SQLite disimpan di named volume `traktio-data`, jadi data tetap ada setelah container dibuat ulang. Cadangkan volume tersebut untuk menjaga riwayat.
+SQLite data is stored in the `traktio-data` named volume and survives container recreation. Back up this volume to preserve tracking history and the connected Trakt account.
 
-## Pasang di Stremio
+For an internet-facing deployment, use HTTPS through a reverse proxy. Set `TRUST_PROXY=1` only when the application is behind a trusted proxy that overwrites forwarded headers.
 
-1. Buka alamat web Traktio, misalnya `https://traktio.example`.
-2. Pilih **Buat token gratis**. Token dibuat sekali dan disimpan di cookie httpOnly browser.
-3. Di halaman konfigurasi, pilih **Pasang di Stremio**. Jika tombol tidak membuka aplikasi, salin URL addon dan pasang melalui halaman Addons Stremio.
-4. Putar film atau episode seperti biasa. Kunjungi `/dashboard` untuk melihat progres dan riwayat.
+## Install the Stremio add-on
 
-Untuk perangkat lain, buka dashboard lalu pilih **Tampilkan token** dan gunakan token itu pada halaman Traktio perangkat baru.
+1. Open your Traktio URL.
+2. Go to **Configure**, enter `APP_PASSWORD`, and choose **Generate add-on link**.
+3. Select **Install in Stremio**. If the button does not open Stremio, copy the tokenized install URL and add it through Stremio's add-on page.
+4. Play a movie or episode in Stremio. Open `/dashboard` to review the tracked progress and activity.
 
-## Data dan privasi
+Regenerating the add-on token invalidates the old URL. Install the new URL on each device. Existing tracking history remains attached to the same local account.
 
-- Traktio hanya menerima aktivitas setelah addon dipasang. Riwayat lama tidak diimpor.
-- Token adalah kunci akses pribadi: siapa pun yang memilikinya dapat melihat riwayat terkait. Jangan membagikan URL install atau token.
-- Token disimpan sebagai hash di SQLite. Token mentah hanya ditampilkan saat dibuat atau saat pemilik sesi memilih untuk menampilkannya.
-- Metadata poster/judul diambil dari Cinemeta untuk ID IMDb. Item tanpa metadata tetap dicatat memakai ID sebagai nama.
-- Riwayat pemutaran hanya tersedia untuk tipe `movie` dan `series` di v1.
-- Kartu serial di katalog Stremio membuka halaman serial; Stremio tidak menyediakan cara bagi katalog untuk langsung membuka episode tertentu.
+## Configuration
 
-## Pengembangan
+| Variable | Required | Description |
+| --- | --- | --- |
+| `BASE_URL` | Yes | Public URL used to generate add-on links and the Trakt OAuth callback. |
+| `APP_PASSWORD` | Yes | Owner password for add-on link generation and private dashboard access. |
+| `PORT` | No | Server port. Defaults to `7000`. |
+| `DATABASE_PATH` | No | SQLite database path. Defaults to `./data/traktio.db`. |
+| `TRAKTIO_PUBLIC` | No | Set to `true` to allow public dashboard access; defaults to `false`. |
+| `TRUST_PROXY` | No | Set to `1` only behind a trusted reverse proxy. |
+| `TZ` | No | Time zone used to group activity by day. Defaults to `Asia/Jakarta`. |
+| `TMDB_API_KEY` | No | TMDB v3 API key for artwork and episode schedule metadata. |
+| `TRAKT_CLIENT_ID` | No | Trakt API application Client ID for account connection and import. |
+
+Never commit `.env`, credentials, database files, or tokenized add-on URLs.
+
+## Data and privacy
+
+- Traktio starts tracking after the add-on is installed; it does not import older Stremio history.
+- Trakt imports are matched by IMDb ID. Removing an item from Trakt does not erase its local Traktio history.
+- OAuth access and refresh tokens are stored in the local SQLite database. Protect the database volume and its backups.
+- The add-on URL contains a tracking token. Anyone with the URL can submit activity to that Traktio account; do not share it publicly.
+- Token hashes, rather than raw add-on tokens, are stored in SQLite.
+- When `TRAKTIO_PUBLIC=true`, anyone can view the dashboard. Use `false` to require the owner password.
+- Metadata and images may be provided by Cinemeta and TMDB and are subject to their availability and terms.
+- Version 1 tracks movies and TV series.
+
+## Development
 
 ```sh
-npm test
-npm run typecheck
-npm run build
+bun install --frozen-lockfile
+bun test
+bun run typecheck
+bun run build
 ```
 
-## Lisensi
+Database schema changes belong in a new numbered migration under `src/db/migrations/`.
 
-Belum ditentukan.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and pull request guidelines. Security issues should be reported privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Traktio is licensed under the MIT License. See [LICENSE](LICENSE).

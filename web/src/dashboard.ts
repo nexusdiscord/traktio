@@ -5,21 +5,52 @@ export interface HistoryGroup {
   items: HistoryItem[]
 }
 
+export function historyArtwork(item: HistoryItem): string | null {
+  const episodeStill = item.type !== 'series'
+    ? null
+    : item.nextEpisode
+      ? item.nextEpisode.stillUrl
+      : item.episodeStillUrl
+  return episodeStill || item.background || item.poster
+}
+
+export function recentActivityArtwork(item: HistoryItem): string | null {
+  return item.poster || item.background
+}
+
 export function progressPercent(positionMs: number, durationMs: number): number {
   if (durationMs <= 0) return 0
   return Math.round(Math.min(100, Math.max(0, (positionMs / durationMs) * 100)))
 }
 
+function dateOnlyMillis(value: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
+  return date.getTime()
+}
+
+export function formatAirCountdown(airDate: string | null, today: string): string | null {
+  if (!airDate) return null
+  const airMillis = dateOnlyMillis(airDate)
+  const todayMillis = dateOnlyMillis(today)
+  if (airMillis === null || todayMillis === null || airMillis < todayMillis) return null
+  const days = Math.floor((airMillis - todayMillis) / 86_400_000)
+  if (days === 0) return 'Airs today'
+  return `Airs in ${days} day${days === 1 ? '' : 's'}`
+}
+
 export function formatTimeAgo(iso: string, now = new Date()): string {
   const elapsed = Math.max(0, now.getTime() - new Date(iso).getTime())
   const minutes = Math.floor(elapsed / 60_000)
-  if (minutes < 1) return 'Baru saja'
-  if (minutes < 60) return `${minutes} menit lalu`
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} jam lalu`
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
   const days = Math.floor(hours / 24)
-  if (days < 30) return `${days} hari lalu`
-  return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+  if (days < 30) return `${days} day${days === 1 ? '' : 's'} ago`
+  return new Date(iso).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
 }
 
 function previousDay(day: string): string {
@@ -29,9 +60,9 @@ function previousDay(day: string): string {
 }
 
 export function formatDayLabel(day: string, today: string): string {
-  if (day === today) return 'Hari ini'
-  if (day === previousDay(today)) return 'Kemarin'
-  return new Date(`${day}T12:00:00`).toLocaleDateString('id-ID', {
+  if (day === today) return 'Today'
+  if (day === previousDay(today)) return 'Yesterday'
+  return new Date(`${day}T12:00:00`).toLocaleDateString('en-US', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -51,8 +82,8 @@ export function groupHistoryByDay(items: HistoryItem[]): HistoryGroup[] {
 export type ContinueEmptyState = 'loading' | 'no-history' | 'nothing-to-continue' | 'list'
 
 /**
- * "Belum ada riwayat" and "tidak ada yang perlu dilanjutkan" are different
- * states: a user can have watched things with nothing left mid-progress.
+ * "No watch history" and "nothing to continue" are different states: a user
+ * can have watched things with nothing left mid-progress.
  */
 export function continueEmptyState(loading: boolean, continueCount: number, recentCount: number): ContinueEmptyState {
   if (loading) return 'loading'

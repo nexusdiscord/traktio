@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { Database } from 'bun:sqlite'
 import type { ProgressState } from '../domain/progress'
 import { parseVideoId } from '../domain/progress'
 import { getProgress, upsertProgress } from './progress'
@@ -18,13 +18,13 @@ export interface MetaMarkRecord {
 }
 
 export function setLibraryState(
-  db: Database.Database,
+  db: Database,
   tokenId: number,
   metaId: string,
   inLibrary: boolean,
   now: string,
 ): void {
-  db.prepare(`
+  db.query(`
     INSERT INTO library_items (token_id, meta_id, in_library, updated_at)
     VALUES (?, ?, ?, ?)
     ON CONFLICT(token_id, meta_id) DO UPDATE SET
@@ -34,13 +34,13 @@ export function setLibraryState(
 }
 
 export function setMetaMark(
-  db: Database.Database,
+  db: Database,
   tokenId: number,
   metaId: string,
   state: MetaMarkState,
   now: string,
 ): void {
-  db.prepare(`
+  db.query(`
     INSERT INTO meta_marks (token_id, meta_id, state, updated_at)
     VALUES (?, ?, ?, ?)
     ON CONFLICT(token_id, meta_id) DO UPDATE SET
@@ -50,7 +50,7 @@ export function setMetaMark(
 }
 
 export function getMetaMark(
-  db: Database.Database,
+  db: Database,
   tokenId: number,
   metaId: string,
 ): MetaMarkState | null {
@@ -58,19 +58,19 @@ export function getMetaMark(
 }
 
 export function getMetaMarkRecord(
-  db: Database.Database,
+  db: Database,
   tokenId: number,
   metaId: string,
 ): MetaMarkRecord | null {
-  const row = db.prepare(`
+  const row = db.query(`
     SELECT state, updated_at FROM meta_marks WHERE token_id = ? AND meta_id = ?
   `).get(tokenId, metaId) as { state: MetaMarkState; updated_at: string } | undefined
 
   return row ? { state: row.state, updatedAt: row.updated_at } : null
 }
 
-export function listMetaMarks(db: Database.Database, tokenId: number): Array<MetaMarkRecord & { metaId: string }> {
-  const rows = db.prepare(`
+export function listMetaMarks(db: Database, tokenId: number): Array<MetaMarkRecord & { metaId: string }> {
+  const rows = db.query(`
     SELECT meta_id, state, updated_at FROM meta_marks WHERE token_id = ?
   `).all(tokenId) as Array<{ meta_id: string; state: MetaMarkState; updated_at: string }>
 
@@ -81,12 +81,12 @@ export function listMetaMarks(db: Database.Database, tokenId: number): Array<Met
   }))
 }
 
-export function clearMetaMark(db: Database.Database, tokenId: number, metaId: string): void {
-  db.prepare('DELETE FROM meta_marks WHERE token_id = ? AND meta_id = ?').run(tokenId, metaId)
+export function clearMetaMark(db: Database, tokenId: number, metaId: string): void {
+  db.query('DELETE FROM meta_marks WHERE token_id = ? AND meta_id = ?').run(tokenId, metaId)
 }
 
 function applyMarkToVideo(
-  db: Database.Database,
+  db: Database,
   tokenId: number,
   metaId: string,
   state: ProgressState,
@@ -116,7 +116,7 @@ function applyMarkToVideo(
 }
 
 export function expandMetaMarks(
-  db: Database.Database,
+  db: Database,
   metaId: string,
   videos: MetaVideo[],
   now: string,
@@ -125,7 +125,7 @@ export function expandMetaMarks(
     return
   }
 
-  const marks = db.prepare(`
+  const marks = db.query(`
     SELECT token_id, state, updated_at FROM meta_marks WHERE meta_id = ?
   `).all(metaId) as MetaMarkRow[]
 

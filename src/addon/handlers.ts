@@ -2,12 +2,12 @@ import { addonBuilder, type AddonInterface } from 'stremio-addon-sdk'
 import { recordEvent } from '../db/events'
 import { getMetaMarkRecord } from '../db/library'
 import { getProgress, upsertProgress } from '../db/progress'
-import { findTokenIdByRawToken } from '../db/tokens'
+import { findPrimaryTrackingIdByRawToken } from '../db/tokens'
 import type { Deps } from '../deps'
 import { applyLibraryEvent, type LibraryEvent } from '../domain/library'
 import { applyPlayerEvent, parseVideoId, type MediaType, type ProgressRow } from '../domain/progress'
 import { enrichInBackground } from '../metadata/service'
-import { getCatalogForToken } from './catalog'
+import { buildCatalogResponse } from './catalog'
 import { withSuppressedManifestWarnings } from './linterFilter'
 import { manifest } from './manifest'
 
@@ -29,6 +29,15 @@ function logHandlerError(deps: Deps, resource: string, type: string, id: string,
   })
 }
 
+function getRequestTokenId(deps: Deps, config: unknown): number | null {
+  if (typeof config !== 'object' || config === null) return null
+  return findPrimaryTrackingIdByRawToken(
+    deps.db,
+    (config as Record<string, unknown>).token,
+    deps.clock().toISOString(),
+  )
+}
+
 export function createAddonInterface(deps: Deps): AddonInterface {
   // Construction is where the SDK linter runs and logs its stale resource warnings.
   const builder = withSuppressedManifestWarnings(() => new addonBuilder(manifest))
@@ -39,7 +48,8 @@ export function createAddonInterface(deps: Deps): AddonInterface {
         (args.id !== 'traktio-continue-movie' && args.id !== 'traktio-continue-series')) {
       return { metas: [] }
     }
-    return getCatalogForToken(deps, type, args.config?.token)
+    const tokenId = getRequestTokenId(deps, args.config)
+    return tokenId === null ? { metas: [] } : buildCatalogResponse(deps, tokenId, type)
   })
 
   builder.defineResourceHandler('player', async (args) => {
@@ -52,16 +62,10 @@ export function createAddonInterface(deps: Deps): AddonInterface {
     if (action !== 'start' && action !== 'pause' && action !== 'stop') {
       return { success: false }
     }
-
     try {
       const now = deps.clock().toISOString()
-      const token = args.config?.token
-      const tokenId = typeof token === 'string'
-        ? findTokenIdByRawToken(deps.db, token, now)
-        : null
-      if (tokenId === null) {
-        return { success: true }
-      }
+      const tokenId = getRequestTokenId(deps, args.config)
+      if (tokenId === null) return { success: false }
 
       const positionMs = parseMillis(extra.currentTime)
       const durationMs = parseMillis(extra.duration)
@@ -115,16 +119,10 @@ export function createAddonInterface(deps: Deps): AddonInterface {
         action !== 'watched' && action !== 'unwatched') {
       return { success: false }
     }
-
     try {
       const now = deps.clock().toISOString()
-      const token = args.config?.token
-      const tokenId = typeof token === 'string'
-        ? findTokenIdByRawToken(deps.db, token, now)
-        : null
-      if (tokenId === null) {
-        return { success: true }
-      }
+      const tokenId = getRequestTokenId(deps, args.config)
+      if (tokenId === null) return { success: false }
 
       const videoIds = typeof extra.videoId === 'string'
         ? extra.videoId.split(',').map((id) => id.trim()).filter(Boolean)

@@ -1,11 +1,11 @@
-import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Database } from 'bun:sqlite'
+import { afterEach, beforeEach, describe, expect, it, setSystemTime, vi } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { recordEvent } from '../../src/db/events'
 import { migrate } from '../../src/db/migrate'
 import { startEventRetention } from '../../src/retention'
 
-let db: Database.Database
+let db: Database
 const now = new Date('2026-11-23T00:00:00.000Z')
 
 function event(createdAt: string): void {
@@ -22,11 +22,11 @@ function event(createdAt: string): void {
   })
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers()
-  vi.setSystemTime(now)
+  setSystemTime(now)
   db = openDatabase(':memory:')
-  migrate(db)
+  await migrate(db)
 })
 
 afterEach(() => {
@@ -41,7 +41,7 @@ describe('event retention scheduling', () => {
 
     const retention = startEventRetention(db, { info: vi.fn(), warn: vi.fn(), error: vi.fn() })
 
-    expect(db.prepare('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
+    expect(db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
     retention.stop()
   })
 
@@ -49,18 +49,18 @@ describe('event retention scheduling', () => {
     // Older than the startup cutoff (2026-08-25) but inside the next day's cutoff (2026-08-26).
     event('2026-08-25T12:00:00.000Z')
     const retention = startEventRetention(db, { info: vi.fn(), warn: vi.fn(), error: vi.fn() })
-    expect(db.prepare('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
+    expect(db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
 
     vi.advanceTimersByTime(24 * 60 * 60 * 1000)
 
-    expect(db.prepare('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 0 })
+    expect(db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 0 })
     retention.stop()
   })
 
   it('mencatat kegagalan pruning tanpa menghentikan proses', () => {
     const brokenDb = {
-      prepare: () => { throw new Error('db read-only') },
-    } as unknown as Database.Database
+      query: () => { throw new Error('db read-only') },
+    } as unknown as Database
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 
     const retention = startEventRetention(brokenDb, logger)
@@ -78,6 +78,6 @@ describe('event retention scheduling', () => {
     event('2026-05-01T00:00:00.000Z')
     vi.advanceTimersByTime(48 * 60 * 60 * 1000)
 
-    expect(db.prepare('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
+    expect(db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
   })
 })

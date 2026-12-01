@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Configure } from './pages/Configure'
 import { Dashboard } from './pages/Dashboard'
-import { Landing } from './pages/Landing'
+
+const CONFIGURE_PATH = '/configure'
 
 export default function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname)
@@ -20,11 +21,9 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  if (pathname === '/configure') {
+  // The dashboard is the home page; /configure stays for addon setup.
+  if (pathname === CONFIGURE_PATH) {
     return <Configure navigate={navigate} />
   }
-  if (pathname === '/dashboard') {
-    return <Dashboard navigate={navigate} />
-  }
-  return <Landing navigate={navigate} />
+  return <Dashboard navigate={navigate} />
 }

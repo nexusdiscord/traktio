@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { Database } from 'bun:sqlite'
 import type { CachedMeta } from '../metadata/types'
 
 interface ItemDbRow {
@@ -9,16 +9,26 @@ interface ItemDbRow {
   background: string | null
   release_info: string | null
   videos_json: string | null
+  next_episode_json: string | null
+  tmdb_checked_at: string | null
   fetched_at: string
 }
 
 function toCachedMeta(row: ItemDbRow): CachedMeta {
   let videos: CachedMeta['videos'] = null
+  let nextEpisode: CachedMeta['nextEpisode']
   if (row.videos_json !== null) {
     try {
       videos = JSON.parse(row.videos_json) as CachedMeta['videos']
     } catch {
       videos = null
+    }
+  }
+  if (row.next_episode_json !== null) {
+    try {
+      nextEpisode = JSON.parse(row.next_episode_json) as CachedMeta['nextEpisode']
+    } catch {
+      nextEpisode = undefined
     }
   }
 
@@ -30,13 +40,16 @@ function toCachedMeta(row: ItemDbRow): CachedMeta {
     background: row.background,
     releaseInfo: row.release_info,
     videos,
+    ...(nextEpisode !== undefined ? { nextEpisode } : {}),
+    ...(row.tmdb_checked_at !== null ? { tmdbCheckedAt: row.tmdb_checked_at } : {}),
     fetchedAt: row.fetched_at,
   }
 }
 
-export function getItem(db: Database.Database, metaId: string): CachedMeta | null {
-  const row = db.prepare(`
-    SELECT meta_id, type, name, poster, background, release_info, videos_json, fetched_at
+export function getItem(db: Database, metaId: string): CachedMeta | null {
+  const row = db.query(`
+    SELECT meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
+      tmdb_checked_at, fetched_at
     FROM items
     WHERE meta_id = ?
   `).get(metaId) as ItemDbRow | undefined
@@ -44,12 +57,14 @@ export function getItem(db: Database.Database, metaId: string): CachedMeta | nul
   return row ? toCachedMeta(row) : null
 }
 
-export function upsertItem(db: Database.Database, item: CachedMeta): void {
-  db.prepare(`
+export function upsertItem(db: Database, item: CachedMeta): void {
+  db.query(`
     INSERT INTO items (
-      meta_id, type, name, poster, background, release_info, videos_json, fetched_at
+      meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
+      tmdb_checked_at, fetched_at
     ) VALUES (
-      @metaId, @type, @name, @poster, @background, @releaseInfo, @videosJson, @fetchedAt
+      @metaId, @type, @name, @poster, @background, @releaseInfo, @videosJson, @nextEpisodeJson,
+      @tmdbCheckedAt, @fetchedAt
     )
     ON CONFLICT(meta_id) DO UPDATE SET
       type = excluded.type,
@@ -58,15 +73,19 @@ export function upsertItem(db: Database.Database, item: CachedMeta): void {
       background = excluded.background,
       release_info = excluded.release_info,
       videos_json = excluded.videos_json,
+      next_episode_json = excluded.next_episode_json,
+      tmdb_checked_at = excluded.tmdb_checked_at,
       fetched_at = excluded.fetched_at
   `).run({
-    metaId: item.metaId,
-    type: item.type,
-    name: item.name,
-    poster: item.poster,
-    background: item.background,
-    releaseInfo: item.releaseInfo,
-    videosJson: item.videos === null ? null : JSON.stringify(item.videos),
-    fetchedAt: item.fetchedAt,
+    '@metaId': item.metaId,
+    '@type': item.type,
+    '@name': item.name,
+    '@poster': item.poster,
+    '@background': item.background,
+    '@releaseInfo': item.releaseInfo,
+    '@videosJson': item.videos === null ? null : JSON.stringify(item.videos),
+    '@nextEpisodeJson': item.nextEpisode === undefined ? null : JSON.stringify(item.nextEpisode),
+    '@tmdbCheckedAt': item.tmdbCheckedAt ?? null,
+    '@fetchedAt': item.fetchedAt,
   })
 }

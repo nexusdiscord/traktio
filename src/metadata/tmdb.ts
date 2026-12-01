@@ -1,0 +1,218 @@
+import type { Logger } from '../logger'
+import type { MetaInfo, MetaVideo, NextEpisode } from './types'
+
+const IMDB_ID = /^tt\d+$/
+const TMDB_API = 'https://api.themoviedb.org/3'
+const TMDB_IMAGE = 'https://image.tmdb.org/t/p'
+const REQUEST_TIMEOUT_MS = 8_000
+const SEASON_CONCURRENCY = 4
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function integer(value: unknown, minimum = 0): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum
+    ? value
+    : null
+}
+
+function validAirDate(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? value
+    : null
+}
+
+function imageUrl(value: unknown, size: 'w500' | 'w780' | 'w1280' = 'w780'): string | null {
+  if (typeof value !== 'string' || !/^\/[A-Za-z0-9._/-]+$/.test(value)) return null
+  return `${TMDB_IMAGE}/${size}${value}`
+}
+
+function nextEpisode(value: unknown): NextEpisode | null {
+  if (!isRecord(value)) return null
+  const season = integer(value.season_number)
+  const episode = integer(value.episode_number, 1)
+  const airDate = validAirDate(value.air_date)
+  if (season === null || episode === null || !airDate) return null
+  return {
+    season,
+    episode,
+    title: typeof value.name === 'string' ? value.name : null,
+    airDate,
+    stillUrl: imageUrl(value.still_path),
+  }
+}
+
+function apiUrl(path: string, apiKey: string): URL {
+  const url = new URL(`${TMDB_API}${path}`)
+  url.searchParams.set('api_key', apiKey)
+  url.searchParams.set('language', 'en-US')
+  return url
+}
+
+async function fetchJson(
+  url: URL,
+  signal: AbortSignal,
+  metaId: string,
+  logger?: Logger,
+): Promise<unknown | null> {
+  try {
+    const response = await fetch(url, { signal })
+    if (!response.ok) {
+      logger?.warn('TMDB metadata lookup failed', { metaId, status: response.status, path: url.pathname })
+      return null
+    }
+    return await response.json() as unknown
+  } catch {
+    logger?.warn('TMDB metadata lookup failed', {
+      metaId,
+      reason: signal.aborted ? 'aborted' : 'network or invalid response',
+    })
+    return null
+  }
+}
+
+function getSeasonNumbers(videos: MetaVideo[] | null, tmdbSeasons: unknown): number[] {
+  const seasons = new Set((videos ?? [])
+    .map((video) => video.season)
+    .filter((season): season is number => season !== null && Number.isSafeInteger(season) && season >= 0))
+  if (Array.isArray(tmdbSeasons)) {
+    for (const season of tmdbSeasons) {
+      if (!isRecord(season)) continue
+      const seasonNumber = integer(season.season_number)
+      if (seasonNumber !== null) seasons.add(seasonNumber)
+    }
+  }
+  return [...seasons].sort((a, b) => a - b)
+}
+
+export async function enrichSeriesWithTmdb(
+  meta: MetaInfo,
+  apiKey: string,
+  signal: AbortSignal,
+  logger?: Logger,
+): Promise<MetaInfo> {
+  if (meta.type !== 'series' || !IMDB_ID.test(meta.metaId) || !apiKey.trim() || signal.aborted) {
+    return meta
+  }
+
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(() => controller.abort(new Error('TMDB request timed out')), REQUEST_TIMEOUT_MS)
+
+  try {
+    const findUrl = apiUrl(`/find/${encodeURIComponent(meta.metaId)}`, apiKey)
+    findUrl.searchParams.set('external_source', 'imdb_id')
+    const lookup = await fetchJson(
+      findUrl,
+      controller.signal,
+      meta.metaId,
+      logger,
+    )
+    if (!isRecord(lookup) || !Array.isArray(lookup.tv_results)) return meta
+    const tvId = isRecord(lookup.tv_results[0]) ? integer(lookup.tv_results[0].id, 1) : null
+    if (tvId === null) return { ...meta, tmdbCheckedAt: new Date().toISOString() }
+
+    const details = await fetchJson(apiUrl(`/tv/${tvId}`, apiKey), controller.signal, meta.metaId, logger)
+    if (!isRecord(details)) return meta
+
+    const tmdbVideosByEpisode = new Map<string, MetaVideo>()
+    const seasons = getSeasonNumbers(meta.videos, details.seasons)
+    let nextSeason = 0
+    const loadSeason = async () => {
+      while (nextSeason < seasons.length) {
+        const season = seasons[nextSeason++]
+        const seasonBody = await fetchJson(
+          apiUrl(`/tv/${tvId}/season/${season}`, apiKey),
+          controller.signal,
+          meta.metaId,
+          logger,
+        )
+        if (!isRecord(seasonBody) || !Array.isArray(seasonBody.episodes)) continue
+        for (const entry of seasonBody.episodes) {
+          if (!isRecord(entry)) continue
+          const entrySeason = integer(entry.season_number)
+          const episode = integer(entry.episode_number, 1)
+          if (entrySeason === null || episode === null) continue
+          const stillUrl = imageUrl(entry.still_path)
+          tmdbVideosByEpisode.set(`${entrySeason}:${episode}`, {
+            id: `${meta.metaId}:${entrySeason}:${episode}`,
+            title: typeof entry.name === 'string' ? entry.name : `Episode ${episode}`,
+            season: entrySeason,
+            episode,
+            ...(stillUrl ? { stillUrl } : {}),
+          })
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(SEASON_CONCURRENCY, seasons.length) }, loadSeason))
+
+    const videos = [...(meta.videos ?? [])]
+    const videoIndexByEpisode = new Map<string, number>()
+    videos.forEach((video, index) => {
+      if (video.season !== null && video.episode !== null) {
+        videoIndexByEpisode.set(`${video.season}:${video.episode}`, index)
+      }
+    })
+    for (const [episodeKey, tmdbVideo] of tmdbVideosByEpisode) {
+      const existingIndex = videoIndexByEpisode.get(episodeKey)
+      if (existingIndex === undefined) {
+        videoIndexByEpisode.set(episodeKey, videos.length)
+        videos.push(tmdbVideo)
+      } else if (!videos[existingIndex].stillUrl && tmdbVideo.stillUrl) {
+        videos[existingIndex] = { ...videos[existingIndex], stillUrl: tmdbVideo.stillUrl }
+      }
+    }
+
+    return {
+      ...meta,
+      videos: videos.length > 0 ? videos : null,
+      nextEpisode: nextEpisode(details.next_episode_to_air),
+      tmdbCheckedAt: new Date().toISOString(),
+    }
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+export async function enrichMovieWithTmdb(
+  meta: MetaInfo,
+  apiKey: string,
+  signal: AbortSignal,
+  logger?: Logger,
+): Promise<MetaInfo> {
+  if (meta.type !== 'movie' || !IMDB_ID.test(meta.metaId) || !apiKey.trim() || signal.aborted) {
+    return meta
+  }
+
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(() => controller.abort(new Error('TMDB request timed out')), REQUEST_TIMEOUT_MS)
+
+  try {
+    const findUrl = apiUrl(`/find/${encodeURIComponent(meta.metaId)}`, apiKey)
+    findUrl.searchParams.set('external_source', 'imdb_id')
+    const lookup = await fetchJson(findUrl, controller.signal, meta.metaId, logger)
+    if (!isRecord(lookup) || !Array.isArray(lookup.movie_results)) return meta
+    const movie = lookup.movie_results.find(isRecord)
+    if (!movie) return { ...meta, tmdbCheckedAt: new Date().toISOString() }
+
+    return {
+      ...meta,
+      poster: meta.poster ?? imageUrl(movie.poster_path, 'w500'),
+      background: meta.background ?? imageUrl(movie.backdrop_path, 'w1280'),
+      tmdbCheckedAt: new Date().toISOString(),
+    }
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
+}

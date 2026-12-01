@@ -7,6 +7,15 @@ export interface MetaVideo {
   title: string
   season: number | null
   episode: number | null
+  stillUrl?: string | null
+}
+
+export interface NextEpisode {
+  season: number
+  episode: number
+  title: string | null
+  airDate: string
+  stillUrl: string | null
 }
 
 export interface MetaInfo {
@@ -17,6 +26,8 @@ export interface MetaInfo {
   background: string | null
   releaseInfo: string | null
   videos: MetaVideo[] | null
+  nextEpisode?: NextEpisode | null
+  tmdbCheckedAt?: string | null
   fetchedAt: string
 }
 

@@ -1,6 +1,5 @@
 import { listContinueWatching, type ContinueItem } from '../db/progress'
 import type { Deps } from '../deps'
-import { findTokenIdByRawToken } from '../db/tokens'
 import type { MediaType } from '../domain/progress'
 
 export interface MetaPreview {
@@ -40,17 +39,4 @@ export function buildCatalogResponse(
 ): { metas: MetaPreview[] } {
   const items = listContinueWatching(deps.db, tokenId, 50, type)
   return { metas: items.map((item) => toMetaPreview(deps, item)) }
-}
-
-export function getCatalogForToken(
-  deps: Deps,
-  type: MediaType,
-  rawToken: unknown,
-): { metas: MetaPreview[] } {
-  if (typeof rawToken !== 'string' || rawToken.length === 0) {
-    return { metas: [] }
-  }
-
-  const tokenId = findTokenIdByRawToken(deps.db, rawToken, deps.clock().toISOString())
-  return tokenId === null ? { metas: [] } : buildCatalogResponse(deps, tokenId, type)
 }

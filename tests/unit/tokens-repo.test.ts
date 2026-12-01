@@ -1,5 +1,5 @@
-import Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Database } from 'bun:sqlite'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
 import {
@@ -13,11 +13,11 @@ import { hashToken } from '../../src/domain/token'
 const NOW = '2026-11-20T00:00:00.000Z'
 const SEEN = '2026-11-20T01:02:03.000Z'
 
-let db: Database.Database
+let db: Database
 
-beforeEach(() => {
+beforeEach(async () => {
   db = openDatabase(':memory:')
-  migrate(db)
+  await migrate(db)
 })
 
 afterEach(() => db?.close())

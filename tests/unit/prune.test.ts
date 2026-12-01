@@ -1,15 +1,15 @@
-import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Database } from 'bun:sqlite'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { recordEvent, pruneEvents } from '../../src/db/events'
 import { migrate } from '../../src/db/migrate'
 import { upsertProgress } from '../../src/db/progress'
 
-let db: Database.Database
+let db: Database
 
-beforeEach(() => {
+beforeEach(async () => {
   db = openDatabase(':memory:')
-  migrate(db)
+  await migrate(db)
 })
 
 afterEach(() => db.close())
@@ -55,7 +55,7 @@ describe('event retention', () => {
     const removed = pruneEvents(db, '2026-08-21T00:00:00.000Z')
 
     expect(removed).toBe(1)
-    expect(db.prepare('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
-    expect(db.prepare('SELECT COUNT(*) AS count FROM progress').get()).toEqual({ count: 1 })
+    expect(db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
+    expect(db.query('SELECT COUNT(*) AS count FROM progress').get()).toEqual({ count: 1 })
   })
 })

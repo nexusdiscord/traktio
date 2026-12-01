@@ -1,5 +1,5 @@
-import type Database from 'better-sqlite3'
-import { hashToken } from '../domain/token'
+import type { Database } from 'bun:sqlite'
+import { hashToken, verifyTokenHash } from '../domain/token'
 
 export interface TokenRecord {
   id: number
@@ -28,13 +28,13 @@ function toRecord(row: TokenRow): TokenRecord {
 }
 
 export function createToken(
-  db: Database.Database,
+  db: Database,
   tokenHash: string,
   now: string,
   label?: string | null,
 ): TokenRecord {
   const info = db
-    .prepare('INSERT INTO tokens (token_hash, label, created_at) VALUES (?, ?, ?)')
+    .query('INSERT INTO tokens (token_hash, label, created_at) VALUES (?, ?, ?)')
     .run(tokenHash, label ?? null, now)
 
   return {
@@ -46,12 +46,45 @@ export function createToken(
   }
 }
 
+export function hasAnyToken(db: Database): boolean {
+  return Boolean(db.query('SELECT 1 AS present FROM tokens LIMIT 1').get())
+}
+
+/** Returns the internal single-tracking key without exposing or validating a raw token. */
+export function getPrimaryTrackingId(db: Database): number {
+  const row = db.query('SELECT id FROM tokens ORDER BY id LIMIT 1').get() as { id: number } | undefined
+  return row?.id ?? 1
+}
+
+export function findPrimaryTrackingIdByRawToken(
+  db: Database,
+  raw: unknown,
+  now: string = new Date().toISOString(),
+): number | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null
+  const row = db.query('SELECT id, token_hash FROM tokens ORDER BY id LIMIT 1').get() as
+    { id: number; token_hash: string } | undefined
+  if (!row || !verifyTokenHash(raw, row.token_hash)) return null
+  touchToken(db, row.id, now)
+  return row.id
+}
+
+export function regeneratePrimaryToken(db: Database, tokenHash: string, now: string): number {
+  const primary = db.query('SELECT id FROM tokens ORDER BY id LIMIT 1').get() as
+    { id: number } | undefined
+  if (!primary) return createToken(db, tokenHash, now).id
+
+  db.query('UPDATE tokens SET token_hash = ?, last_seen_at = NULL WHERE id = ?')
+    .run(tokenHash, primary.id)
+  return primary.id
+}
+
 export function findTokenByHash(
-  db: Database.Database,
+  db: Database,
   hash: string,
 ): TokenRecord | null {
   const row = db
-    .prepare(
+    .query(
       'SELECT id, token_hash, label, created_at, last_seen_at FROM tokens WHERE token_hash = ?',
     )
     .get(hash) as TokenRow | undefined
@@ -60,7 +93,7 @@ export function findTokenByHash(
 }
 
 export function findTokenIdByRawToken(
-  db: Database.Database,
+  db: Database,
   raw: string,
   now: string = new Date().toISOString(),
 ): number | null {
@@ -77,6 +110,6 @@ export function findTokenIdByRawToken(
   return record.id
 }
 
-export function touchToken(db: Database.Database, id: number, now: string): void {
-  db.prepare('UPDATE tokens SET last_seen_at = ? WHERE id = ?').run(now, id)
+export function touchToken(db: Database, id: number, now: string): void {
+  db.query('UPDATE tokens SET last_seen_at = ? WHERE id = ?').run(now, id)
 }

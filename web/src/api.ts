@@ -10,21 +10,48 @@ export class ApiError extends Error {
 
 export class UnauthorizedError extends ApiError {
   constructor() {
-    super('Sesi tidak ditemukan atau sudah berakhir.', 401)
+    super('Your session is missing or has expired.', 401)
     this.name = 'UnauthorizedError'
   }
 }
 
-export interface MeResponse {
-  createdAt: string
-  installUrl: string
-  tokenPreview: string
+export class PasswordRequiredError extends ApiError {
+  constructor() {
+    super('This dashboard is locked. Enter your password to continue.', 403)
+    this.name = 'PasswordRequiredError'
+  }
 }
 
-export interface TokenResponse {
-  token: string
+export interface SessionResponse {
+  public: boolean
+  passwordRequired: boolean
+  unlocked: boolean
+  addonConfigured: boolean
+}
+
+export interface TraktStatusResponse {
+  available: boolean
+  callbackUrl: string
+  connected: boolean
+  username: string | null
+  lastAttemptAt: string | null
+  lastSyncedAt: string | null
+  lastError: string | null
+  importedCount: number
+  updatedCount: number
+  unchangedCount: number
+  skippedCount: number
+}
+
+export interface TraktSyncResult {
+  imported: number
+  updated: number
+  unchanged: number
+  skipped: number
+}
+
+export interface InstallResponse {
   installUrl: string
-  dashboardUrl: string
 }
 
 export interface HistoryItem {
@@ -32,6 +59,9 @@ export interface HistoryItem {
   type: 'movie' | 'series'
   name: string
   poster: string | null
+  background: string | null
+  episodeStillUrl: string | null
+  nextEpisode?: NextEpisode | null
   season: number | null
   episode: number | null
   episodeTitle: string | null
@@ -48,6 +78,14 @@ export interface HistoryResponse {
   items: HistoryItem[]
 }
 
+export interface NextEpisode {
+  season: number
+  episode: number
+  title: string | null
+  airDate: string
+  stillUrl: string | null
+}
+
 export interface ItemResponse {
   item: {
     metaId: string
@@ -56,6 +94,7 @@ export interface ItemResponse {
     poster: string | null
     background: string | null
     releaseInfo: string | null
+    nextEpisode?: NextEpisode | null
     state?: 'in_progress' | 'watched'
     updatedAt?: string
   }
@@ -64,8 +103,10 @@ export interface ItemResponse {
     season: number | null
     episode: number | null
     title: string | null
+    stillUrl?: string | null
     positionMs: number
     durationMs: number
+    progress?: number
     state: 'in_progress' | 'watched'
     updatedAt: string
   }>
@@ -82,25 +123,35 @@ async function jsonRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
   })
   const body = await response.json().catch(() => ({}))
 
+  if (response.status === 403 && body.gate === 'password') {
+    throw new PasswordRequiredError()
+  }
   if (response.status === 401) {
     throw new UnauthorizedError()
   }
   if (!response.ok) {
-    throw new ApiError(body.error ?? 'Terjadi kesalahan. Coba lagi.', response.status)
+    throw new ApiError(body.error ?? 'Something went wrong. Please try again.', response.status)
   }
   return body as T
 }
 
 export const api = {
-  getMe: () => jsonRequest<MeResponse>('/api/me'),
-  createToken: (newToken = false) =>
-    jsonRequest<TokenResponse>(`/api/tokens${newToken ? '?new=1' : ''}`, { method: 'POST' }),
-  loginWithToken: (token: string) =>
-    jsonRequest<TokenResponse>('/api/tokens', { method: 'POST', body: JSON.stringify({ token }) }),
-  revealToken: () => jsonRequest<{ token: string }>('/api/token/reveal', { method: 'POST' }),
+  getSession: () => jsonRequest<SessionResponse>('/api/session'),
+  getTraktStatus: () => jsonRequest<TraktStatusResponse>('/api/trakt/status'),
+  syncTrakt: () => jsonRequest<{ result: TraktSyncResult }>('/api/trakt/sync', { method: 'POST' }),
+  disconnectTrakt: () => jsonRequest<{ connected: boolean }>('/api/trakt/disconnect', { method: 'POST' }),
+  generateInstallUrl: (password: string) =>
+    jsonRequest<InstallResponse>('/api/install', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+  unlock: (password: string) =>
+    jsonRequest<{ unlocked: boolean }>('/api/session/unlock', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
   getHistory: (filter: 'continue' | 'recent' = 'continue') =>
     jsonRequest<HistoryResponse>(`/api/history?filter=${encodeURIComponent(filter)}`),
   getItem: (type: 'movie' | 'series', id: string) =>
     jsonRequest<ItemResponse>(`/api/items/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
-  logout: () => jsonRequest<{ success: boolean }>('/api/logout', { method: 'POST' }),
 }

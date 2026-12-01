@@ -1,9 +1,32 @@
-import { describe, expect, it } from 'vitest'
-import { loadConfig } from '../../src/config'
+import { describe, expect, it } from 'bun:test'
+import { loadConfig as readConfig } from '../../src/config'
+
+const loadConfig = (env: Record<string, string | undefined>) =>
+  readConfig({ APP_PASSWORD: 'test-password', ...env })
 
 describe('loadConfig', () => {
-  it('memakai default lokal dan membuang trailing slash', () => {
-    const cfg = loadConfig({ BASE_URL: 'http://localhost:7000/' })
+  it('reads an optional trimmed TMDB API key', async () => {
+    const base = { BASE_URL: 'http://localhost:7000' }
+    const configured = await loadConfig({ ...base, TMDB_API_KEY: '  key-123  ' })
+    const omitted = await loadConfig({ ...base, TMDB_API_KEY: '   ' })
+
+    expect(configured.tmdbApiKey).toBe('key-123')
+    expect(omitted.tmdbApiKey).toBeUndefined()
+  })
+
+  it('reads the optional trimmed Trakt OAuth Client ID', async () => {
+    const configured = await loadConfig({
+      BASE_URL: 'http://localhost:7000',
+      TRAKT_CLIENT_ID: ' client-id ',
+    })
+    const omitted = await loadConfig({ BASE_URL: 'http://localhost:7000' })
+
+    expect(configured.traktClientId).toBe('client-id')
+    expect(omitted.traktClientId).toBeUndefined()
+  })
+
+  it('memakai default lokal dan membuang trailing slash', async () => {
+    const cfg = await loadConfig({ BASE_URL: 'http://localhost:7000/' })
     expect(cfg.baseUrl).toBe('http://localhost:7000')
     expect(cfg.port).toBe(7000)
     expect(cfg.databasePath).toBe('./data/traktio.db')
@@ -11,61 +34,61 @@ describe('loadConfig', () => {
     expect(cfg.isProduction).toBe(false)
   })
 
-  it('menandai https sebagai secure', () => {
-    expect(loadConfig({ BASE_URL: 'https://traktio.example' }).cookieSecure).toBe(true)
-    expect(loadConfig({ BASE_URL: 'http://localhost:7000' }).cookieSecure).toBe(false)
+  it('menandai https sebagai secure', async () => {
+    expect((await loadConfig({ BASE_URL: 'https://traktio.example' })).cookieSecure).toBe(true)
+    expect((await loadConfig({ BASE_URL: 'http://localhost:7000' })).cookieSecure).toBe(false)
   })
 
-  it('melempar bila BASE_URL tidak ada', () => {
-    expect(() => loadConfig({})).toThrow(/BASE_URL/)
+  it('melempar bila BASE_URL tidak ada', async () => {
+    await expect(loadConfig({})).rejects.toThrow(/BASE_URL/)
   })
 
-  it('hanya menerima BASE_URL dengan skema HTTP atau HTTPS', () => {
-    expect(() => loadConfig({ BASE_URL: 'ftp://example.com' })).toThrow(/BASE_URL/)
-    expect(() => loadConfig({ BASE_URL: 'traktio.example' })).toThrow(/BASE_URL/)
-    expect(() => loadConfig({ BASE_URL: 'http://' })).toThrow(/BASE_URL/)
-    expect(() => loadConfig({ BASE_URL: '://example.com' })).toThrow(/BASE_URL/)
-  })
-
-  it('menolak BASE_URL yang memuat whitespace atau query', () => {
-    expect(() => loadConfig({ BASE_URL: 'http://exa mple.com' })).toThrow(/BASE_URL/)
-    expect(() => loadConfig({ BASE_URL: 'http://example.com/?a=1' })).toThrow(/BASE_URL/)
-    expect(() => loadConfig({ BASE_URL: 'http://example.com/#x' })).toThrow(/BASE_URL/)
-  })
-
-  it('menolak BASE_URL yang memuat kredensial', () => {
-    expect(() => loadConfig({ BASE_URL: 'http://user:pass@example.com' })).toThrow(/BASE_URL/)
-    expect(() => loadConfig({ BASE_URL: 'https://token@example.com' })).toThrow(/BASE_URL/)
-  })
-
-  it('menerima PORT numerik penuh dalam rentang 0-65535', () => {
-    expect(loadConfig({ BASE_URL: 'http://localhost', PORT: '0' }).port).toBe(0)
-    expect(loadConfig({ BASE_URL: 'http://localhost', PORT: '7001' }).port).toBe(7001)
-    expect(loadConfig({ BASE_URL: 'http://localhost', PORT: '65535' }).port).toBe(65535)
-  })
-
-  it('menolak PORT yang tidak numerik penuh atau di luar rentang', () => {
-    for (const port of ['abc', '70.5', '7000abc', '-1', '+7000', '65536', '99999', '0x1f', '7 000']) {
-      expect(() => loadConfig({ BASE_URL: 'http://localhost', PORT: port })).toThrow(/PORT/)
+  it('hanya menerima BASE_URL dengan skema HTTP atau HTTPS', async () => {
+    for (const BASE_URL of ['ftp://example.com', 'traktio.example', 'http://', '://example.com']) {
+      await expect(loadConfig({ BASE_URL })).rejects.toThrow(/BASE_URL/)
     }
   })
 
-  it('memakai port default bila PORT kosong', () => {
-    expect(loadConfig({ BASE_URL: 'http://localhost', PORT: '' }).port).toBe(7000)
-    expect(loadConfig({ BASE_URL: 'http://localhost', PORT: '   ' }).port).toBe(7000)
+  it('menolak BASE_URL yang memuat whitespace atau query', async () => {
+    for (const BASE_URL of ['http://exa mple.com', 'http://example.com/?a=1', 'http://example.com/#x']) {
+      await expect(loadConfig({ BASE_URL })).rejects.toThrow(/BASE_URL/)
+    }
   })
 
-  it('menerima zona waktu IANA yang valid', () => {
-    expect(loadConfig({ BASE_URL: 'http://localhost', TZ: 'UTC' }).tz).toBe('UTC')
-    expect(loadConfig({ BASE_URL: 'http://localhost', TZ: 'Europe/Amsterdam' }).tz).toBe('Europe/Amsterdam')
+  it('menolak BASE_URL yang memuat kredensial', async () => {
+    for (const BASE_URL of ['http://user:pass@example.com', 'https://token@example.com']) {
+      await expect(loadConfig({ BASE_URL })).rejects.toThrow(/BASE_URL/)
+    }
   })
 
-  it('menolak zona waktu yang tidak dikenal', () => {
-    expect(() => loadConfig({ BASE_URL: 'http://localhost', TZ: 'Asia/Jakartaa' })).toThrow(/TZ/)
-    expect(() => loadConfig({ BASE_URL: 'http://localhost', TZ: 'Nusantara/Utara' })).toThrow(/TZ/)
+  it('menerima PORT numerik penuh dalam rentang 0-65535', async () => {
+    for (const [PORT, expected] of [['0', 0], ['7001', 7001], ['65535', 65535]] as const) {
+      expect((await loadConfig({ BASE_URL: 'http://localhost', PORT })).port).toBe(expected)
+    }
   })
 
-  it('memakai zona waktu default bila TZ kosong', () => {
-    expect(loadConfig({ BASE_URL: 'http://localhost', TZ: '' }).tz).toBe('Asia/Jakarta')
+  it('menolak PORT yang tidak numerik penuh atau di luar rentang', async () => {
+    for (const PORT of ['abc', '70.5', '7000abc', '-1', '+7000', '65536', '99999', '0x1f', '7 000']) {
+      await expect(loadConfig({ BASE_URL: 'http://localhost', PORT })).rejects.toThrow(/PORT/)
+    }
+  })
+
+  it('memakai port default bila PORT kosong', async () => {
+    expect((await loadConfig({ BASE_URL: 'http://localhost', PORT: '' })).port).toBe(7000)
+    expect((await loadConfig({ BASE_URL: 'http://localhost', PORT: '   ' })).port).toBe(7000)
+  })
+
+  it('menerima zona waktu IANA yang valid', async () => {
+    expect((await loadConfig({ BASE_URL: 'http://localhost', TZ: 'UTC' })).tz).toBe('UTC')
+    expect((await loadConfig({ BASE_URL: 'http://localhost', TZ: 'Europe/Amsterdam' })).tz).toBe('Europe/Amsterdam')
+  })
+
+  it('menolak zona waktu yang tidak dikenal', async () => {
+    await expect(loadConfig({ BASE_URL: 'http://localhost', TZ: 'Asia/Jakartaa' })).rejects.toThrow(/TZ/)
+    await expect(loadConfig({ BASE_URL: 'http://localhost', TZ: 'Nusantara/Utara' })).rejects.toThrow(/TZ/)
+  })
+
+  it('memakai zona waktu default bila TZ kosong', async () => {
+    expect((await loadConfig({ BASE_URL: 'http://localhost', TZ: '' })).tz).toBe('Asia/Jakarta')
   })
 })

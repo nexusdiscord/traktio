@@ -1,42 +1,56 @@
 import type { HistoryItem } from '../api'
-import { formatTimeAgo, progressPercent } from '../dashboard'
+import { formatAirCountdown, formatTimeAgo, historyArtwork } from '../dashboard'
 import { ProgressBar } from './ProgressBar'
 
 interface MediaCardProps {
   item: HistoryItem
+  today: string
   onClick?: () => void
 }
 
-export function MediaCard({ item, onClick }: MediaCardProps) {
+export function MediaCard({ item, today, onClick }: MediaCardProps) {
+  const artwork = historyArtwork(item)
+  const airing = item.nextEpisode
+    ? formatAirCountdown(item.nextEpisode.airDate, today)
+    : null
   const contents = (
     <>
-      <div className="media-poster">
-        {item.poster
-          ? <img src={item.poster} alt="" loading="lazy" />
-          : <span>{item.name.slice(0, 1).toUpperCase()}</span>}
-        {item.state === 'watched' && <span className="watched-badge" aria-label="Sudah ditonton">✓</span>}
+      <div className="media-art">
+        {artwork
+          ? <img src={artwork} alt="" loading="lazy" />
+          : <span className="media-art-fallback">{item.name.slice(0, 1).toUpperCase()}</span>}
+        <span className="media-art-shade" aria-hidden="true" />
+        {item.state === 'watched' && <span className="watched-badge">✓ Watched</span>}
       </div>
       <div className="media-card-copy">
-        <span className="media-card-type">
-          {item.type === 'series' ? 'SERIAL' : 'FILM'}
-          {item.type === 'series' && item.season !== null && item.episode !== null &&
-            ` · S${item.season} E${item.episode}`}
-        </span>
-        <h3>{item.name}</h3>
-        {item.episodeTitle && <p className="media-episode">{item.episodeTitle}</p>}
-        <ProgressBar value={progressPercent(item.positionMs, item.durationMs)} label={`Progres ${item.name}`} />
+        <div className="media-title-line">
+          <h3>{item.name}</h3>
+          <span className="media-card-type">{item.type === 'series' ? 'SERIES' : 'MOVIE'}</span>
+        </div>
+        <p className="media-episode">
+          {item.type === 'series' && item.season !== null && item.episode !== null
+            ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
+            : item.state === 'watched' ? 'Watched' : 'Movie'}
+        </p>
+        {airing && item.nextEpisode && (
+          <p className="media-next-air">
+            <strong>{airing}</strong>
+            <span> · Next S{item.nextEpisode.season} E{item.nextEpisode.episode}
+              {item.nextEpisode.title ? ` · ${item.nextEpisode.title}` : ''}</span>
+          </p>
+        )}
+        <ProgressBar value={Math.round(item.progress * 100)} label={`Progress for ${item.name}`} />
         <span className="media-card-meta">
-          {item.state === 'watched' ? 'Selesai ditonton' :
-            `${progressPercent(item.positionMs, item.durationMs)}% selesai`}
+          {item.state === 'watched' ? 'Watched' :
+            `${Math.round(item.progress * 100)}% complete`}
           <span>·</span>{formatTimeAgo(item.updatedAt)}
         </span>
       </div>
-      {onClick && <span className="media-card-arrow" aria-hidden="true">↗</span>}
     </>
   )
 
   if (onClick) {
-    return <button className="media-card" onClick={onClick}>{contents}</button>
+    return <button className="media-card" type="button" onClick={onClick} aria-label={`Show episode progress for ${item.name}`}>{contents}</button>
   }
   return <article className="media-card media-card-static">{contents}</article>
 }

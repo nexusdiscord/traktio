@@ -3,7 +3,7 @@ interface ProgressBarProps {
   label?: string
 }
 
-export function ProgressBar({ value, label = 'Progres tontonan' }: ProgressBarProps) {
+export function ProgressBar({ value, label = 'Watch progress' }: ProgressBarProps) {
   const percent = Math.min(100, Math.max(0, value))
   return (
     <div

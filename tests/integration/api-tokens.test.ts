@@ -1,131 +1,83 @@
-import request from 'supertest'
-import { afterEach, describe, expect, it } from 'vitest'
+import request from '../helpers/http'
+import { afterEach, describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
 import { loadConfig } from '../../src/config'
-import { buildConfigSegment } from '../../src/domain/install'
+import { hashToken } from '../../src/domain/token'
 import { createTestContext } from '../helpers/context'
 
-describe('token API', () => {
+describe('add-on installation API', () => {
   let closeDb: (() => void) | undefined
-
   afterEach(() => closeDb?.())
 
-  function setup(baseUrl = 'http://localhost:7000') {
-    const ctx = createTestContext({ config: loadConfig({ BASE_URL: baseUrl }) })
+  async function setup(baseUrl = 'http://localhost:7000') {
+    const config = await loadConfig({ BASE_URL: baseUrl, APP_PASSWORD: 'test-password' })
+    const ctx = await createTestContext({ config })
     closeDb = () => ctx.db.close()
-    const app = createApp(ctx.deps)
-    return { ctx, app, agent: request.agent(app) }
+    return { ...ctx, app: createApp(ctx.deps) }
   }
 
-  it('membuat token, mengeset cookie, dan mengembalikan install url', async () => {
-    const { app } = setup()
+  function tokenFromInstallUrl(installUrl: string): string {
+    const encodedConfig = new URL(installUrl).pathname.split('/')[1]
+    return JSON.parse(decodeURIComponent(encodedConfig)).token
+  }
 
-    const res = await request(app).post('/api/tokens')
+  it('generates a private install URL after owner password verification', async () => {
+    const { app, db } = await setup()
+
+    const res = await request(app).post('/api/install').send({ password: 'test-password' })
 
     expect(res.status).toBe(200)
-    expect(res.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/)
-    expect(res.body.installUrl).toBe(
-      `http://localhost:7000/${buildConfigSegment(res.body.token)}/manifest.json`,
-    )
-    expect(res.headers['set-cookie'][0]).toContain('traktio_token=')
+    expect(res.body.installUrl).toMatch(/^http:\/\/localhost:7000\/.+\/manifest\.json$/)
+    expect(Object.keys(res.body)).toEqual(['installUrl'])
+    expect(res.headers['set-cookie'][0]).toContain('traktio_gate=')
     expect(res.headers['set-cookie'][0]).toContain('HttpOnly')
     expect(res.headers['set-cookie'][0]).toContain('SameSite=Lax')
+
+    const token = tokenFromInstallUrl(res.body.installUrl)
+    expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(db.query('SELECT token_hash FROM tokens').get()).toEqual({ token_hash: hashToken(token) })
   })
 
-  it('tidak membuat token baru bila cookie valid', async () => {
-    const { ctx, agent } = setup()
+  it('rejects an incorrect password without creating a tracking token', async () => {
+    const { app, db } = await setup()
 
-    const first = await agent.post('/api/tokens')
-    const second = await agent.post('/api/tokens')
-
-    expect(second.body.token).toBe(first.body.token)
-    expect(ctx.db.prepare('SELECT COUNT(*) AS count FROM tokens').get()).toEqual({ count: 1 })
-  })
-
-  it('membuat token baru dengan ?new=1', async () => {
-    const { ctx, agent } = setup()
-
-    const first = await agent.post('/api/tokens')
-    const second = await agent.post('/api/tokens?new=1')
-
-    expect(second.status).toBe(200)
-    expect(second.body.token).not.toBe(first.body.token)
-    expect(ctx.db.prepare('SELECT COUNT(*) AS count FROM tokens').get()).toEqual({ count: 2 })
-  })
-
-  it('login dengan token yang sudah ada lewat body', async () => {
-    const { app, ctx } = setup()
-    const token = ctx.newToken().token
-
-    const res = await request(app).post('/api/tokens').send({ token })
-
-    expect(res.status).toBe(200)
-    expect(res.body.token).toBe(token)
-    expect(res.headers['set-cookie'][0]).toContain('traktio_token=')
-  })
-
-  it('menolak token yang tidak dikenal pada body', async () => {
-    const { app } = setup()
-
-    expect((await request(app).post('/api/tokens').send({ token: 'palsu' })).status).toBe(401)
-  })
-
-  it('GET /api/me mengembalikan install url dan preview token', async () => {
-    const { agent } = setup()
-    const created = await agent.post('/api/tokens')
-
-    const me = await agent.get('/api/me')
-
-    expect(me.status).toBe(200)
-    expect(me.headers['cache-control']).toContain('no-store')
-    expect(me.body.installUrl).toContain('/manifest.json')
-    expect(me.body.tokenPreview).toBe(`${created.body.token.slice(0, 6)}…`)
-    expect(me.body.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
-  })
-
-  it('menolak cookie palsu dengan 401', async () => {
-    const { app } = setup()
-
-    const res = await request(app).get('/api/me').set('Cookie', 'traktio_token=palsu')
+    const res = await request(app).post('/api/install').send({ password: 'incorrect' })
 
     expect(res.status).toBe(401)
-    expect(res.body).toEqual({ error: 'unauthorized' })
+    expect(res.body).toEqual({ error: 'invalid password' })
+    expect(db.query('SELECT COUNT(*) AS count FROM tokens').get()).toEqual({ count: 0 })
   })
 
-  it('rate limit lima pembuatan token per jam per IP', async () => {
-    const { app } = setup()
+  it('regenerates the primary token while keeping a single tracking account', async () => {
+    const { app, db } = await setup()
+    const first = await request(app).post('/api/install').send({ password: 'test-password' })
+    const firstToken = tokenFromInstallUrl(first.body.installUrl)
 
-    for (let i = 0; i < 5; i++) {
-      expect((await request(app).post('/api/tokens?new=1')).status).toBe(200)
-    }
-    expect((await request(app).post('/api/tokens?new=1')).status).toBe(429)
+    const second = await request(app).post('/api/install').send({ password: 'test-password' })
+    const secondToken = tokenFromInstallUrl(second.body.installUrl)
+
+    expect(secondToken).not.toBe(firstToken)
+    expect(db.query('SELECT COUNT(*) AS count FROM tokens').get()).toEqual({ count: 1 })
+    expect(db.query('SELECT token_hash FROM tokens').get()).toEqual({ token_hash: hashToken(secondToken) })
   })
 
-  it('reveal mengembalikan token sesi hanya setelah login', async () => {
-    const { app, agent } = setup()
-    const created = await agent.post('/api/tokens')
+  it('requires the owner password even when the dashboard gate is unlocked', async () => {
+    const { app } = await setup()
+    const unlocked = await request(app).post('/api/session/unlock').send({ password: 'test-password' })
+    const gateCookie = unlocked.headers['set-cookie'][0].split(';')[0]
 
-    expect(await agent.post('/api/token/reveal').then((res) => res.body))
-      .toEqual({ token: created.body.token })
-    expect((await request(app).post('/api/token/reveal')).status).toBe(401)
+    const res = await request(app).post('/api/install').set('Cookie', gateCookie).send({})
+
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ error: 'invalid request' })
   })
 
-  it('logout menghapus cookie', async () => {
-    const { agent } = setup()
-    await agent.post('/api/tokens')
+  it('sets Secure on the dashboard cookie for HTTPS deployments', async () => {
+    const { app } = await setup('https://traktio.example')
 
-    const logout = await agent.post('/api/logout')
+    const res = await request(app).post('/api/install').send({ password: 'test-password' })
 
-    expect(logout.status).toBe(200)
-    expect(logout.headers['set-cookie'][0]).toContain('Expires=Thu, 01 Jan 1970')
-    expect((await agent.get('/api/me')).status).toBe(401)
-  })
-
-  it('menandai cookie Secure hanya untuk BASE_URL https', async () => {
-    const { app } = setup('https://traktio.example')
-
-    const res = await request(app).post('/api/tokens')
-
+    expect(res.status).toBe(200)
     expect(res.headers['set-cookie'][0]).toContain('Secure')
   })
 })

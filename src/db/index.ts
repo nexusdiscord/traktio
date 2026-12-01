@@ -1,13 +1,13 @@
-import Database from 'better-sqlite3'
+import { Database } from 'bun:sqlite'
 
-export function openDatabase(path: string): Database.Database {
+export function openDatabase(path: string): Database {
   const db = new Database(path)
 
   if (path !== ':memory:') {
-    db.pragma('journal_mode = WAL')
+    db.run('PRAGMA journal_mode = WAL')
   }
-  db.pragma('foreign_keys = ON')
-  db.pragma('busy_timeout = 5000')
+  db.run('PRAGMA foreign_keys = ON')
+  db.run('PRAGMA busy_timeout = 5000')
 
   return db
 }

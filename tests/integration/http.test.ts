@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import request from 'supertest'
-import { afterEach, describe, expect, it } from 'vitest'
+import request from '../helpers/http'
+import { afterEach, describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
 import { upsertProgress } from '../../src/db/progress'
 import { buildConfigSegment } from '../../src/domain/install'
@@ -19,7 +19,7 @@ describe('HTTP addon and web routes', () => {
   afterEach(cleanup)
 
   it('melayani manifest di root dengan CORS', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
       const res = await request(app).get('/manifest.json')
@@ -33,7 +33,7 @@ describe('HTTP addon and web routes', () => {
   })
 
   it('melayani manifest pada URL config tanpa petunjuk konfigurasi', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
       const { token } = ctx.newToken()
@@ -48,7 +48,7 @@ describe('HTTP addon and web routes', () => {
   })
 
   it('melayani katalog HTTP dengan config token', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
       const { token, tokenId } = ctx.newToken()
@@ -77,7 +77,7 @@ describe('HTTP addon and web routes', () => {
   })
 
   it('memberi Cache-Control no-store pada event player', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
       const { token } = ctx.newToken()
@@ -93,7 +93,7 @@ describe('HTTP addon and web routes', () => {
   })
 
   it('memberi no-store pada path resource JSON walau bersufiks huruf besar', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
       const { token } = ctx.newToken()
@@ -113,7 +113,7 @@ describe('HTTP addon and web routes', () => {
   })
 
   it('tidak membajak route resource dengan SPA fallback', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
       const res = await request(app).get('/catalog/movie/tidak-ada.json')
@@ -126,7 +126,7 @@ describe('HTTP addon and web routes', () => {
   })
 
   it('mengirim halaman SPA untuk route web yang dikenal', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     const webDistPath = mkdtempSync(path.join(tmpdir(), 'traktio-web-'))
     temporaryPaths.push(webDistPath)
     writeFileSync(path.join(webDistPath, 'index.html'), '<main>Traktio app</main>')
@@ -136,10 +136,12 @@ describe('HTTP addon and web routes', () => {
         config: { ...ctx.deps.config, webDistPath: path.relative(process.cwd(), webDistPath) },
       })
 
-      const res = await request(app).get('/dashboard')
+      for (const route of ['/', '/dashboard', '/configure']) {
+        const res = await request(app).get(route)
 
-      expect(res.status).toBe(200)
-      expect(res.text).toContain('<main>Traktio app</main>')
+        expect(res.status).toBe(200)
+        expect(res.text).toContain('<main>Traktio app</main>')
+      }
     } finally {
       ctx.db.close()
     }
@@ -148,7 +150,7 @@ describe('HTTP addon and web routes', () => {
   it('mengembalikan 400 untuk JSON rusak tanpa mencatat token dari URL atau body', async () => {
     const sentinel = 'PRIVATE-TOKEN-SENTINEL'
     const logged: string[] = []
-    const ctx = createTestContext({
+    const ctx = await createTestContext({
       logger: {
         info: () => undefined,
         warn: () => undefined,
@@ -158,9 +160,9 @@ describe('HTTP addon and web routes', () => {
     try {
       const app = createApp(ctx.deps)
       const res = await request(app)
-        .post(`/api/tokens?token=${sentinel}`)
+        .post(`/api/session/unlock?token=${sentinel}`)
         .set('Content-Type', 'application/json')
-        .send(`{"token":"${sentinel}",`)
+        .send(`{"password":"${sentinel}",`)
 
       expect(res.status).toBe(400)
       expect(JSON.stringify(logged)).not.toContain(sentinel)
@@ -170,12 +172,12 @@ describe('HTTP addon and web routes', () => {
   })
 
   it('mengembalikan 413 untuk body terlalu besar', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
       const body = JSON.stringify({ content: 'x'.repeat(40_000) })
       const res = await request(app)
-        .post('/api/tokens')
+        .post('/api/session/unlock')
         .set('Content-Type', 'application/json')
         .send(body)
 
@@ -186,8 +188,71 @@ describe('HTTP addon and web routes', () => {
     }
   })
 
+  it('mencatat detail aman untuk error SQLite pada API dashboard', async () => {
+    const logs: Array<{ message: string; fields?: Record<string, unknown> }> = []
+    const ctx = await createTestContext({
+      logger: {
+        info: () => undefined,
+        warn: () => undefined,
+        error: (message, fields) => logs.push({ message, fields }),
+      },
+    })
+    try {
+      const app = createApp(ctx.deps)
+      ctx.db.query('DROP TABLE tokens').run()
+
+      const res = await request(app).get('/api/session')
+
+      expect(res.status).toBe(500)
+      expect(logs[0]).toMatchObject({
+        message: 'http request failed',
+        fields: {
+          route: '/api/session',
+          errorType: 'SQLiteError',
+          sqliteCode: 'SQLITE_ERROR',
+          sqliteError: 'no such table: tokens',
+        },
+      })
+    } finally {
+      ctx.db.close()
+    }
+  })
+
+  it('mencatat detail aman untuk error SQLite pada katalog add-on', async () => {
+    const logs: Array<{ message: string; fields?: Record<string, unknown> }> = []
+    const ctx = await createTestContext({
+      logger: {
+        info: () => undefined,
+        warn: () => undefined,
+        error: (message, fields) => logs.push({ message, fields }),
+      },
+    })
+    try {
+      const app = createApp(ctx.deps)
+      const { token } = ctx.newToken()
+      ctx.db.query('DROP TABLE progress').run()
+
+      const res = await request(app).get(
+        `/${buildConfigSegment(token)}/catalog/movie/traktio-continue-movie.json`,
+      )
+
+      expect(res.status).toBe(500)
+      expect(logs[0]).toMatchObject({
+        message: 'stremio request failed',
+        fields: {
+          route: '/addon/catalog',
+          errorType: 'SQLiteError',
+          sqliteCode: 'SQLITE_ERROR',
+          sqliteError: 'no such table: progress',
+        },
+      })
+    } finally {
+      ctx.db.close()
+    }
+  })
+
   it('mengembalikan 404 JSON untuk route web yang tidak dikenal', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
       const res = await request(app).get('/not-a-page')

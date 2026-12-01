@@ -1,11 +1,11 @@
-import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Database } from 'bun:sqlite'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
 import { getItem, upsertItem } from '../../src/db/items'
 import type { CachedMeta } from '../../src/metadata/types'
 
-let db: Database.Database
+let db: Database
 
 const item: CachedMeta = {
   metaId: 'tt0898266',
@@ -14,13 +14,21 @@ const item: CachedMeta = {
   poster: 'https://img/p.jpg',
   background: null,
   releaseInfo: '2007-2019',
-  videos: [{ id: 'tt0898266:1:1', title: 'Pilot', season: 1, episode: 1 }],
+  videos: [{ id: 'tt0898266:1:1', title: 'Pilot', season: 1, episode: 1, stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg' }],
+  nextEpisode: {
+    season: 2,
+    episode: 6,
+    title: 'The Return',
+    airDate: '2026-12-08',
+    stillUrl: 'https://image.tmdb.org/t/p/w780/next.jpg',
+  },
+  tmdbCheckedAt: '2026-12-01T00:00:00.000Z',
   fetchedAt: '2026-11-19T10:00:00.000Z',
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   db = openDatabase(':memory:')
-  migrate(db)
+  await migrate(db)
 })
 
 afterEach(() => db.close())

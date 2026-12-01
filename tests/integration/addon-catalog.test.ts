@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'bun:test'
 import { upsertProgress } from '../../src/db/progress'
 import { upsertItem } from '../../src/db/items'
 import type { Deps } from '../../src/deps'
@@ -22,7 +22,7 @@ describe('Traktio catalog handler', () => {
   afterEach(() => cleanup?.())
 
   it('mengembalikan item Lanjut Tonton milik token', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token, tokenId } = ctx.newToken()
     upsertItem(ctx.db, cached)
@@ -54,7 +54,7 @@ describe('Traktio catalog handler', () => {
   })
 
   it('mengembalikan array kosong untuk token tidak valid', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
 
     const res = await ctx.addon.get(
@@ -65,7 +65,7 @@ describe('Traktio catalog handler', () => {
   })
 
   it('mengembalikan array kosong tanpa config', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
 
     expect(await ctx.addon.get(
@@ -74,7 +74,7 @@ describe('Traktio catalog handler', () => {
   })
 
   it('memakai id sebagai judul saat metadata tidak ada', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token, tokenId } = ctx.newToken()
     upsertProgress(ctx.db, {
@@ -104,7 +104,7 @@ describe('Traktio catalog handler', () => {
       ensure,
       getCached: () => null,
     }
-    const ctx = createTestContext({ metadata })
+    const ctx = await createTestContext({ metadata })
     cleanup = () => ctx.db.close()
     const { token, tokenId } = ctx.newToken()
     upsertProgress(ctx.db, {
@@ -127,7 +127,7 @@ describe('Traktio catalog handler', () => {
   })
 
   it('menambahkan label episode untuk serial tanpa meminta metadata jaringan', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token, tokenId } = ctx.newToken()
     upsertProgress(ctx.db, {
@@ -152,7 +152,7 @@ describe('Traktio catalog handler', () => {
   })
 
   it('tidak membiarkan 50 serial terbaru menyingkirkan film dari katalog film', async () => {
-    const ctx = createTestContext()
+    const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token, tokenId } = ctx.newToken()
     for (let i = 0; i < 50; i++) {

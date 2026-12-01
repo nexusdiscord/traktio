@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'bun:test'
 import { createLogger, redactConfigPath } from '../../src/logger'
 
 describe('redactConfigPath', () => {

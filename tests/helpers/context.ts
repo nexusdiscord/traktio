@@ -8,10 +8,10 @@ import { createMetadataService } from '../../src/metadata/service'
 import type { Deps } from '../../src/deps'
 import { createAddonInterface } from '../../src/addon/handlers'
 
-export function createTestContext(overrides: Partial<Deps> = {}) {
+export async function createTestContext(overrides: Partial<Deps> = {}) {
   const db = openDatabase(':memory:')
-  migrate(db)
-  const config = loadConfig({ BASE_URL: 'http://localhost:7000' })
+  await migrate(db)
+  const config = await loadConfig({ BASE_URL: 'http://localhost:7000', APP_PASSWORD: 'test-password' })
   const metadata = createMetadataService(db, async () => null, {
     info: () => undefined,
     warn: () => undefined,

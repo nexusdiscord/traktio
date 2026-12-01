@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import {
   continueEmptyState,
+  historyArtwork,
+  recentActivityArtwork,
   formatDayLabel,
+  formatAirCountdown,
   formatTimeAgo,
   groupHistoryByDay,
   progressPercent,
@@ -13,6 +16,8 @@ const item = (metaId: string, day: string): HistoryItem => ({
   type: 'movie',
   name: metaId,
   poster: null,
+  background: null,
+  episodeStillUrl: null,
   season: null,
   episode: null,
   episodeTitle: null,
@@ -25,6 +30,52 @@ const item = (metaId: string, day: string): HistoryItem => ({
 })
 
 describe('dashboard presentation helpers', () => {
+  it('uses episode stills for series and keeps movie artwork for movies', () => {
+    const movie = {
+      ...item('movie', '2026-11-20'),
+      poster: 'movie-poster.jpg',
+      background: 'movie-background.jpg',
+      episodeStillUrl: 'episode-still.jpg',
+    }
+    const series = {
+      ...item('series', '2026-11-20'),
+      type: 'series' as const,
+      poster: 'series-poster.jpg',
+      background: 'series-background.jpg',
+      episodeStillUrl: 'episode-still.jpg',
+    }
+    const airingSeries = {
+      ...series,
+      nextEpisode: {
+        season: 2,
+        episode: 5,
+        title: 'Upcoming episode',
+        airDate: '2026-12-08',
+        stillUrl: 'upcoming-episode-still.jpg',
+      },
+    }
+
+    expect(historyArtwork(movie)).toBe('movie-background.jpg')
+    expect(historyArtwork(series)).toBe('episode-still.jpg')
+    expect(historyArtwork(airingSeries)).toBe('upcoming-episode-still.jpg')
+    expect(historyArtwork({ ...airingSeries, nextEpisode: { ...airingSeries.nextEpisode, stillUrl: null } }))
+      .toBe('series-background.jpg')
+    expect(historyArtwork({ ...series, episodeStillUrl: null })).toBe('series-background.jpg')
+    expect(recentActivityArtwork(series)).toBe('series-poster.jpg')
+    expect(recentActivityArtwork(movie)).toBe('movie-poster.jpg')
+    expect(recentActivityArtwork({ ...series, poster: null })).toBe('series-background.jpg')
+    expect(recentActivityArtwork({ ...movie, poster: null })).toBe('movie-background.jpg')
+  })
+
+  it('formats upcoming episode air dates as local calendar-day countdowns', () => {
+    expect(formatAirCountdown('2026-12-01', '2026-12-01')).toBe('Airs today')
+    expect(formatAirCountdown('2026-12-02', '2026-12-01')).toBe('Airs in 1 day')
+    expect(formatAirCountdown('2026-12-04', '2026-12-01')).toBe('Airs in 3 days')
+    expect(formatAirCountdown('2026-11-30', '2026-12-01')).toBeNull()
+    expect(formatAirCountdown(null, '2026-12-01')).toBeNull()
+    expect(formatAirCountdown('2026-02-30', '2026-03-01')).toBeNull()
+  })
+
   it('mengubah rasio tontonan menjadi persen dengan batas 0–100', () => {
     expect(progressPercent(1, 4)).toBe(25)
     expect(progressPercent(-1, 4)).toBe(0)
@@ -34,15 +85,15 @@ describe('dashboard presentation helpers', () => {
 
   it('memformat waktu terakhir ditonton', () => {
     const now = new Date('2026-11-20T12:00:00.000Z')
-    expect(formatTimeAgo('2026-11-20T11:59:30.000Z', now)).toBe('Baru saja')
-    expect(formatTimeAgo('2026-11-20T11:55:00.000Z', now)).toBe('5 menit lalu')
-    expect(formatTimeAgo('2026-11-20T10:00:00.000Z', now)).toBe('2 jam lalu')
-    expect(formatTimeAgo('2026-11-19T12:00:00.000Z', now)).toBe('1 hari lalu')
+    expect(formatTimeAgo('2026-11-20T11:59:30.000Z', now)).toBe('Just now')
+    expect(formatTimeAgo('2026-11-20T11:55:00.000Z', now)).toBe('5 minutes ago')
+    expect(formatTimeAgo('2026-11-20T10:00:00.000Z', now)).toBe('2 hours ago')
+    expect(formatTimeAgo('2026-11-19T12:00:00.000Z', now)).toBe('1 day ago')
   })
 
   it('memberi label hari ini, kemarin, atau tanggal lokal Indonesia', () => {
-    expect(formatDayLabel('2026-11-20', '2026-11-20')).toBe('Hari ini')
-    expect(formatDayLabel('2026-11-19', '2026-11-20')).toBe('Kemarin')
+    expect(formatDayLabel('2026-11-20', '2026-11-20')).toBe('Today')
+    expect(formatDayLabel('2026-11-19', '2026-11-20')).toBe('Yesterday')
     expect(formatDayLabel('2026-11-18', '2026-11-20')).toContain('18')
   })
 

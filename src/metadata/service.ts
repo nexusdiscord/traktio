@@ -1,10 +1,11 @@
-import type Database from 'better-sqlite3'
+import type { Database } from 'bun:sqlite'
 import { getItem, upsertItem } from '../db/items'
 import { expandMetaMarks } from '../db/library'
 import type { Logger } from '../logger'
 import { createLogger } from '../logger'
 import type { CachedMeta, MediaType, MetadataService, MetaInfo } from './types'
 import { fetchCinemeta } from './cinemeta'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb } from './tmdb'
 
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -14,10 +15,46 @@ type MetadataFetcher = (
   signal: AbortSignal,
 ) => Promise<MetaInfo | null>
 
+interface MetadataServiceOptions {
+  shouldRefreshCached?: (cached: CachedMeta) => boolean
+}
+
+export function createMetadataFetcher(apiKey: string | undefined, logger: Logger = createLogger()): MetadataFetcher {
+  return async (type, metaId, signal) => {
+    const metadata = await fetchCinemeta(type, metaId, signal)
+    if (!metadata || !apiKey) return metadata
+    return type === 'series'
+      ? enrichSeriesWithTmdb(metadata, apiKey, signal, logger)
+      : enrichMovieWithTmdb(metadata, apiKey, signal, logger)
+  }
+}
+
+function preserveCachedEnrichment(fetched: MetaInfo, cached: CachedMeta | null): MetaInfo {
+  if (!cached) return fetched
+  const cachedById = new Map((cached.videos ?? []).map((video) => [video.id, video]))
+  const videos = fetched.videos?.map((video) => {
+    if (video.stillUrl) return video
+    const stillUrl = cachedById.get(video.id)?.stillUrl
+    return stillUrl ? { ...video, stillUrl } : video
+  }) ?? fetched.videos
+
+  return {
+    ...fetched,
+    videos,
+    ...(fetched.nextEpisode === undefined && cached.nextEpisode !== undefined
+      ? { nextEpisode: cached.nextEpisode }
+      : {}),
+    ...(fetched.tmdbCheckedAt === undefined && cached.tmdbCheckedAt !== undefined
+      ? { tmdbCheckedAt: cached.tmdbCheckedAt }
+      : {}),
+  }
+}
+
 export function createMetadataService(
-  db: Database.Database,
+  db: Database,
   fetcher: MetadataFetcher = fetchCinemeta,
   logger: Logger = createLogger(),
+  options: MetadataServiceOptions = {},
 ): MetadataService {
   function getCached(metaId: string): CachedMeta | null {
     return getItem(db, metaId)
@@ -26,7 +63,7 @@ export function createMetadataService(
   async function ensure(type: MediaType, metaId: string): Promise<MetaInfo | null> {
     const cached = getCached(metaId)
     const fetchedAt = cached ? Date.parse(cached.fetchedAt) : Number.NaN
-    if (cached && Date.now() - fetchedAt < CACHE_TTL_MS) {
+    if (cached && Date.now() - fetchedAt < CACHE_TTL_MS && !options.shouldRefreshCached?.(cached)) {
       return cached
     }
 
@@ -39,11 +76,12 @@ export function createMetadataService(
         }
         return cached
       }
-      upsertItem(db, fetched)
-      if (fetched.videos && fetched.videos.length > 0) {
-        expandMetaMarks(db, fetched.metaId, fetched.videos, fetched.fetchedAt)
+      const enriched = preserveCachedEnrichment(fetched, cached)
+      upsertItem(db, enriched)
+      if (enriched.videos && enriched.videos.length > 0) {
+        expandMetaMarks(db, enriched.metaId, enriched.videos, enriched.fetchedAt)
       }
-      return fetched
+      return enriched
     } catch (error) {
       logger.warn('Cinemeta metadata lookup failed', {
         type,

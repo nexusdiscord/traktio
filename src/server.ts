@@ -1,45 +1,110 @@
-import fs from 'node:fs'
+import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { createApp } from './app'
-import { loadConfig } from './config'
+import { loadConfig, type AppConfig } from './config'
 import { openDatabase } from './db'
 import { migrate } from './db/migrate'
 import { createMonotonicClock } from './domain/clock'
-import { loadDotEnv } from './env'
 import { createLogger } from './logger'
-import { createMetadataService } from './metadata/service'
+import { createMetadataFetcher, createMetadataService } from './metadata/service'
 import { startEventRetention } from './retention'
+import { createTraktClient } from './trakt/client'
+import { TraktSyncService, startTraktSyncScheduler } from './trakt/sync'
 
-// Must run before loadConfig reads process.env. Shell values still win.
-loadDotEnv()
-const config = loadConfig(process.env)
-const logger = createLogger()
-if (config.databasePath !== ':memory:') {
-  fs.mkdirSync(path.dirname(path.resolve(config.databasePath)), { recursive: true })
-}
-const db = openDatabase(config.databasePath)
-migrate(db)
-const metadata = createMetadataService(db, undefined, logger)
-const app = createApp({
-  db,
-  config,
-  metadata,
-  clock: createMonotonicClock(),
-  logger,
-})
+export async function startServer() {
+  const logger = createLogger()
+  let config: AppConfig
+  try {
+    config = await loadConfig(Bun.env)
+  } catch (error) {
+    logger.error('configuration loading failed', {
+      reason: error instanceof Error ? error.message : 'unknown configuration error',
+    })
+    throw error
+  }
+  if (config.databasePath !== ':memory:') {
+    await mkdir(path.dirname(path.resolve(config.databasePath)), { recursive: true })
+  }
 
-const server = app.listen(config.port, () => {
-  logger.info('traktio listening', { port: config.port, baseUrl: config.baseUrl })
-})
-
-const retention = startEventRetention(db, logger)
-
-function shutdown(): void {
-  retention.stop()
-  server.close(() => {
+  const db = openDatabase(config.databasePath)
+  try {
+    await migrate(db)
+  } catch (error) {
     db.close()
+    throw error
+  }
+
+  const metadata = createMetadataService(
+    db,
+    createMetadataFetcher(config.tmdbApiKey, logger),
+    logger,
+    {
+      shouldRefreshCached: config.tmdbApiKey
+        ? (cached) => /^tt\d+$/.test(cached.metaId) && (
+          (cached.type === 'series' && !cached.tmdbCheckedAt) ||
+          (cached.type === 'movie' && !cached.poster && !cached.tmdbCheckedAt)
+        )
+        : undefined,
+    },
+  )
+  const traktClient = config.traktClientId
+    ? createTraktClient({
+        clientId: config.traktClientId,
+        redirectUri: `${config.baseUrl}/api/trakt/callback`,
+      })
+    : undefined
+  const clock = createMonotonicClock()
+  const traktSync = traktClient
+    ? new TraktSyncService({ db, client: traktClient, clock, logger })
+    : undefined
+  const app = createApp({
+    db,
+    config,
+    metadata,
+    clock,
+    logger,
+    ...(traktClient ? { traktClient } : {}),
+    ...(traktSync ? { traktSync } : {}),
+  })
+
+  const server = Bun.serve({
+    port: config.port,
+    fetch(request, bunServer) {
+      const address = bunServer.requestIP(request)?.address ?? null
+      const forwarded = config.trustProxy
+        ? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+        : undefined
+      return app.fetch(request, { clientAddress: forwarded || address })
+    },
+  })
+
+  const retention = startEventRetention(db, logger)
+  const traktScheduler = traktSync ? startTraktSyncScheduler(traktSync, logger) : null
+  let closed = false
+  const shutdown = async () => {
+    if (closed) return
+    closed = true
+    retention.stop()
+    traktScheduler?.stop()
+    try {
+      await server.stop()
+    } finally {
+      db.close()
+    }
+  }
+
+  logger.info('traktio listening', { port: server.port, baseUrl: config.baseUrl })
+  process.once('SIGINT', () => void shutdown())
+  process.once('SIGTERM', () => void shutdown())
+
+  return { server, db, shutdown }
+}
+
+if (import.meta.main) {
+  void startServer().catch((error) => {
+    createLogger().error('server startup failed', {
+      errorType: error instanceof Error ? error.name : 'internal',
+    })
+    process.exitCode = 1
   })
 }
-
-process.on('SIGINT', shutdown)
-process.on('SIGTERM', shutdown)

@@ -1,65 +1,79 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, UnauthorizedError } from '../../web/src/api'
+import { afterEach, describe, expect, it, vi } from 'bun:test'
+import { api, PasswordRequiredError, UnauthorizedError } from '../../web/src/api'
 
-afterEach(() => vi.unstubAllGlobals())
+const originalFetch = globalThis.fetch
+const stubGlobal = (name: string, value: unknown) => {
+  ;(globalThis as unknown as Record<string, unknown>)[name] = value
+}
+afterEach(() => { globalThis.fetch = originalFetch })
 
 describe('web API client', () => {
-  it('mengirim token dengan cookie session dan membaca respons JSON', async () => {
+  it('loads dashboard session status with same-origin credentials', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ token: 'abc', installUrl: 'https://x/manifest.json' }),
+      json: async () => ({ public: false, passwordRequired: false, unlocked: true, addonConfigured: true }),
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubGlobal('fetch', fetchMock)
 
-    const result = await api.createToken()
+    const result = await api.getSession()
 
-    expect(result.token).toBe('abc')
-    expect(fetchMock).toHaveBeenCalledWith('/api/tokens', expect.objectContaining({
-      method: 'POST',
+    expect(result.addonConfigured).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith('/api/session', expect.objectContaining({
       credentials: 'same-origin',
     }))
   })
 
-  it('melempar UnauthorizedError untuk HTTP 401', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+  it('sends the owner password when generating an add-on URL', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ installUrl: 'https://traktio.example/addon/manifest.json' }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const result = await api.generateInstallUrl('secret')
+
+    expect(result.installUrl).toContain('/manifest.json')
+    expect(fetchMock).toHaveBeenCalledWith('/api/install', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ password: 'secret' }),
+      credentials: 'same-origin',
+    }))
+  })
+
+  it('maps password-gate responses to PasswordRequiredError', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: 'password required', gate: 'password' }),
+    }))
+
+    await expect(api.getTraktStatus()).rejects.toBeInstanceOf(PasswordRequiredError)
+  })
+
+  it('maps 401 responses to UnauthorizedError', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false,
       status: 401,
       json: async () => ({ error: 'unauthorized' }),
     }))
 
-    await expect(api.getMe()).rejects.toBeInstanceOf(UnauthorizedError)
+    await expect(api.getHistory()).rejects.toBeInstanceOf(UnauthorizedError)
   })
 
-  it('mengenkode filter riwayat dan ID item pada URL', async () => {
+  it('encodes history filters and item IDs in request paths', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({}),
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubGlobal('fetch', fetchMock)
 
     await api.getHistory('recent')
     await api.getItem('series', 'kitsu:4646')
 
     expect(fetchMock.mock.calls[0][0]).toBe('/api/history?filter=recent')
     expect(fetchMock.mock.calls[1][0]).toBe('/api/items/series/kitsu%3A4646')
-  })
-
-  it('loginWithToken mengirim token sebagai JSON body', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ token: 'abc' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await api.loginWithToken('abc')
-
-    expect(fetchMock).toHaveBeenCalledWith('/api/tokens', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ token: 'abc' }),
-      credentials: 'same-origin',
-    }))
   })
 })

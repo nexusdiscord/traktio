@@ -1,30 +1,25 @@
-FROM node:22-bookworm-slim AS builder
+FROM oven/bun:1 AS build
 
 WORKDIR /app
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 make g++ \
-  && rm -rf /var/lib/apt/lists/*
-
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
 
 COPY . .
-RUN npm run build
-RUN npm prune --omit=dev
+RUN bun run build
 
-FROM node:22-bookworm-slim AS runtime
+FROM oven/bun:1 AS runtime
 
 WORKDIR /app
 ENV NODE_ENV=production
 
-COPY --from=builder --chown=node:node /app/package.json ./package.json
-COPY --from=builder --chown=node:node /app/node_modules ./node_modules
-COPY --from=builder --chown=node:node /app/dist ./dist
-COPY --from=builder --chown=node:node /app/web/dist ./web/dist
+COPY package.json bun.lock ./
+RUN bun install --production --frozen-lockfile
+COPY --chown=bun:bun src ./src
+COPY --from=build --chown=bun:bun /app/web/dist ./web/dist
 
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /data && chown bun:bun /data
 VOLUME ["/data"]
 EXPOSE 7000
-USER node
+USER bun
 
-CMD ["node", "dist/server.js"]
+CMD ["bun", "src/server.ts"]

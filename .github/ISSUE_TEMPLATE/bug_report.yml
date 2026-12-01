@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a reproducible problem with Traktio.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: Before submitting, remove passwords, API keys, OAuth tokens, database files, and tokenized add-on URLs from logs or screenshots.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the issue and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: 1. Open ...\n2. Select ...\n3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Traktio version or commit
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Bun or Docker version
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      render: text
+    validations:
+      required: false

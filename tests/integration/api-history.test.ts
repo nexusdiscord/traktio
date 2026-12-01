@@ -1,5 +1,5 @@
-import request from 'supertest'
-import { afterEach, describe, expect, it } from 'vitest'
+﻿import request from '../helpers/http'
+import { afterEach, describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
 import { upsertItem } from '../../src/db/items'
 import { upsertProgress } from '../../src/db/progress'
@@ -36,23 +36,25 @@ describe('watch history API', () => {
   let closeDb: (() => void) | undefined
   afterEach(() => closeDb?.())
 
-  function setup() {
-    const ctx = createTestContext()
+  async function setup(publicDashboard = true) {
+    const ctx = await createTestContext()
+    ctx.deps.config.publicDashboard = publicDashboard
     closeDb = () => ctx.db.close()
     const app = createApp(ctx.deps)
     return { ...ctx, app, agent: request.agent(app) }
   }
 
-  it('mengembalikan 401 tanpa cookie', async () => {
-    const { app } = setup()
+  it('meminta password saat dashboard bersifat privat', async () => {
+    const { app } = await setup(false)
 
-    expect((await request(app).get('/api/history')).status).toBe(401)
+    const res = await request(app).get('/api/history')
+    expect(res.status).toBe(403)
+    expect(res.body).toEqual({ error: 'password required', gate: 'password' })
   })
 
   it('mengembalikan item dengan progress terhitung dan day dari TZ', async () => {
-    const { db, agent, newToken } = setup()
+    const { db, agent, newToken } = await setup()
     const identity = newToken()
-    await agent.post('/api/tokens').send({ token: identity.token })
     const { tokenId } = identity
     upsertProgress(db, row(tokenId, 'tt1', 'tt1'))
 
@@ -68,10 +70,28 @@ describe('watch history API', () => {
     })
   })
 
-  it('filter recent mengembalikan satu entri per item', async () => {
-    const { db, agent, newToken } = setup()
+  it('mengembalikan progress Trakt sebagai rasio tanpa durasi palsu', async () => {
+    const { db, agent, newToken } = await setup()
     const identity = newToken()
-    await agent.post('/api/tokens').send({ token: identity.token })
+    upsertProgress(db, row(identity.tokenId, 'tt-series:1:4', 'tt-series', {
+      type: 'series',
+      season: 1,
+      episode: 4,
+      positionMs: 0,
+      durationMs: 0,
+      progressPercent: 32.5,
+    }))
+
+    const history = await agent.get('/api/history?filter=continue')
+    const details = await agent.get('/api/items/series/tt-series')
+
+    expect(history.body.items[0]).toMatchObject({ progress: 0.325, positionMs: 0, durationMs: 0 })
+    expect(details.body.episodes[0]).toMatchObject({ progress: 0.325, positionMs: 0, durationMs: 0 })
+  })
+
+  it('filter recent mengembalikan satu entri per item', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
     const { tokenId } = identity
     upsertProgress(db, row(tokenId, 'tt1:1:1', 'tt1', {
       type: 'series',
@@ -92,10 +112,240 @@ describe('watch history API', () => {
     expect(res.body.items[0]).toMatchObject({ metaId: 'tt1', episode: 2 })
   })
 
-  it('filter tidak dikenal jatuh ke continue', async () => {
-    const { db, agent, newToken } = setup()
+  it('hides airing details until the previous episode is watched without exposing the API key', async () => {
+    const { db, agent, newToken, deps } = await setup()
+    deps.config.tmdbApiKey = 'TMDB-KEY-SENTINEL'
     const identity = newToken()
-    await agent.post('/api/tokens').send({ token: identity.token })
+    upsertItem(db, {
+      metaId: 'tt-series',
+      type: 'series',
+      name: 'Example Series',
+      poster: null,
+      background: null,
+      releaseInfo: null,
+      videos: [
+        { id: 'tt-series:2:4', title: 'The Return', season: 2, episode: 4, stillUrl: 'https://image.tmdb.org/t/p/w780/current.jpg' },
+        { id: 'tt-series:2:5', title: 'Next Episode', season: 2, episode: 5, stillUrl: 'https://image.tmdb.org/t/p/w780/next.jpg' },
+      ],
+      nextEpisode: {
+        season: 2,
+        episode: 5,
+        title: 'The Return',
+        airDate: '2026-12-08',
+        stillUrl: 'https://image.tmdb.org/t/p/w780/next.jpg',
+      },
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-series:2:4', 'tt-series', {
+      type: 'series',
+      season: 2,
+      episode: 4,
+    }))
+
+    const res = await agent.get('/api/history?filter=continue')
+
+    expect(res.body.items[0].nextEpisode).toBeNull()
+    expect(res.body.items[0].episodeStillUrl).toBe('https://image.tmdb.org/t/p/w780/current.jpg')
+    expect(JSON.stringify(res.body)).not.toContain('TMDB-KEY-SENTINEL')
+  })
+
+  it('reveals next airing and preview only after the previous episode is watched', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
+    upsertItem(db, {
+      metaId: 'tt-series',
+      type: 'series',
+      name: 'Example Series',
+      poster: null,
+      background: 'https://image.tmdb.org/t/p/w1280/series.jpg',
+      releaseInfo: null,
+      videos: [
+        { id: 'tt-series:2:3', title: 'Current Episode', season: 2, episode: 3, stillUrl: 'https://image.tmdb.org/t/p/w780/current.jpg' },
+        { id: 'tt-series:2:4', title: 'Previous Episode', season: 2, episode: 4, stillUrl: 'https://image.tmdb.org/t/p/w780/previous.jpg' },
+        { id: 'tt-series:2:5', title: 'Upcoming Episode', season: 2, episode: 5, stillUrl: 'https://image.tmdb.org/t/p/w780/upcoming.jpg' },
+      ],
+      nextEpisode: {
+        season: 2,
+        episode: 5,
+        title: 'Upcoming Episode',
+        airDate: '2026-12-08',
+        stillUrl: 'https://image.tmdb.org/t/p/w780/upcoming.jpg',
+      },
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-series:2:3', 'tt-series', {
+      type: 'series',
+      season: 2,
+      episode: 3,
+    }))
+    upsertProgress(db, row(identity.tokenId, 'tt-series:2:4', 'tt-series', {
+      type: 'series',
+      season: 2,
+      episode: 4,
+      state: 'watched',
+      updatedAt: '2026-11-19T10:01:00.000Z',
+    }))
+
+    const res = await agent.get('/api/history?filter=continue')
+
+    expect(res.body.items[0].nextEpisode).toEqual({
+      season: 2,
+      episode: 5,
+      title: 'Upcoming Episode',
+      airDate: '2026-12-08',
+      stillUrl: 'https://image.tmdb.org/t/p/w780/upcoming.jpg',
+    })
+    expect(res.body.items[0].episodeStillUrl).toBe('https://image.tmdb.org/t/p/w780/current.jpg')
+  })
+
+  it('hides next airing for a newer season until the previous episode is watched', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
+    upsertItem(db, {
+      metaId: 'tt-series',
+      type: 'series',
+      name: 'Example Series',
+      poster: null,
+      background: 'https://image.tmdb.org/t/p/w1280/series.jpg',
+      releaseInfo: null,
+      videos: [
+        { id: 'tt-series:3:7', title: 'Previous Episode', season: 3, episode: 7 },
+        { id: 'tt-series:3:8', title: 'New Season Episode', season: 3, episode: 8, stillUrl: 'https://image.tmdb.org/t/p/w780/new-season.jpg' },
+      ],
+      nextEpisode: {
+        season: 3,
+        episode: 8,
+        title: 'New Season Episode',
+        airDate: '2026-12-08',
+        stillUrl: 'https://image.tmdb.org/t/p/w780/new-season.jpg',
+      },
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-series:2:22', 'tt-series', {
+      type: 'series',
+      season: 2,
+      episode: 22,
+      updatedAt: '2026-11-19T10:02:00.000Z',
+    }))
+    upsertProgress(db, row(identity.tokenId, 'tt-series:3:7', 'tt-series', {
+      type: 'series',
+      season: 3,
+      episode: 7,
+      updatedAt: '2026-11-19T10:01:00.000Z',
+    }))
+
+    const res = await agent.get('/api/history?filter=continue')
+
+    expect(res.body.items[0]).toMatchObject({ season: 2, episode: 22 })
+    expect(res.body.items[0].nextEpisode).toBeNull()
+  })
+
+  it('reveals a season premiere only after the previous season is fully watched', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
+    upsertItem(db, {
+      metaId: 'tt-series',
+      type: 'series',
+      name: 'Example Series',
+      poster: null,
+      background: 'https://image.tmdb.org/t/p/w1280/series.jpg',
+      releaseInfo: null,
+      videos: [
+        { id: 'tt-series:2:1', title: 'Season 2 Episode 1', season: 2, episode: 1 },
+        { id: 'tt-series:2:2', title: 'Season 2 Finale', season: 2, episode: 2 },
+        { id: 'tt-series:3:1', title: 'Season 3 Premiere', season: 3, episode: 1, stillUrl: 'https://image.tmdb.org/t/p/w780/season-3.jpg' },
+      ],
+      nextEpisode: {
+        season: 3,
+        episode: 1,
+        title: 'Season 3 Premiere',
+        airDate: '2026-12-08',
+        stillUrl: 'https://image.tmdb.org/t/p/w780/season-3.jpg',
+      },
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-series:1:9', 'tt-series', {
+      type: 'series',
+      season: 1,
+      episode: 9,
+    }))
+    upsertProgress(db, row(identity.tokenId, 'tt-series:2:1', 'tt-series', {
+      type: 'series',
+      season: 2,
+      episode: 1,
+      state: 'watched',
+    }))
+    upsertProgress(db, row(identity.tokenId, 'tt-series:2:2', 'tt-series', {
+      type: 'series',
+      season: 2,
+      episode: 2,
+      state: 'in_progress',
+    }))
+
+    const beforeSeasonComplete = await agent.get('/api/history?filter=continue')
+    expect(beforeSeasonComplete.body.items[0].nextEpisode).toBeNull()
+
+    upsertProgress(db, row(identity.tokenId, 'tt-series:2:2', 'tt-series', {
+      type: 'series',
+      season: 2,
+      episode: 2,
+      state: 'watched',
+      updatedAt: '2026-11-19T10:01:00.000Z',
+    }))
+    const afterSeasonComplete = await agent.get('/api/history?filter=continue')
+
+    expect(afterSeasonComplete.body.items[0].nextEpisode).toMatchObject({ season: 3, episode: 1 })
+  })
+
+  it('does not expose episode stills for movie history items', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
+    upsertItem(db, {
+      metaId: 'tt-movie',
+      type: 'movie',
+      name: 'Example Movie',
+      poster: 'https://image.tmdb.org/t/p/w500/movie.jpg',
+      background: 'https://image.tmdb.org/t/p/w1280/movie-background.jpg',
+      releaseInfo: '2026',
+      videos: [{ id: 'tt-movie:1:1', title: 'Unexpected', season: 1, episode: 1, stillUrl: 'https://image.tmdb.org/t/p/w780/episode.jpg' }],
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-movie', 'tt-movie'))
+
+    const res = await agent.get('/api/history?filter=continue')
+
+    expect(res.body.items[0]).toMatchObject({
+      type: 'movie',
+      background: 'https://image.tmdb.org/t/p/w1280/movie-background.jpg',
+      episodeStillUrl: null,
+    })
+  })
+
+  it('loads cover metadata for recent items beyond the first five titles', async () => {
+    const { db, agent, newToken, deps } = await setup()
+    const identity = newToken()
+    const ensured: string[] = []
+    deps.metadata.ensure = async (_type, metaId) => {
+      ensured.push(metaId)
+      return null
+    }
+    for (let index = 1; index <= 6; index += 1) {
+      const metaId = `tt-recent-${index}`
+      upsertProgress(db, row(identity.tokenId, metaId, metaId, {
+        type: 'movie',
+        updatedAt: `2026-11-19T10:0${index}:00.000Z`,
+      }))
+    }
+
+    await agent.get('/api/history?filter=recent')
+
+    expect(ensured).toHaveLength(6)
+    expect(ensured).toContain('tt-recent-1')
+  })
+
+  it('filter tidak dikenal jatuh ke continue', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
     const { tokenId } = identity
     upsertProgress(db, row(tokenId, 'tt1', 'tt1', { type: 'movie' }))
     upsertProgress(db, row(tokenId, 'tt2', 'tt2', { type: 'movie', state: 'watched' }))
@@ -106,9 +356,8 @@ describe('watch history API', () => {
   })
 
   it('detail serial memuat semua episode terurut season dan episode', async () => {
-    const { db, agent, newToken } = setup()
+    const { db, agent, newToken } = await setup()
     const identity = newToken()
-    await agent.post('/api/tokens').send({ token: identity.token })
     const { tokenId } = identity
     const cached: CachedMeta = {
       metaId: 'tt-series',
@@ -120,8 +369,15 @@ describe('watch history API', () => {
       videos: [
         { id: 'tt-series:2:1', title: 'Season 2', season: 2, episode: 1 },
         { id: 'tt-series:1:2', title: 'Episode 2', season: 1, episode: 2 },
-        { id: 'tt-series:1:1', title: 'Episode 1', season: 1, episode: 1 },
+        { id: 'tt-series:1:1', title: 'Episode 1', season: 1, episode: 1, stillUrl: 'https://image.tmdb.org/t/p/w780/episode1.jpg' },
       ],
+      nextEpisode: {
+        season: 2,
+        episode: 2,
+        title: 'Next season episode',
+        airDate: '2026-12-08',
+        stillUrl: null,
+      },
       fetchedAt: timestamp,
     }
     upsertItem(db, cached)
@@ -137,6 +393,7 @@ describe('watch history API', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.item).toMatchObject({ name: 'Example Series', releaseInfo: '2020-' })
+    expect(res.body.item.nextEpisode).toEqual(cached.nextEpisode)
     expect(res.body.episodes.map((episode: { videoId: string }) => episode.videoId))
       .toEqual(['tt-series:1:1', 'tt-series:1:2', 'tt-series:2:1'])
     expect(res.body.episodes[1]).toMatchObject({
@@ -144,12 +401,12 @@ describe('watch history API', () => {
       positionMs: 2_000_000,
       durationMs: 4_000_000,
     })
+    expect(res.body.episodes[0].stillUrl).toBe('https://image.tmdb.org/t/p/w780/episode1.jpg')
     expect(res.body.episodes[0]).toMatchObject({ state: 'in_progress', positionMs: 0 })
   })
 
   it('detail item tanpa metadata tetap 200 dengan name = id', async () => {
-    const { agent } = setup()
-    await agent.post('/api/tokens')
+    const { agent } = await setup()
 
     const res = await agent.get('/api/items/movie/local:unknown')
 
@@ -159,9 +416,8 @@ describe('watch history API', () => {
   })
 
   it('mencerminkan mark series tertunda pada continue, recent, dan detail', async () => {
-    const { db, agent, newToken } = setup()
+    const { db, agent, newToken } = await setup()
     const identity = newToken()
-    await agent.post('/api/tokens').send({ token: identity.token })
     upsertProgress(db, row(identity.tokenId, 'kitsu:show:1:1', 'kitsu:show', {
       type: 'series',
       season: 1,
@@ -207,8 +463,7 @@ describe('watch history API', () => {
   })
 
   it('membatasi limit history maksimum 100', async () => {
-    const { agent } = setup()
-    await agent.post('/api/tokens')
+    const { agent } = await setup()
 
     const res = await agent.get('/api/history?limit=101')
 
@@ -217,9 +472,8 @@ describe('watch history API', () => {
   })
 
   it('membatasi Continue pada 50 item walau limit lebih besar diminta', async () => {
-    const { db, agent, newToken } = setup()
+    const { db, agent, newToken } = await setup()
     const identity = newToken()
-    await agent.post('/api/tokens').send({ token: identity.token })
     for (let i = 0; i < 60; i++) {
       upsertProgress(db, row(identity.tokenId, `tt-${i}`, `tt-${i}`, {
         type: 'movie',
@@ -234,9 +488,8 @@ describe('watch history API', () => {
   })
 
   it('tetap mengizinkan Recent sampai 100 item', async () => {
-    const { db, agent, newToken } = setup()
+    const { db, agent, newToken } = await setup()
     const identity = newToken()
-    await agent.post('/api/tokens').send({ token: identity.token })
     for (let i = 0; i < 60; i++) {
       upsertProgress(db, row(identity.tokenId, `tt-${i}`, `tt-${i}`, {
         type: 'movie',
@@ -251,9 +504,8 @@ describe('watch history API', () => {
   })
 
   it('mark unwatched tertunda menyembunyikan continue dan menandai detail belum ditonton', async () => {
-    const { db, agent, newToken } = setup()
+    const { db, agent, newToken } = await setup()
     const identity = newToken()
-    await agent.post('/api/tokens').send({ token: identity.token })
     upsertProgress(db, row(identity.tokenId, 'tt-show:1:1', 'tt-show', {
       type: 'series',
       season: 1,

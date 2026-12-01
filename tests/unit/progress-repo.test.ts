@@ -1,5 +1,5 @@
-import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Database } from 'bun:sqlite'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
 import {
@@ -10,7 +10,7 @@ import {
 } from '../../src/db/progress'
 import type { ProgressRow } from '../../src/domain/progress'
 
-let db: Database.Database
+let db: Database
 
 const progress = (values: Partial<ProgressRow> & Pick<ProgressRow, 'videoId' | 'metaId'>): ProgressRow => ({
   tokenId: 1,
@@ -25,9 +25,9 @@ const progress = (values: Partial<ProgressRow> & Pick<ProgressRow, 'videoId' | '
   ...values,
 })
 
-beforeEach(() => {
+beforeEach(async () => {
   db = openDatabase(':memory:')
-  migrate(db)
+  await migrate(db)
 })
 
 afterEach(() => db.close())
@@ -155,7 +155,7 @@ describe('progress repository', () => {
       positionMs: 3_000_000,
       updatedAt: '2026-11-19T09:00:00.000Z',
     }))
-    db.prepare(`
+    db.query(`
       INSERT INTO meta_marks (token_id, meta_id, state, updated_at)
       VALUES (1, 'tt1', 'unwatched', '2026-11-19T10:00:00.000Z')
     `).run()
@@ -172,7 +172,7 @@ describe('progress repository', () => {
       positionMs: 3_000_000,
       updatedAt: '2026-11-19T11:00:00.000Z',
     }))
-    db.prepare(`
+    db.query(`
       INSERT INTO meta_marks (token_id, meta_id, state, updated_at)
       VALUES (1, 'tt1', 'unwatched', '2026-11-19T10:00:00.000Z')
     `).run()

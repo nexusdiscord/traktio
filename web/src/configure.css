@@ -1,0 +1,135 @@
+.configure-page {
+  --ink: #f5f5f1;
+  --muted: #aaa;
+  --faint: #777;
+  --line: rgba(255, 255, 255, .14);
+  --mint: #fff;
+  --mint-strong: #e50914;
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  padding: 0 clamp(20px, 5vw, 76px);
+  background:
+    radial-gradient(ellipse at 80% 18%, rgba(115, 20, 28, .16), transparent 32rem),
+    #080808;
+  color: var(--ink);
+}
+
+.configure-page .topbar {
+  min-height: 70px;
+  border-bottom: 1px solid rgba(255, 255, 255, .12);
+}
+
+.configure-page .brand-mark {
+  border-radius: 3px;
+  background: #e50914;
+  color: #fff;
+  transform: none;
+}
+
+.configure-page .text-link { color: #ddd; font-size: 12px; text-decoration: none; }
+.configure-page .text-link:hover { color: #fff; text-decoration: underline; }
+
+.configure-success {
+  width: min(900px, 100%);
+  max-width: 900px;
+  margin: clamp(55px, 10vh, 100px) auto 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.success-heading { display: block; max-width: 670px; margin-bottom: 34px; }
+.configure-page .eyebrow { color: #e50914; font-weight: 800; }
+.configure-page .status-dot { background: #e50914; box-shadow: 0 0 12px rgba(229, 9, 20, .6); }
+.success-heading h1 { margin: 12px 0 12px; font-size: clamp(36px, 5vw, 54px); letter-spacing: -1.7px; line-height: 1.04; }
+.success-heading p { max-width: 570px; color: #bdbdbd; font-size: 14px; line-height: 1.7; }
+.success-check { display: none; }
+
+.configure-page .stacked-form { max-width: 520px; gap: 10px; }
+.configure-page .stacked-form label, .configure-page .install-panel label { color: #ddd; font-size: 12px; font-weight: 600; }
+.configure-page input {
+  min-height: 48px;
+  border: 1px solid #414141;
+  border-radius: 2px;
+  background: #171717;
+  color: #fff;
+  font-size: 13px;
+}
+
+.configure-page input:focus { border-color: #e50914; box-shadow: 0 0 0 2px rgba(229, 9, 20, .18); }
+.configure-page input::placeholder { color: #888; }
+.configure-page .button { min-height: 43px; border-radius: 2px; font-size: 13px; font-weight: 700; }
+.configure-page .button-primary { border-color: #e50914; background: #e50914; color: #fff; }
+.configure-page .button-primary:hover { border-color: #c40812; background: #c40812; }
+.configure-page .button-secondary { border: 1px solid #444; background: #292929; color: #eee; }
+.configure-page .button-secondary:hover { background: #383838; }
+.configure-page .button:focus-visible, .configure-page .text-link:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+.configure-page .form-error {
+  max-width: 700px;
+  margin: 18px 0 0;
+  padding: 9px 0 9px 12px;
+  border-left: 3px solid #e50914;
+  color: #ffaaaa;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.install-panel {
+  max-width: 820px;
+  margin: 38px 0 0;
+  padding: 25px 0 20px;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, .18);
+  border-bottom: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 0;
+  background: transparent;
+}
+
+.configure-page .install-url-row { max-width: 720px; margin-top: 10px; }
+.configure-page .install-url-row input { color: #ddd; font: 12px ui-monospace, SFMono-Regular, monospace; }
+.configure-page .install-actions { gap: 18px; margin-top: 16px; }
+.configure-page .install-actions .button { min-height: 42px; }
+.configure-page .install-panel > p.muted { margin: 16px 0 0; color: #999; font-size: 11px; line-height: 1.6; }
+.trakt-section {
+  max-width: 820px;
+  margin: 42px 0 0;
+  padding: 26px 0 18px;
+  border-top: 1px solid rgba(255, 255, 255, .18);
+}
+.trakt-section h2 { margin: 11px 0 9px; font-size: 24px; letter-spacing: -.5px; }
+.trakt-section > p, .trakt-account-status > p { color: #aaa; font-size: 13px; line-height: 1.65; }
+.trakt-setup-help { max-width: 650px; margin-top: 18px; }
+.trakt-setup-help p { color: #aaa; font-size: 12px; line-height: 1.65; }
+.trakt-setup-help code { color: #eee; }
+.trakt-setup-help label { display: block; margin: 15px 0 8px; color: #ddd; font-size: 12px; }
+.trakt-setup-help input { width: 100%; color: #ddd; font: 12px ui-monospace, SFMono-Regular, monospace; }
+.trakt-unlock-form { margin-top: 18px; }
+.trakt-connection-line { display: flex; align-items: center; gap: 9px; color: #eee !important; }
+.trakt-connection-line .status-dot-off { background: #777; box-shadow: none; }
+.trakt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.configure-page .trakt-disconnect { border: 0; background: transparent; color: #aaa; cursor: pointer; }
+.configure-page .trakt-disconnect:hover:not(:disabled) { color: #fff; text-decoration: underline; }
+.trakt-message { margin: 14px 0 0; color: #ddd; font-size: 12px; line-height: 1.6; }
+.configure-page .site-footer { border-color: rgba(255, 255, 255, .12); color: #777; font-size: 11px; }
+.configure-loading { display: flex; padding: 20px; }
+.configure-loading .spinner { border-color: rgba(255, 255, 255, .2); border-top-color: #e50914; }
+.locked-page { width: 100%; max-width: none; padding: 24px; background: #080808; }
+.locked-page .stacked-form { width: min(420px, 100%); text-align: left; }
+.locked-page .stacked-form label { color: #ddd; }
+.locked-page .spinner { border-color: rgba(255,255,255,.2); border-top-color: #e50914; }
+
+@media (max-width: 600px) {
+  .configure-page { padding-inline: 17px; }
+  .configure-page .topbar { min-height: 62px; }
+  .configure-success { margin: 55px auto 40px; }
+  .success-heading { margin-bottom: 26px; }
+  .success-heading h1 { font-size: 38px; }
+  .success-heading p { font-size: 13px; }
+  .configure-page .install-url-row { flex-direction: column; }
+  .configure-page .install-actions { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .configure-page .site-footer { align-items: flex-start; flex-direction: column; }
+}

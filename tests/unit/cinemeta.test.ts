@@ -1,11 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'bun:test'
 import { fetchCinemeta } from '../../src/metadata/cinemeta'
 
-afterEach(() => vi.unstubAllGlobals())
+const originalFetch = globalThis.fetch
+const stubGlobal = (name: string, value: unknown) => {
+  ;(globalThis as unknown as Record<string, unknown>)[name] = value
+}
+afterEach(() => { globalThis.fetch = originalFetch })
 
 describe('fetchCinemeta', () => {
   it('memetakan respons Cinemeta', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
         meta: {
@@ -43,7 +47,7 @@ describe('fetchCinemeta', () => {
 
   it('tidak memanggil jaringan untuk id non-imdb', async () => {
     const spy = vi.fn()
-    vi.stubGlobal('fetch', spy)
+    stubGlobal('fetch', spy)
 
     expect(await fetchCinemeta('series', 'kitsu:4646', new AbortController().signal)).toBeNull()
     expect(spy).not.toHaveBeenCalled()
@@ -54,7 +58,7 @@ describe('fetchCinemeta', () => {
       ok: true,
       json: async () => ({ meta: { id: 'x', name: 'X' } }),
     })
-    vi.stubGlobal('fetch', spy)
+    stubGlobal('fetch', spy)
 
     for (const id of ['tt', 'ttabc', 'tt12abc', 'tt0898266:1:1', 'xxtt0898266', 'tt0898266x', 'TT0898266', ' tt0898266']) {
       expect(await fetchCinemeta('series', id, new AbortController().signal)).toBeNull()
@@ -66,7 +70,7 @@ describe('fetchCinemeta', () => {
   })
 
   it('memetakan season/episode yang tidak diketahui menjadi null bukan nol', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
         meta: {
@@ -95,7 +99,7 @@ describe('fetchCinemeta', () => {
   })
 
   it('menolak nilai season/episode yang bukan bilangan bulat murni', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
         meta: {
@@ -124,7 +128,7 @@ describe('fetchCinemeta', () => {
   })
 
   it('mengembalikan null saat HTTP gagal atau JSON rusak', async () => {
-    vi.stubGlobal('fetch', vi.fn()
+    stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 503 })
       .mockResolvedValueOnce({ ok: true, json: async () => { throw new SyntaxError('bad json') } }))
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { applyPlayerEvent, parseVideoId, type ProgressRow } from '../../src/domain/progress'
 
 const base = { tokenId: 1, type: 'movie' as const, now: '2026-11-19T10:00:00.000Z' }
