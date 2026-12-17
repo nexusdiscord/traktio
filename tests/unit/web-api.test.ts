@@ -77,7 +77,7 @@ describe('web API client', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('/api/items/series/kitsu%3A4646')
   })
 
-  it('includes paging parameters for Recent activity pages', async () => {
+  it('includes paging parameters for Watch history pages', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,

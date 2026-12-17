@@ -462,7 +462,7 @@ describe('watch history API', () => {
     })
   })
 
-  it('membagi Recent activity ke halaman tanpa kehilangan history', async () => {
+  it('membagi Watch history ke halaman tanpa kehilangan history', async () => {
     const { db, agent, newToken } = await setup()
     const identity = newToken()
     for (let i = 0; i < 5; i++) {

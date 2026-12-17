@@ -145,7 +145,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .dashboard-page .button { min-height: 40px; border-radius: 3px; }
 .dashboard-page .button-primary { border-color: #e50914; background: #e50914; color: #fff; }
 .dashboard-page .button-primary:hover { background: #c40812; }
-.recent-section { margin: 0; padding-top: 6px; }
+.recent-section { margin: 0; padding-top: 6px; scroll-margin-top: 16px; }
 .recent-groups { gap: 28px; }
 .recent-group h3 { margin: 0 0 7px; color: #999; font-size: 11px; font-weight: 600; }
 .recent-list { overflow: visible; border: 0; border-radius: 0; background: transparent; }

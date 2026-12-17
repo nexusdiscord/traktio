@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   api,
   PasswordRequiredError,
@@ -30,6 +30,7 @@ export function Dashboard({ navigate }: DashboardProps) {
   const [refreshing, setRefreshing] = useState(false)
   const [refreshRequest, setRefreshRequest] = useState(0)
   const [error, setError] = useState('')
+  const recentSectionRef = useRef<HTMLElement>(null)
 
   // Gate + onboarding state, both resolved against the same dashboard page.
   const [locked, setLocked] = useState(false)
@@ -116,12 +117,13 @@ export function Dashboard({ navigate }: DashboardProps) {
       setRecentPageInput(String(recent.page))
       setRecentTotalPages(recent.totalPages)
       setRecentTotal(recent.total)
+      recentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     } catch (err) {
       setRecentPageInput(String(recentPage))
       if (err instanceof PasswordRequiredError) {
         setLocked(true)
       } else {
-        setError(err instanceof Error ? err.message : 'Unable to load recent activity.')
+        setError(err instanceof Error ? err.message : 'Unable to load watch history.')
       }
     } finally {
       setRecentPaging(false)
@@ -214,7 +216,7 @@ export function Dashboard({ navigate }: DashboardProps) {
           <div className="empty-state">
             <span className="empty-icon">✓</span>
             <h3>No titles in progress</h3>
-            <p>Playback progress appears here when Stremio reports activity. Completed titles remain in Recent activity.</p>
+            <p>Playback progress appears here when Stremio reports activity. Completed titles remain in Watch history.</p>
             <button className="button button-secondary" onClick={() => navigate('/configure')}>Settings</button>
           </div>
         ) : (
@@ -231,11 +233,11 @@ export function Dashboard({ navigate }: DashboardProps) {
         )}
       </section>
 
-      <section className="dashboard-section recent-section">
+      <section className="dashboard-section recent-section" ref={recentSectionRef}>
         <div className="section-heading">
           <div>
-            <span className="card-kicker">RECENT ACTIVITY</span>
-            <h2>Recent activity</h2>
+            <span className="card-kicker">WATCH HISTORY</span>
+            <h2>Watch history</h2>
           </div>
           <span className="section-count">{recentTotal} {recentTotal === 1 ? 'title' : 'titles'}</span>
         </div>
@@ -316,7 +318,7 @@ export function Dashboard({ navigate }: DashboardProps) {
         )}
 
         {recentTotalPages > 1 && (
-          <nav className="recent-pagination" aria-label="Recent activity pages">
+          <nav className="recent-pagination" aria-label="Watch history pages">
             <span className="recent-page-summary">Page {recentPage} of {recentTotalPages}</span>
             <div className="recent-page-actions">
               <button

@@ -5,7 +5,7 @@ Traktio is a self-hosted Stremio add-on and web dashboard for tracking playback 
 ## Features
 
 - Track movies and TV series from Stremio.
-- View in-progress titles, playback progress, and recent activity in the dashboard.
+- View in-progress titles, playback progress, and full watch history in the dashboard.
 - See episode previews, upcoming air dates, and episode details when metadata is available.
 - Optionally import watched history and paused playback from Trakt.tv. Sync is one-way: Trakt.tv to Traktio.
 - Protect the dashboard with an owner password or make it public.
