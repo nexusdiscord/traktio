@@ -58,25 +58,34 @@ function apiUrl(path: string, apiKey: string): URL {
   return url
 }
 
+interface FetchJsonResult {
+  data: unknown | null
+  permanentFailure: boolean
+}
+
+function isPermanentFailureStatus(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429
+}
+
 async function fetchJson(
   url: URL,
   signal: AbortSignal,
   metaId: string,
   logger?: Logger,
-): Promise<unknown | null> {
+): Promise<FetchJsonResult> {
   try {
     const response = await fetch(url, { signal })
     if (!response.ok) {
       logger?.warn('TMDB metadata lookup failed', { metaId, status: response.status, path: url.pathname })
-      return null
+      return { data: null, permanentFailure: isPermanentFailureStatus(response.status) }
     }
-    return await response.json() as unknown
+    return { data: await response.json() as unknown, permanentFailure: false }
   } catch {
     logger?.warn('TMDB metadata lookup failed', {
       metaId,
       reason: signal.aborted ? 'aborted' : 'network or invalid response',
     })
-    return null
+    return { data: null, permanentFailure: false }
   }
 }
 
@@ -113,18 +122,28 @@ export async function enrichSeriesWithTmdb(
   try {
     const findUrl = apiUrl(`/find/${encodeURIComponent(meta.metaId)}`, apiKey)
     findUrl.searchParams.set('external_source', 'imdb_id')
-    const lookup = await fetchJson(
+    const lookupResult = await fetchJson(
       findUrl,
       controller.signal,
       meta.metaId,
       logger,
     )
-    if (!isRecord(lookup) || !Array.isArray(lookup.tv_results)) return meta
+    const lookup = lookupResult.data
+    if (!isRecord(lookup) || !Array.isArray(lookup.tv_results)) {
+      return lookupResult.permanentFailure
+        ? { ...meta, tmdbCheckedAt: new Date().toISOString() }
+        : meta
+    }
     const tvId = isRecord(lookup.tv_results[0]) ? integer(lookup.tv_results[0].id, 1) : null
     if (tvId === null) return { ...meta, tmdbCheckedAt: new Date().toISOString() }
 
-    const details = await fetchJson(apiUrl(`/tv/${tvId}`, apiKey), controller.signal, meta.metaId, logger)
-    if (!isRecord(details)) return meta
+    const detailsResult = await fetchJson(apiUrl(`/tv/${tvId}`, apiKey), controller.signal, meta.metaId, logger)
+    const details = detailsResult.data
+    if (!isRecord(details)) {
+      return detailsResult.permanentFailure
+        ? { ...meta, tmdbCheckedAt: new Date().toISOString() }
+        : meta
+    }
 
     const tmdbVideosByEpisode = new Map<string, MetaVideo>()
     const seasons = getSeasonNumbers(meta.videos, details.seasons)
@@ -132,12 +151,13 @@ export async function enrichSeriesWithTmdb(
     const loadSeason = async () => {
       while (nextSeason < seasons.length) {
         const season = seasons[nextSeason++]
-        const seasonBody = await fetchJson(
+        const seasonResult = await fetchJson(
           apiUrl(`/tv/${tvId}/season/${season}`, apiKey),
           controller.signal,
           meta.metaId,
           logger,
         )
+        const seasonBody = seasonResult.data
         if (!isRecord(seasonBody) || !Array.isArray(seasonBody.episodes)) continue
         for (const entry of seasonBody.episodes) {
           if (!isRecord(entry)) continue
@@ -216,8 +236,13 @@ export async function enrichMovieWithTmdb(
   try {
     const findUrl = apiUrl(`/find/${encodeURIComponent(meta.metaId)}`, apiKey)
     findUrl.searchParams.set('external_source', 'imdb_id')
-    const lookup = await fetchJson(findUrl, controller.signal, meta.metaId, logger)
-    if (!isRecord(lookup) || !Array.isArray(lookup.movie_results)) return meta
+    const lookupResult = await fetchJson(findUrl, controller.signal, meta.metaId, logger)
+    const lookup = lookupResult.data
+    if (!isRecord(lookup) || !Array.isArray(lookup.movie_results)) {
+      return lookupResult.permanentFailure
+        ? { ...meta, tmdbCheckedAt: new Date().toISOString() }
+        : meta
+    }
     const movie = lookup.movie_results.find(isRecord)
     if (!movie) return { ...meta, tmdbCheckedAt: new Date().toISOString() }
 

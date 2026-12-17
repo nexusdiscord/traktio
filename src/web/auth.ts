@@ -50,12 +50,29 @@ export function isGateUnlocked(c: Context<AppEnv>, deps: PasswordGateDeps): bool
   return deps.publicDashboard === true || deps.appPasswordHash === undefined || hasValidGateCookie(c, deps)
 }
 
+export function isOwnerUnlocked(c: Context<AppEnv>, deps: PasswordGateDeps): boolean {
+  return deps.appPasswordHash === undefined || hasValidGateCookie(c, deps)
+}
+
 /**
  * Protect dashboard read routes when public dashboard access is disabled.
  */
 export function requireGate(deps: PasswordGateDeps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     if (isGateUnlocked(c, deps)) {
+      await next()
+      return
+    }
+    return c.json({ error: 'password required', gate: 'password' }, 403)
+  }
+}
+
+/**
+ * Protect owner-only settings routes even when the public dashboard is enabled.
+ */
+export function requireOwnerGate(deps: PasswordGateDeps): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    if (isOwnerUnlocked(c, deps)) {
       await next()
       return
     }

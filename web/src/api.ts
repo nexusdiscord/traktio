@@ -26,6 +26,7 @@ export interface SessionResponse {
   public: boolean
   passwordRequired: boolean
   unlocked: boolean
+  ownerUnlocked: boolean
   addonConfigured: boolean
 }
 

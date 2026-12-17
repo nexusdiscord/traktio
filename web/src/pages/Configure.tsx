@@ -38,7 +38,7 @@ export function Configure({ navigate }: ConfigureProps) {
       .then(async (session) => {
         if (!active) return
         setAddonConfigured(session.addonConfigured)
-        const unlocked = !session.passwordRequired || session.unlocked
+        const unlocked = session.ownerUnlocked
         setTraktUnlocked(unlocked)
         if (unlocked) {
           const [trakt, tmdb] = await Promise.all([api.getTraktStatus(), api.getTmdbSettings()])

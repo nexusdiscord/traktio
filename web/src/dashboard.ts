@@ -20,7 +20,7 @@ export function recentActivityArtwork(item: HistoryItem): string | null {
 
 export function formatRating(rating: number | null | undefined): string | null {
   if (typeof rating !== 'number' || !Number.isFinite(rating) || rating <= 0 || rating > 10) return null
-  return rating.toFixed(1)
+  return (Math.round(rating * 10) / 10).toFixed(1)
 }
 
 export function progressPercent(positionMs: number, durationMs: number): number {

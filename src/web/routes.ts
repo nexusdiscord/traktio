@@ -15,7 +15,14 @@ import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
 import { dayInTimeZone } from '../domain/time'
 import type { AppEnv, Deps } from '../deps'
-import { checkDashboardPassword, isGateUnlocked, requireGate, setGateCookie } from './auth'
+import {
+  checkDashboardPassword,
+  isGateUnlocked,
+  isOwnerUnlocked,
+  requireGate,
+  requireOwnerGate,
+  setGateCookie,
+} from './auth'
 import { createRateLimiter } from './rateLimit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { getTraktAccount, getTraktAccountStatus, saveTraktAccount, clearTraktAccount } from '../db/trakt'
@@ -102,19 +109,21 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     cookieSecure: deps.config.cookieSecure,
   }
   const gate = requireGate(gateDeps)
+  const ownerGate = requireOwnerGate(gateDeps)
 
   router.get('/session', (c) => c.json({
     public: deps.config.publicDashboard === true,
     passwordRequired: deps.config.publicDashboard !== true && deps.config.appPasswordHash !== undefined,
     unlocked: isGateUnlocked(c, gateDeps),
+    ownerUnlocked: isOwnerUnlocked(c, gateDeps),
     addonConfigured: hasAnyToken(deps.db),
   }))
 
-  router.get('/settings/tmdb', gate, (c) => c.json(
+  router.get('/settings/tmdb', ownerGate, (c) => c.json(
     getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey),
   ))
 
-  router.put('/settings/tmdb', gate, async (c) => {
+  router.put('/settings/tmdb', ownerGate, async (c) => {
     const parsedBody = tmdbKeyBodySchema.safeParse(await getJsonBody(c))
     if (!parsedBody.success) {
       return c.json({ error: 'invalid request' }, 400)
@@ -124,7 +133,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     return c.json(getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey))
   })
 
-  router.delete('/settings/tmdb', gate, (c) => {
+  router.delete('/settings/tmdb', ownerGate, (c) => {
     removeStoredTmdbApiKey(deps.db)
     clearTmdbChecks(deps.db)
     return c.json(getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey))

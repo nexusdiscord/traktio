@@ -613,6 +613,7 @@ describe('watch history API', () => {
     expect(details.body.item.rating).toBeNull()
     expect(details.body.episodes[0].rating).toBeNull()
 
+    expect((await agent.post('/api/session/unlock').send({ password: 'test-password' })).status).toBe(200)
     const saved = await agent.put('/api/settings/tmdb').send({ apiKey: 'stored-key' })
     expect(saved.status).toBe(200)
     const withKey = await agent.get('/api/items/series/tt-rated')

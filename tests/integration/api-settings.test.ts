@@ -12,7 +12,7 @@ describe('TMDB settings API', () => {
   let closeDb: (() => void) | undefined
   afterEach(() => closeDb?.())
 
-  async function setup(privateDashboard = true) {
+  async function setup(publicDashboard = false) {
     const config = await loadConfig({
       BASE_URL: 'http://localhost:7000',
       APP_PASSWORD: 'test-password',
@@ -20,8 +20,8 @@ describe('TMDB settings API', () => {
     const ctx = await createTestContext({
       config: {
         ...config,
-        publicDashboard: !privateDashboard,
-        appPasswordHash: privateDashboard ? await hashPassword('rahasia') : undefined,
+        publicDashboard,
+        appPasswordHash: await hashPassword('rahasia'),
       },
     })
     closeDb = () => ctx.db.close()
@@ -35,6 +35,18 @@ describe('TMDB settings API', () => {
     expect((await agent.get('/api/settings/tmdb')).status).toBe(403)
     expect((await agent.put('/api/settings/tmdb').send({ apiKey: 'key' })).status).toBe(403)
     expect((await agent.delete('/api/settings/tmdb')).status).toBe(403)
+  })
+
+  it('requires owner access on public dashboards', async () => {
+    const { agent } = await setup(true)
+
+    expect((await agent.get('/api/settings/tmdb')).status).toBe(403)
+    expect((await agent.put('/api/settings/tmdb').send({ apiKey: 'key' })).status).toBe(403)
+    expect((await agent.delete('/api/settings/tmdb')).status).toBe(403)
+
+    const login = await agent.post('/api/session/unlock').send({ password: 'rahasia' })
+    expect(login.status).toBe(200)
+    expect((await agent.get('/api/settings/tmdb')).status).toBe(200)
   })
 
   it('saves, reports, and removes a stored TMDB key without echoing it', async () => {

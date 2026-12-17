@@ -117,7 +117,8 @@ describe('TMDB series enrichment', () => {
 
     const enriched = await enrichSeriesWithTmdb(meta, 'TMDB-KEY-SENTINEL', new AbortController().signal, logger)
 
-    expect(enriched).toEqual(meta)
+    expect(enriched).toMatchObject(meta)
+    expect(enriched.tmdbCheckedAt).toBeString()
     expect(warnings).toEqual([{
       metaId: meta.metaId,
       status: 401,
