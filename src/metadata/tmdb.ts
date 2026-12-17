@@ -115,22 +115,30 @@ function movieDirectors(credits: unknown): string[] {
   return result
 }
 
-function mapMetaDetails(details: Record<string, unknown>, type: MediaType): MetaDetails {
+function mapMetaDetails(details: Record<string, unknown>, type: MediaType): MetaDetails | null {
   const credits = details.credits
   const runtime = type === 'movie'
     ? positiveInteger(details.runtime)
     : Array.isArray(details.episode_run_time) ? positiveInteger(details.episode_run_time[0]) : null
-  const releaseDate = validAirDate(type === 'movie' ? details.release_date : details.first_air_date)
-  return {
+  const mapped: MetaDetails = {
     overview: nonEmptyString(details.overview),
     genres: stringNames(details.genres),
     runtime,
-    releaseDate,
+    releaseDate: validAirDate(type === 'movie' ? details.release_date : details.first_air_date),
     directors: type === 'movie' ? movieDirectors(credits) : stringNames(details.created_by),
     cast: castMembers(credits),
     productionCompanies: productionCompanies(details.production_companies),
     productionCountries: stringNames(details.production_countries),
   }
+  const hasDetails = mapped.overview !== null ||
+    mapped.genres.length > 0 ||
+    mapped.runtime !== null ||
+    mapped.releaseDate !== null ||
+    mapped.directors.length > 0 ||
+    mapped.cast.length > 0 ||
+    mapped.productionCompanies.length > 0 ||
+    mapped.productionCountries.length > 0
+  return hasDetails ? mapped : null
 }
 
 function nextEpisode(value: unknown): NextEpisode | null {
@@ -306,12 +314,13 @@ export async function enrichSeriesWithTmdb(
     }
 
     const seriesRating = rating(details.vote_average)
+    const seriesDetails = mapMetaDetails(details, 'series')
     return {
       ...meta,
       videos: videos.length > 0 ? videos : null,
       nextEpisode: nextEpisode(details.next_episode_to_air),
       ...(seriesRating !== null ? { rating: seriesRating } : {}),
-      details: mapMetaDetails(details, 'series'),
+      ...(seriesDetails !== null ? { details: seriesDetails } : {}),
       tmdbCheckedAt: new Date().toISOString(),
     }
   } finally {
@@ -372,7 +381,7 @@ export async function enrichMovieWithTmdb(
       ...(movieRating !== null ? { rating: movieRating } : {}),
       ...(details !== null ? { details } : {}),
     }
-    if (movieId !== null && details === null && !detailsPermanentFailure) return enriched
+    if (movieId !== null && detailsBody === null && !detailsPermanentFailure) return enriched
     return { ...enriched, tmdbCheckedAt: new Date().toISOString() }
   } finally {
     clearTimeout(timeout)

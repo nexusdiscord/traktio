@@ -386,6 +386,33 @@ describe('TMDB movie artwork enrichment', () => {
     expect(checked.details).toBeUndefined()
   })
 
+  it('omits empty TMDB detail payloads so the UI can fall back', async () => {
+    const movie: MetaInfo = {
+      metaId: 'tt27165187',
+      type: 'movie',
+      name: 'Example Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    }
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 456, poster_path: '/p.jpg', vote_average: 7.25 }] }))
+      .mockResolvedValueOnce(response({})))
+    const movieResult = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
+    expect(movieResult.details).toBeUndefined()
+    expect(movieResult.tmdbCheckedAt).toBeString()
+
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+      .mockResolvedValueOnce(response({ overview: '   ', genres: {}, credits: [] }))
+      .mockResolvedValueOnce(response({ episodes: [] })))
+    const seriesResult = await enrichSeriesWithTmdb(meta, 'key', new AbortController().signal)
+    expect(seriesResult.details).toBeUndefined()
+    expect(seriesResult.tmdbCheckedAt).toBeString()
+  })
+
   it('uses TMDB movie artwork through the metadata fetcher', async () => {
     stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(response({ meta: {
