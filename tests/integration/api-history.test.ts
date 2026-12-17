@@ -524,7 +524,8 @@ describe('watch history API', () => {
   })
 
   it('includes title and current episode ratings in history and item details', async () => {
-    const { db, agent, newToken } = await setup()
+    const { db, agent, newToken, deps } = await setup()
+    deps.config.tmdbApiKey = 'TMDB-KEY'
     const identity = newToken()
     upsertItem(db, {
       metaId: 'tt-rated',
@@ -579,6 +580,44 @@ describe('watch history API', () => {
       [1, 8.7],
       [2, 7.9],
     ])
+  })
+
+  it('hides cached ratings when no TMDB API key is configured', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
+    upsertItem(db, {
+      metaId: 'tt-rated',
+      type: 'series',
+      name: 'Rated Series',
+      poster: 'https://image/poster.jpg',
+      background: null,
+      releaseInfo: null,
+      videos: [
+        { id: 'tt-rated:1:1', title: 'Pilot', season: 1, episode: 1, rating: 8.7 },
+      ],
+      rating: 8.4,
+      tmdbCheckedAt: timestamp,
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-rated:1:1', 'tt-rated', {
+      type: 'series',
+      season: 1,
+      episode: 1,
+      episodeTitle: 'Pilot',
+    }))
+
+    const history = await agent.get('/api/history?filter=continue')
+    const details = await agent.get('/api/items/series/tt-rated')
+
+    expect(history.body.items[0]).toMatchObject({ rating: null, episodeRating: null })
+    expect(details.body.item.rating).toBeNull()
+    expect(details.body.episodes[0].rating).toBeNull()
+
+    const saved = await agent.put('/api/settings/tmdb').send({ apiKey: 'stored-key' })
+    expect(saved.status).toBe(200)
+    const withKey = await agent.get('/api/items/series/tt-rated')
+    expect(withKey.body.item.rating).toBe(8.4)
+    expect(withKey.body.episodes[0].rating).toBe(8.7)
   })
 
   it('fetches movie metadata when a TMDB key is configured', async () => {

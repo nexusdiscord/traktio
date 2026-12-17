@@ -299,9 +299,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         name: cached?.name ?? row.metaId,
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,
-        rating: cached?.rating ?? null,
+        rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
         episodeStillUrl: currentVideo?.stillUrl ?? null,
-        episodeRating: currentVideo?.rating ?? null,
+        episodeRating: tmdbKeyAvailable ? currentVideo?.rating ?? null : null,
         nextEpisode: row.type === 'series'
           ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
           : null,
@@ -330,7 +330,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           name: cached?.name ?? mark.metaId,
           poster: cached?.poster ?? null,
           background: cached?.background ?? null,
-          rating: cached?.rating ?? null,
+          rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
           episodeStillUrl: null,
           episodeRating: null,
           nextEpisode: (existing?.type ?? cached?.type) === 'series'
@@ -366,7 +366,8 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }
     const type: MediaType = requestedType
     const metaId = c.req.param('id')
-    if (getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)) {
+    const tmdbKeyAvailable = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey) !== null
+    if (tmdbKeyAvailable) {
       await deps.metadata.ensure(type, metaId)
     }
     const tokenId = getPrimaryTrackingId(deps.db)
@@ -424,7 +425,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
             episode: video.episode,
             title: video.title,
             stillUrl: video.stillUrl ?? null,
-            rating: video.rating ?? null,
+            rating: tmdbKeyAvailable ? video.rating ?? null : null,
             positionMs: progress?.positionMs ?? 0,
             durationMs: progress?.durationMs ?? 0,
             state: progress?.state ?? 'in_progress',
@@ -470,7 +471,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,
         releaseInfo: cached?.releaseInfo ?? null,
-        rating: cached?.rating ?? null,
+        rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
         nextEpisode: cached?.nextEpisode ?? null,
         ...(markedState ? {
           state: markedState,
