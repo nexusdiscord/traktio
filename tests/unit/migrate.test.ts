@@ -29,8 +29,34 @@ describe('migrate', () => {
     await migrate(db)
     await migrate(db)
     const tables = db.query("SELECT name FROM sqlite_master WHERE type='table'").all().map((r: any) => r.name)
-    expect(tables).toEqual(expect.arrayContaining(['tokens', 'items', 'progress', 'library_items', 'meta_marks', 'events', 'trakt_account']))
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4)
+    expect(tables).toEqual(expect.arrayContaining(['tokens', 'items', 'progress', 'library_items', 'meta_marks', 'events', 'trakt_account', 'app_settings']))
+    const itemColumns = db.query('PRAGMA table_info(items)').all() as Array<{ name: string; notnull: number }>
+    expect(itemColumns.find((column) => column.name === 'rating')).toMatchObject({ notnull: 0 })
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(5)
+  })
+
+  it('resets TMDB checks when adding rating storage to existing metadata', async () => {
+    db = openDatabase(':memory:')
+    const priorMigrations = tempDir()
+    for (const filename of ['001_init.sql', '002_tmdb_metadata.sql', '003_trakt_sync.sql', '004_refresh_episode_artwork.sql']) {
+      copyFileSync(
+        path.join(import.meta.dir, '../../src/db/migrations', filename),
+        path.join(priorMigrations, filename),
+      )
+    }
+    await migrate(db, priorMigrations)
+    db.query(`INSERT INTO items (meta_id, type, name, videos_json, tmdb_checked_at, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(
+      'tt-rated', 'series', 'Rated Series', '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+    )
+
+    await migrate(db)
+
+    expect(db.query('SELECT meta_id, rating, tmdb_checked_at FROM items').get()).toEqual({
+      meta_id: 'tt-rated',
+      rating: null,
+      tmdb_checked_at: null,
+    })
   })
 
   it('adds optional TMDB cache data without changing an existing metadata row', async () => {
@@ -78,7 +104,7 @@ describe('migrate', () => {
 
     expect(db.query('SELECT meta_id, tmdb_checked_at FROM items ORDER BY meta_id').all()).toEqual([
       { meta_id: 'tt-empty', tmdb_checked_at: null },
-      { meta_id: 'tt-stills', tmdb_checked_at: '2026-12-01T00:00:00.000Z' },
+      { meta_id: 'tt-stills', tmdb_checked_at: null },
     ])
   })
 

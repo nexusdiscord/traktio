@@ -11,6 +11,7 @@ interface ItemDbRow {
   videos_json: string | null
   next_episode_json: string | null
   tmdb_checked_at: string | null
+  rating: number | null
   fetched_at: string
 }
 
@@ -42,6 +43,7 @@ function toCachedMeta(row: ItemDbRow): CachedMeta {
     videos,
     ...(nextEpisode !== undefined ? { nextEpisode } : {}),
     ...(row.tmdb_checked_at !== null ? { tmdbCheckedAt: row.tmdb_checked_at } : {}),
+    ...(row.rating !== null ? { rating: row.rating } : {}),
     fetchedAt: row.fetched_at,
   }
 }
@@ -49,7 +51,7 @@ function toCachedMeta(row: ItemDbRow): CachedMeta {
 export function getItem(db: Database, metaId: string): CachedMeta | null {
   const row = db.query(`
     SELECT meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
-      tmdb_checked_at, fetched_at
+      tmdb_checked_at, rating, fetched_at
     FROM items
     WHERE meta_id = ?
   `).get(metaId) as ItemDbRow | undefined
@@ -61,10 +63,10 @@ export function upsertItem(db: Database, item: CachedMeta): void {
   db.query(`
     INSERT INTO items (
       meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
-      tmdb_checked_at, fetched_at
+      tmdb_checked_at, rating, fetched_at
     ) VALUES (
       @metaId, @type, @name, @poster, @background, @releaseInfo, @videosJson, @nextEpisodeJson,
-      @tmdbCheckedAt, @fetchedAt
+      @tmdbCheckedAt, @rating, @fetchedAt
     )
     ON CONFLICT(meta_id) DO UPDATE SET
       type = excluded.type,
@@ -75,6 +77,7 @@ export function upsertItem(db: Database, item: CachedMeta): void {
       videos_json = excluded.videos_json,
       next_episode_json = excluded.next_episode_json,
       tmdb_checked_at = excluded.tmdb_checked_at,
+      rating = excluded.rating,
       fetched_at = excluded.fetched_at
   `).run({
     '@metaId': item.metaId,
@@ -86,6 +89,11 @@ export function upsertItem(db: Database, item: CachedMeta): void {
     '@videosJson': item.videos === null ? null : JSON.stringify(item.videos),
     '@nextEpisodeJson': item.nextEpisode === undefined ? null : JSON.stringify(item.nextEpisode),
     '@tmdbCheckedAt': item.tmdbCheckedAt ?? null,
+    '@rating': item.rating ?? null,
     '@fetchedAt': item.fetchedAt,
   })
+}
+
+export function clearTmdbChecks(db: Database): void {
+  db.run('UPDATE items SET tmdb_checked_at = NULL')
 }
