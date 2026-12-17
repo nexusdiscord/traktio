@@ -31,6 +31,11 @@ function imageUrl(value: unknown, size: 'w500' | 'w780' | 'w1280' = 'w780'): str
   return `${TMDB_IMAGE}/${size}${value}`
 }
 
+function rating(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 10) return null
+  return Math.round(value * 10) / 10
+}
+
 function nextEpisode(value: unknown): NextEpisode | null {
   if (!isRecord(value)) return null
   const season = integer(value.season_number)
@@ -140,12 +145,14 @@ export async function enrichSeriesWithTmdb(
           const episode = integer(entry.episode_number, 1)
           if (entrySeason === null || episode === null) continue
           const stillUrl = imageUrl(entry.still_path)
+          const episodeRating = rating(entry.vote_average)
           tmdbVideosByEpisode.set(`${entrySeason}:${episode}`, {
             id: `${meta.metaId}:${entrySeason}:${episode}`,
             title: typeof entry.name === 'string' ? entry.name : `Episode ${episode}`,
             season: entrySeason,
             episode,
             ...(stillUrl ? { stillUrl } : {}),
+            ...(episodeRating !== null ? { rating: episodeRating } : {}),
           })
         }
       }
@@ -164,15 +171,24 @@ export async function enrichSeriesWithTmdb(
       if (existingIndex === undefined) {
         videoIndexByEpisode.set(episodeKey, videos.length)
         videos.push(tmdbVideo)
-      } else if (!videos[existingIndex].stillUrl && tmdbVideo.stillUrl) {
-        videos[existingIndex] = { ...videos[existingIndex], stillUrl: tmdbVideo.stillUrl }
+      } else {
+        const existing = videos[existingIndex]
+        if ((!existing.stillUrl && tmdbVideo.stillUrl) || (existing.rating == null && tmdbVideo.rating != null)) {
+          videos[existingIndex] = {
+            ...existing,
+            ...(!existing.stillUrl && tmdbVideo.stillUrl ? { stillUrl: tmdbVideo.stillUrl } : {}),
+            ...(existing.rating == null && tmdbVideo.rating != null ? { rating: tmdbVideo.rating } : {}),
+          }
+        }
       }
     }
 
+    const seriesRating = rating(details.vote_average)
     return {
       ...meta,
       videos: videos.length > 0 ? videos : null,
       nextEpisode: nextEpisode(details.next_episode_to_air),
+      ...(seriesRating !== null ? { rating: seriesRating } : {}),
       tmdbCheckedAt: new Date().toISOString(),
     }
   } finally {
@@ -205,10 +221,12 @@ export async function enrichMovieWithTmdb(
     const movie = lookup.movie_results.find(isRecord)
     if (!movie) return { ...meta, tmdbCheckedAt: new Date().toISOString() }
 
+    const movieRating = rating(movie.vote_average)
     return {
       ...meta,
       poster: meta.poster ?? imageUrl(movie.poster_path, 'w500'),
       background: meta.background ?? imageUrl(movie.backdrop_path, 'w1280'),
+      ...(movieRating !== null ? { rating: movieRating } : {}),
       tmdbCheckedAt: new Date().toISOString(),
     }
   } finally {

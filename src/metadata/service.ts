@@ -19,13 +19,22 @@ interface MetadataServiceOptions {
   shouldRefreshCached?: (cached: CachedMeta) => boolean
 }
 
-export function createMetadataFetcher(apiKey: string | undefined, logger: Logger = createLogger()): MetadataFetcher {
+type ApiKeyProvider = string | undefined | (() => string | undefined | null)
+
+function resolveApiKey(apiKey: ApiKeyProvider): string | undefined {
+  const value = typeof apiKey === 'function' ? apiKey() : apiKey
+  const trimmed = value?.trim()
+  return trimmed ? trimmed : undefined
+}
+
+export function createMetadataFetcher(apiKey: ApiKeyProvider, logger: Logger = createLogger()): MetadataFetcher {
   return async (type, metaId, signal) => {
     const metadata = await fetchCinemeta(type, metaId, signal)
-    if (!metadata || !apiKey) return metadata
+    const key = resolveApiKey(apiKey)
+    if (!metadata || !key) return metadata
     return type === 'series'
-      ? enrichSeriesWithTmdb(metadata, apiKey, signal, logger)
-      : enrichMovieWithTmdb(metadata, apiKey, signal, logger)
+      ? enrichSeriesWithTmdb(metadata, key, signal, logger)
+      : enrichMovieWithTmdb(metadata, key, signal, logger)
   }
 }
 
@@ -33,9 +42,13 @@ function preserveCachedEnrichment(fetched: MetaInfo, cached: CachedMeta | null):
   if (!cached) return fetched
   const cachedById = new Map((cached.videos ?? []).map((video) => [video.id, video]))
   const videos = fetched.videos?.map((video) => {
-    if (video.stillUrl) return video
-    const stillUrl = cachedById.get(video.id)?.stillUrl
-    return stillUrl ? { ...video, stillUrl } : video
+    const cachedVideo = cachedById.get(video.id)
+    if ((video.stillUrl || !cachedVideo?.stillUrl) && (video.rating != null || cachedVideo?.rating == null)) return video
+    return {
+      ...video,
+      ...(!video.stillUrl && cachedVideo?.stillUrl ? { stillUrl: cachedVideo.stillUrl } : {}),
+      ...(video.rating == null && cachedVideo?.rating != null ? { rating: cachedVideo.rating } : {}),
+    }
   }) ?? fetched.videos
 
   return {
@@ -46,6 +59,9 @@ function preserveCachedEnrichment(fetched: MetaInfo, cached: CachedMeta | null):
       : {}),
     ...(fetched.tmdbCheckedAt === undefined && cached.tmdbCheckedAt !== undefined
       ? { tmdbCheckedAt: cached.tmdbCheckedAt }
+      : {}),
+    ...(fetched.rating == null && cached.rating != null
+      ? { rating: cached.rating }
       : {}),
   }
 }
