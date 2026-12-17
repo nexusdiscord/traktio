@@ -14,6 +14,10 @@ export function historyArtwork(item: HistoryItem): string | null {
   return episodeStill || item.background || item.poster
 }
 
+export function historyPoster(item: HistoryItem): string | null {
+  return item.poster && item.poster !== historyArtwork(item) ? item.poster : null
+}
+
 export function recentActivityArtwork(item: HistoryItem): string | null {
   return item.poster || item.background
 }

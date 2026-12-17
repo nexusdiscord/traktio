@@ -1,5 +1,5 @@
 import type { HistoryItem } from '../api'
-import { formatAirCountdown, formatTimeAgo, historyArtwork } from '../dashboard'
+import { formatAirCountdown, formatTimeAgo, historyArtwork, historyPoster } from '../dashboard'
 import { ProgressBar } from './ProgressBar'
 import { RatingBadge } from './RatingBadge'
 
@@ -11,6 +11,7 @@ interface MediaCardProps {
 
 export function MediaCard({ item, today, onClick }: MediaCardProps) {
   const artwork = historyArtwork(item)
+  const poster = historyPoster(item)
   const airing = item.nextEpisode
     ? formatAirCountdown(item.nextEpisode.airDate, today)
     : null
@@ -18,9 +19,10 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
     <>
       <div className="media-art">
         {artwork
-          ? <img src={artwork} alt="" loading="lazy" />
+          ? <img className="media-art-image" src={artwork} alt="" loading="lazy" />
           : <span className="media-art-fallback">{item.name.slice(0, 1).toUpperCase()}</span>}
         <span className="media-art-shade" aria-hidden="true" />
+        {poster && <img className="media-poster" src={poster} alt="" loading="lazy" />}
         <RatingBadge rating={item.rating} />
         {item.state === 'watched' && <span className="watched-badge">✓ Watched</span>}
       </div>

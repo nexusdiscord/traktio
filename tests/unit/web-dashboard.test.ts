@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   continueEmptyState,
   historyArtwork,
+  historyPoster,
   recentActivityArtwork,
   formatDayLabel,
   formatAirCountdown,
@@ -64,6 +65,10 @@ describe('dashboard presentation helpers', () => {
     expect(historyArtwork({ ...airingSeries, nextEpisode: { ...airingSeries.nextEpisode, stillUrl: null } }))
       .toBe('series-background.jpg')
     expect(historyArtwork({ ...series, episodeStillUrl: null })).toBe('series-background.jpg')
+    expect(historyPoster(movie)).toBe('movie-poster.jpg')
+    expect(historyPoster(series)).toBe('series-poster.jpg')
+    expect(historyPoster({ ...series, background: null, episodeStillUrl: null })).toBeNull()
+    expect(historyPoster({ ...movie, poster: null })).toBeNull()
     expect(recentActivityArtwork(series)).toBe('series-poster.jpg')
     expect(recentActivityArtwork(movie)).toBe('movie-poster.jpg')
     expect(recentActivityArtwork({ ...series, poster: null })).toBe('series-background.jpg')
