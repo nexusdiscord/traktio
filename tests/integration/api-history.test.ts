@@ -522,4 +522,86 @@ describe('watch history API', () => {
     expect(detail.body.item).toMatchObject({ state: 'in_progress', updatedAt: timestamp })
     expect(detail.body.episodes[0]).toMatchObject({ state: 'in_progress', positionMs: 0 })
   })
+
+  it('includes title and current episode ratings in history and item details', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
+    upsertItem(db, {
+      metaId: 'tt-rated',
+      type: 'series',
+      name: 'Rated Series',
+      poster: null,
+      background: null,
+      releaseInfo: null,
+      videos: [
+        { id: 'tt-rated:1:1', title: 'Pilot', season: 1, episode: 1, rating: 8.7 },
+        { id: 'tt-rated:1:2', title: 'Second', season: 1, episode: 2, rating: 7.9 },
+      ],
+      rating: 8.4,
+      tmdbCheckedAt: timestamp,
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-rated:1:1', 'tt-rated', {
+      type: 'series',
+      season: 1,
+      episode: 1,
+      episodeTitle: 'Pilot',
+    }))
+    upsertItem(db, {
+      metaId: 'tt-movie',
+      type: 'movie',
+      name: 'Rated Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      rating: 7.3,
+      tmdbCheckedAt: timestamp,
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-movie', 'tt-movie', {
+      updatedAt: '2026-11-19T09:58:00.000Z',
+    }))
+
+    const history = await agent.get('/api/history?filter=continue')
+    const details = await agent.get('/api/items/series/tt-rated')
+
+    expect(history.body.items.find((item: any) => item.metaId === 'tt-rated')).toMatchObject({
+      rating: 8.4,
+      episodeRating: 8.7,
+    })
+    expect(history.body.items.find((item: any) => item.metaId === 'tt-movie')).toMatchObject({
+      rating: 7.3,
+      episodeRating: null,
+    })
+    expect(details.body.item.rating).toBe(8.4)
+    expect(details.body.episodes.map((episode: any) => [episode.episode, episode.rating])).toEqual([
+      [1, 8.7],
+      [2, 7.9],
+    ])
+  })
+
+  it('fetches movie metadata when a TMDB key is configured', async () => {
+    const ensured: string[] = []
+    const ctx = await createTestContext({
+      metadata: {
+        ensure: async (type, metaId) => {
+          ensured.push(`${type}:${metaId}`)
+          return null
+        },
+        getCached: () => null,
+      },
+    })
+    closeDb = () => ctx.db.close()
+    ctx.deps.config.publicDashboard = true
+    ctx.deps.config.tmdbApiKey = 'TMDB-KEY-SENTINEL'
+    const { tokenId } = ctx.newToken()
+    upsertProgress(ctx.db, row(tokenId, 'tt-movie', 'tt-movie'))
+    const app = createApp(ctx.deps)
+
+    const res = await request(app).get('/api/items/movie/tt-movie')
+
+    expect(res.status).toBe(200)
+    expect(ensured).toEqual(['movie:tt-movie'])
+  })
 })

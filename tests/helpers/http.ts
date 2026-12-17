@@ -80,12 +80,16 @@ class HonoAgent {
   constructor(private readonly app: Hono<AppEnv>) {}
   get(url: string) { return new HonoRequest(this.app, 'GET', url, this.cookies) }
   post(url: string) { return new HonoRequest(this.app, 'POST', url, this.cookies) }
+  put(url: string) { return new HonoRequest(this.app, 'PUT', url, this.cookies) }
+  delete(url: string) { return new HonoRequest(this.app, 'DELETE', url, this.cookies) }
 }
 
 function request(app: Hono<AppEnv>) {
   return {
     get: (url: string) => new HonoRequest(app, 'GET', url),
     post: (url: string) => new HonoRequest(app, 'POST', url),
+    put: (url: string) => new HonoRequest(app, 'PUT', url),
+    delete: (url: string) => new HonoRequest(app, 'DELETE', url),
   }
 }
 
