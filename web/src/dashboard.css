@@ -208,6 +208,13 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-title-line strong { min-width: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .episode-copy small:not(.episode-number) { color: #aaa; font-size: 11px; }
 
+.detail-hero { display: grid; grid-template-columns: 142px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 10px; }
+.detail-poster { position: relative; display: grid; width: 100%; aspect-ratio: 2 / 3; place-items: center; overflow: hidden; border-radius: 3px; background: #242424; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); color: #777; font-size: 34px; font-weight: 700; }
+.detail-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.detail-head { min-width: 0; }
+.detail-head .dialog-title-line h2 { margin-top: 9px; }
+.detail-head .dialog-subtitle { margin-bottom: 0; }
+.detail-hero .detail-overview { margin-top: 14px; }
 .detail-overview { max-width: 72ch; margin: 14px 0 0; color: #ccc; font-size: 13px; line-height: 1.6; }
 .detail-facts { display: grid; gap: 6px; margin: 16px 0 0; }
 .detail-facts > div { display: flex; gap: 10px; font-size: 11px; line-height: 1.5; }
@@ -228,6 +235,12 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .detail-company-logo { display: inline-grid; width: 36px; height: 24px; place-items: center; overflow: hidden; }
 .detail-company-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .detail-production-group p { margin: 0; color: #ddd; font-size: 11px; line-height: 1.5; }
+.season-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.season-tab { padding: 8px 14px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 4px; background: transparent; color: #bbb; font: 600 11px Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+.season-tab:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+.season-tab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.season-tab.is-active { border-color: #fff; background: rgba(255, 255, 255, .14); color: #fff; }
+.detail-episodes .episode-list { margin-top: 12px; }
 
 @media (max-width: 760px) {
   .dashboard-page .dashboard-topbar { min-height: 64px; padding-inline: 20px; }
@@ -259,6 +272,8 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   .recent-copy small { font-size: 10px; }
   .site-footer { margin: 20px 17px 0; }
   .episode-dialog { padding: 22px 16px; }
+  .detail-hero { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }
+  .detail-poster { font-size: 24px; }
   .episode-row { grid-template-columns: minmax(115px, 39%) minmax(0, 1fr); gap: 11px; padding: 14px 0; }
   .episode-title-line strong { font-size: 12px; }
   .detail-facts dt { flex-basis: 78px; }

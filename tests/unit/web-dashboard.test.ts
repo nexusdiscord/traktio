@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import {
   continueEmptyState,
+  defaultSeasonKey,
+  groupEpisodesBySeason,
   historyArtwork,
   historyPoster,
   recentActivityArtwork,
@@ -139,5 +141,40 @@ describe('dashboard presentation helpers', () => {
     expect(continueEmptyState(false, 2, 3)).toBe('list')
     expect(continueEmptyState(false, 0, 0)).toBe('no-history')
     expect(continueEmptyState(false, 0, 5)).toBe('nothing-to-continue')
+  })
+
+  it('mengelompokkan episode ke tab season berurutan', () => {
+    const groups = groupEpisodesBySeason([
+      { id: 's2e1', season: 2, episode: 1 },
+      { id: 's1e2', season: 1, episode: 2 },
+      { id: 's1e1', season: 1, episode: 1 },
+      { id: 'special', season: 0, episode: 1 },
+      { id: 'other', season: null, episode: 1 },
+    ])
+
+    expect(groups.map((group) => [
+      group.key,
+      group.label,
+      group.episodes.map((episode) => episode.id),
+    ])).toEqual([
+      ['season:0', 'Specials', ['special']],
+      ['season:1', 'Season 1', ['s1e1', 's1e2']],
+      ['season:2', 'Season 2', ['s2e1']],
+      ['unknown', 'Other', ['other']],
+    ])
+  })
+
+  it('memilih tab season dari progress terbaru atau season pertama', () => {
+    const groups = groupEpisodesBySeason([
+      { season: 1, episode: 1, state: 'in_progress' as const, progress: 0, updatedAt: '2026-11-20T12:00:00.000Z' },
+      { season: 2, episode: 1, state: 'in_progress' as const, progress: 0.4, updatedAt: '2026-11-20T10:00:00.000Z' },
+      { season: 3, episode: 1, state: 'in_progress' as const, progress: 0.2, updatedAt: '2026-11-20T11:00:00.000Z' },
+    ])
+
+    expect(defaultSeasonKey(groups)).toBe('season:3')
+    expect(defaultSeasonKey(groupEpisodesBySeason([
+      { season: 2, episode: 1, state: 'in_progress' as const, progress: 0 },
+    ]))).toBe('season:2')
+    expect(defaultSeasonKey([])).toBeNull()
   })
 })

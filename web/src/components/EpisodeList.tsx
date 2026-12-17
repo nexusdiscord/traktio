@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type ItemResponse } from '../api'
-import { progressPercent } from '../dashboard'
+import { defaultSeasonKey, groupEpisodesBySeason, progressPercent } from '../dashboard'
 import { ProgressBar } from './ProgressBar'
 import { RatingBadge } from './RatingBadge'
 
@@ -13,6 +13,7 @@ interface EpisodeListProps {
 export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
   const [data, setData] = useState<ItemResponse | null>(null)
   const [error, setError] = useState('')
+  const [selectedSeason, setSelectedSeason] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -33,6 +34,11 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
   }, [onClose])
 
   const details = data?.item.details ?? null
+  const seasons = groupEpisodesBySeason(data?.episodes ?? [])
+  const activeSeason = seasons.find((group) => group.key === selectedSeason)
+    ?? seasons.find((group) => group.key === defaultSeasonKey(seasons))
+    ?? seasons[0]
+    ?? null
 
   return (
     <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
@@ -40,16 +46,26 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
         <button className="dialog-close" aria-label="Close" onClick={onClose}>×</button>
         {data ? (
           <>
-            <span className="card-kicker">{type === 'series' ? 'SERIES DETAILS' : 'MOVIE DETAILS'}</span>
-            <div className="dialog-title-line">
-              <h2>{data.item.name}</h2>
-              <RatingBadge rating={data.item.rating} />
-            </div>
-            {data.item.releaseInfo && <p className="dialog-subtitle">{data.item.releaseInfo}</p>}
-            {details && (
-              <>
-                {details.overview && <p className="detail-overview">{details.overview}</p>}
-                {(details.genres.length > 0 || details.runtime !== null || details.releaseDate !== null || details.directors.length > 0) && (
+            <div className="detail-hero">
+              <div className="detail-poster">
+                <span aria-hidden="true">{data.item.name.slice(0, 1).toUpperCase()}</span>
+                {data.item.poster && (
+                  <img
+                    src={data.item.poster}
+                    alt={`${data.item.name} cover`}
+                    onError={(event) => { event.currentTarget.hidden = true }}
+                  />
+                )}
+              </div>
+              <div className="detail-head">
+                <span className="card-kicker">{type === 'series' ? 'SERIES DETAILS' : 'MOVIE DETAILS'}</span>
+                <div className="dialog-title-line">
+                  <h2>{data.item.name}</h2>
+                  <RatingBadge rating={data.item.rating} />
+                </div>
+                {data.item.releaseInfo && <p className="dialog-subtitle">{data.item.releaseInfo}</p>}
+                {details?.overview && <p className="detail-overview">{details.overview}</p>}
+                {details && (details.genres.length > 0 || details.runtime !== null || details.releaseDate !== null || details.directors.length > 0) && (
                   <dl className="detail-facts">
                     {details.genres.length > 0 && (
                       <div>
@@ -77,6 +93,10 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                     )}
                   </dl>
                 )}
+              </div>
+            </div>
+            {details && (
+              <>
                 {details.cast.length > 0 && (
                   <section className="detail-section">
                     <h3>Cast</h3>
@@ -136,38 +156,76 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                 )}
               </>
             )}
-            {type === 'series' && data.episodes.length > 0 ? (
-              <div className="episode-list">
-                {data.episodes.map((episode) => {
-                  const percent = episode.progress !== undefined
-                    ? Math.round(episode.progress * 100)
-                    : progressPercent(episode.positionMs, episode.durationMs)
-                  const episodeName = episode.title ?? `Episode ${episode.episode ?? ''}`
-                  return (
-                    <article className="episode-row" key={episode.videoId}>
-                      <div className="episode-still">
-                        {episode.stillUrl
-                          ? <img
-                              src={episode.stillUrl}
-                              alt={`${episodeName} episode still`}
-                              loading="lazy"
-                              onError={(event) => { event.currentTarget.hidden = true }}
-                            />
-                          : <span aria-hidden="true">S{episode.season ?? '–'} E{episode.episode ?? '–'}</span>}
-                      </div>
-                      <div className="episode-copy">
-                        <small className="episode-number">S{episode.season ?? '–'} · E{episode.episode ?? '–'}</small>
-                        <div className="episode-title-line">
-                          <strong>{episodeName}</strong>
-                          <RatingBadge rating={episode.rating} />
+            {type === 'series' && seasons.length > 0 && activeSeason ? (
+              <section className="detail-section detail-episodes">
+                <h3>Episodes</h3>
+                <div className="season-tabs" role="tablist" aria-label="Seasons">
+                  {seasons.map((group, index) => {
+                    const active = group.key === activeSeason.key
+                    return (
+                      <button
+                        className={`season-tab${active ? ' is-active' : ''}`}
+                        id={`season-tab-${group.key}`}
+                        key={group.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        aria-controls="season-episodes"
+                        tabIndex={active ? 0 : -1}
+                        onClick={() => setSelectedSeason(group.key)}
+                        onKeyDown={(event) => {
+                          const offset = event.key === 'ArrowRight'
+                            ? 1
+                            : event.key === 'ArrowLeft' ? -1 : 0
+                          if (offset === 0) return
+                          event.preventDefault()
+                          const next = seasons[(index + offset + seasons.length) % seasons.length]
+                          setSelectedSeason(next.key)
+                          document.getElementById(`season-tab-${next.key}`)?.focus()
+                        }}
+                      >
+                        {group.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div
+                  className="episode-list"
+                  id="season-episodes"
+                  role="tabpanel"
+                  aria-labelledby={`season-tab-${activeSeason.key}`}
+                >
+                  {activeSeason.episodes.map((episode) => {
+                    const percent = episode.progress !== undefined
+                      ? Math.round(episode.progress * 100)
+                      : progressPercent(episode.positionMs, episode.durationMs)
+                    const episodeName = episode.title ?? `Episode ${episode.episode ?? ''}`
+                    return (
+                      <article className="episode-row" key={episode.videoId}>
+                        <div className="episode-still">
+                          {episode.stillUrl
+                            ? <img
+                                src={episode.stillUrl}
+                                alt={`${episodeName} episode still`}
+                                loading="lazy"
+                                onError={(event) => { event.currentTarget.hidden = true }}
+                              />
+                            : <span aria-hidden="true">S{episode.season ?? '–'} E{episode.episode ?? '–'}</span>}
                         </div>
-                        <ProgressBar value={percent} label={`Progress for ${episode.title ?? episode.videoId}`} />
-                        <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
+                        <div className="episode-copy">
+                          <small className="episode-number">S{episode.season ?? '–'} · E{episode.episode ?? '–'}</small>
+                          <div className="episode-title-line">
+                            <strong>{episodeName}</strong>
+                            <RatingBadge rating={episode.rating} />
+                          </div>
+                          <ProgressBar value={percent} label={`Progress for ${episode.title ?? episode.videoId}`} />
+                          <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              </section>
             ) : type === 'series' ? (
               <p className="empty-inline">
                 {data.item.state

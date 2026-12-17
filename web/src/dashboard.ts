@@ -98,6 +98,59 @@ export function paginationPages(current: number, total: number): Array<number | 
 
 export type ContinueEmptyState = 'loading' | 'no-history' | 'nothing-to-continue' | 'list'
 
+export interface SeasonEpisode {
+  season: number | null
+  episode?: number | null
+  state?: 'in_progress' | 'watched'
+  progress?: number
+  updatedAt?: string
+}
+
+export interface SeasonGroup<T extends SeasonEpisode = SeasonEpisode> {
+  key: string
+  season: number | null
+  label: string
+  episodes: T[]
+}
+
+export function groupEpisodesBySeason<T extends SeasonEpisode>(episodes: T[]): SeasonGroup<T>[] {
+  const groups = new Map<string, SeasonGroup<T>>()
+  for (const episode of episodes) {
+    const key = episode.season === null ? 'unknown' : `season:${episode.season}`
+    let group = groups.get(key)
+    if (!group) {
+      const label = episode.season === null
+        ? 'Other'
+        : episode.season === 0 ? 'Specials' : `Season ${episode.season}`
+      group = { key, season: episode.season, label, episodes: [] }
+      groups.set(key, group)
+    }
+    group.episodes.push(episode)
+  }
+  const seasonOrder = (season: number | null) => season ?? Number.POSITIVE_INFINITY
+  const episodeOrder = (episode: number | null | undefined) => episode ?? Number.POSITIVE_INFINITY
+  return Array.from(groups.values())
+    .sort((a, b) => seasonOrder(a.season) - seasonOrder(b.season))
+    .map((group) => ({
+      ...group,
+      episodes: [...group.episodes].sort((a, b) => episodeOrder(a.episode) - episodeOrder(b.episode)),
+    }))
+}
+
+export function defaultSeasonKey<T extends SeasonEpisode>(groups: SeasonGroup<T>[]): string | null {
+  let selected: { key: string; updatedAt: string } | null = null
+  for (const group of groups) {
+    for (const episode of group.episodes) {
+      const active = episode.state === 'watched' ||
+        (episode.state === 'in_progress' && (episode.progress ?? 0) > 0)
+      if (!active) continue
+      const updatedAt = episode.updatedAt ?? ''
+      if (!selected || updatedAt > selected.updatedAt) selected = { key: group.key, updatedAt }
+    }
+  }
+  return selected?.key ?? groups[0]?.key ?? null
+}
+
 /**
  * "No watch history" and "nothing to continue" are different states: a user
  * can have watched things with nothing left mid-progress.
