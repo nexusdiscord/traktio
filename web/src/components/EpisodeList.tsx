@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type ItemResponse } from '../api'
 import { progressPercent } from '../dashboard'
 import { ProgressBar } from './ProgressBar'
+import { RatingBadge } from './RatingBadge'
 
 interface EpisodeListProps {
   type: 'movie' | 'series'
@@ -38,7 +39,10 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
         {data ? (
           <>
             <span className="card-kicker">{type === 'series' ? 'SERIES PROGRESS' : 'MOVIE PROGRESS'}</span>
-            <h2>{data.item.name}</h2>
+            <div className="dialog-title-line">
+              <h2>{data.item.name}</h2>
+              <RatingBadge rating={data.item.rating} />
+            </div>
             {data.item.releaseInfo && <p className="dialog-subtitle">{data.item.releaseInfo}</p>}
             {type === 'series' && data.episodes.length > 0 ? (
               <div className="episode-list">
@@ -61,7 +65,10 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                       </div>
                       <div className="episode-copy">
                         <small className="episode-number">S{episode.season ?? '–'} · E{episode.episode ?? '–'}</small>
-                        <strong>{episodeName}</strong>
+                        <div className="episode-title-line">
+                          <strong>{episodeName}</strong>
+                          <RatingBadge rating={episode.rating} />
+                        </div>
                         <ProgressBar value={percent} label={`Progress for ${episode.title ?? episode.videoId}`} />
                         <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
                       </div>

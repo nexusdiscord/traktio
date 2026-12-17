@@ -18,6 +18,11 @@ export function recentActivityArtwork(item: HistoryItem): string | null {
   return item.poster || item.background
 }
 
+export function formatRating(rating: number | null | undefined): string | null {
+  if (typeof rating !== 'number' || !Number.isFinite(rating) || rating <= 0 || rating > 10) return null
+  return rating.toFixed(1)
+}
+
 export function progressPercent(positionMs: number, durationMs: number): number {
   if (durationMs <= 0) return 0
   return Math.round(Math.min(100, Math.max(0, (positionMs / durationMs) * 100)))

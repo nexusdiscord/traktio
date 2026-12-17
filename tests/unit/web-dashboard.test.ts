@@ -6,6 +6,7 @@ import {
   formatDayLabel,
   formatAirCountdown,
   formatTimeAgo,
+  formatRating,
   groupHistoryByDay,
   progressPercent,
 } from '../../web/src/dashboard'
@@ -17,7 +18,9 @@ const item = (metaId: string, day: string): HistoryItem => ({
   name: metaId,
   poster: null,
   background: null,
+  rating: null,
   episodeStillUrl: null,
+  episodeRating: null,
   season: null,
   episode: null,
   episodeTitle: null,
@@ -81,6 +84,14 @@ describe('dashboard presentation helpers', () => {
     expect(progressPercent(-1, 4)).toBe(0)
     expect(progressPercent(8, 4)).toBe(100)
     expect(progressPercent(1, 0)).toBe(0)
+  })
+
+  it('memformat rating TMDB satu desimal dan menolak nilai tidak valid', () => {
+    expect(formatRating(8.26)).toBe('8.3')
+    expect(formatRating(10)).toBe('10.0')
+    for (const value of [0, -1, 11, Number.NaN, null, undefined]) {
+      expect(formatRating(value)).toBeNull()
+    }
   })
 
   it('memformat waktu terakhir ditonton', () => {

@@ -1,6 +1,7 @@
 import type { HistoryItem } from '../api'
 import { formatAirCountdown, formatTimeAgo, historyArtwork } from '../dashboard'
 import { ProgressBar } from './ProgressBar'
+import { RatingBadge } from './RatingBadge'
 
 interface MediaCardProps {
   item: HistoryItem
@@ -20,6 +21,7 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
           ? <img src={artwork} alt="" loading="lazy" />
           : <span className="media-art-fallback">{item.name.slice(0, 1).toUpperCase()}</span>}
         <span className="media-art-shade" aria-hidden="true" />
+        <RatingBadge rating={item.rating} />
         {item.state === 'watched' && <span className="watched-badge">✓ Watched</span>}
       </div>
       <div className="media-card-copy">
@@ -27,11 +29,14 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
           <h3>{item.name}</h3>
           <span className="media-card-type">{item.type === 'series' ? 'SERIES' : 'MOVIE'}</span>
         </div>
-        <p className="media-episode">
-          {item.type === 'series' && item.season !== null && item.episode !== null
-            ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
-            : item.state === 'watched' ? 'Watched' : 'Movie'}
-        </p>
+        <div className="media-episode-line">
+          <p className="media-episode">
+            {item.type === 'series' && item.season !== null && item.episode !== null
+              ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
+              : item.state === 'watched' ? 'Watched' : 'Movie'}
+          </p>
+          <RatingBadge rating={item.type === 'series' ? item.episodeRating : null} />
+        </div>
         {airing && item.nextEpisode && (
           <p className="media-next-air">
             <strong>{airing}</strong>

@@ -54,7 +54,7 @@ bun run dev:web
 
 ### TMDB
 
-Set `TMDB_API_KEY` in `.env` to enable TV episode artwork and air-date metadata, and movie artwork enrichment. Without a key, Traktio uses available Cinemeta metadata.
+Set `TMDB_API_KEY` in `.env`, or add a TMDB API key in **Configure → TMDB ratings**, to enable movie, series, and episode ratings plus TV episode artwork, air-date, and movie artwork enrichment. A key saved in Configure overrides the environment variable and applies without restarting Traktio. Without a key, Traktio uses available Cinemeta metadata and hides unavailable ratings.
 
 ### Trakt.tv
 
@@ -103,7 +103,7 @@ Regenerating the add-on token invalidates the old URL. Install the new URL on ea
 | `TRAKTIO_PUBLIC` | No | Set to `true` to allow public dashboard access; defaults to `false`. |
 | `TRUST_PROXY` | No | Set to `1` only behind a trusted reverse proxy. |
 | `TZ` | No | Time zone used to group activity by day. Defaults to `Asia/Jakarta`. |
-| `TMDB_API_KEY` | No | TMDB v3 API key for artwork and episode schedule metadata. |
+| `TMDB_API_KEY` | No | Optional fallback TMDB v3 API key for ratings, artwork, and episode schedule metadata. Can also be saved in Settings. |
 | `TRAKT_CLIENT_ID` | No | Trakt API application Client ID for account connection and import. |
 
 Never commit `.env`, credentials, database files, or tokenized add-on URLs.

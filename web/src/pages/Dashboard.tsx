@@ -8,6 +8,7 @@ import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByD
 import { EpisodeList } from '../components/EpisodeList'
 import { MediaCard } from '../components/MediaCard'
 import { ProgressBar } from '../components/ProgressBar'
+import { RatingBadge } from '../components/RatingBadge'
 
 interface DashboardProps {
   navigate: (path: string) => void
@@ -234,12 +235,18 @@ export function Dashboard({ navigate }: DashboardProps) {
                             : null}
                         </span>
                         <span className="recent-copy">
-                          <strong>{item.name}</strong>
-                          <small>
-                            {item.type === 'series' && item.season !== null && item.episode !== null
-                              ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
-                              : 'Movie'}
-                          </small>
+                          <span className="recent-title-line">
+                            <strong>{item.name}</strong>
+                            <RatingBadge rating={item.rating} />
+                          </span>
+                          <span className="recent-episode-line">
+                            <small>
+                              {item.type === 'series' && item.season !== null && item.episode !== null
+                                ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
+                                : 'Movie'}
+                            </small>
+                            <RatingBadge rating={item.type === 'series' ? item.episodeRating : null} />
+                          </span>
                           {airing && item.nextEpisode && (
                             <small className="recent-airing">
                               {airing} · Next S{item.nextEpisode.season} E{item.nextEpisode.episode}

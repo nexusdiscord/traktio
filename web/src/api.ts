@@ -50,6 +50,11 @@ export interface TraktSyncResult {
   skipped: number
 }
 
+export interface TmdbSettingsResponse {
+  configured: boolean
+  source: 'settings' | 'environment' | null
+}
+
 export interface InstallResponse {
   installUrl: string
 }
@@ -60,7 +65,9 @@ export interface HistoryItem {
   name: string
   poster: string | null
   background: string | null
+  rating: number | null
   episodeStillUrl: string | null
+  episodeRating: number | null
   nextEpisode?: NextEpisode | null
   season: number | null
   episode: number | null
@@ -94,6 +101,7 @@ export interface ItemResponse {
     poster: string | null
     background: string | null
     releaseInfo: string | null
+    rating: number | null
     nextEpisode?: NextEpisode | null
     state?: 'in_progress' | 'watched'
     updatedAt?: string
@@ -104,6 +112,7 @@ export interface ItemResponse {
     episode: number | null
     title: string | null
     stillUrl?: string | null
+    rating: number | null
     positionMs: number
     durationMs: number
     progress?: number
@@ -137,6 +146,14 @@ async function jsonRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   getSession: () => jsonRequest<SessionResponse>('/api/session'),
+  getTmdbSettings: () => jsonRequest<TmdbSettingsResponse>('/api/settings/tmdb'),
+  saveTmdbKey: (apiKey: string) =>
+    jsonRequest<TmdbSettingsResponse>('/api/settings/tmdb', {
+      method: 'PUT',
+      body: JSON.stringify({ apiKey }),
+    }),
+  removeTmdbKey: () =>
+    jsonRequest<TmdbSettingsResponse>('/api/settings/tmdb', { method: 'DELETE' }),
   getTraktStatus: () => jsonRequest<TraktStatusResponse>('/api/trakt/status'),
   syncTrakt: () => jsonRequest<{ result: TraktSyncResult }>('/api/trakt/sync', { method: 'POST' }),
   disconnectTrakt: () => jsonRequest<{ connected: boolean }>('/api/trakt/disconnect', { method: 'POST' }),

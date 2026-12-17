@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, UnauthorizedError, type TraktStatusResponse } from '../api'
+import { api, UnauthorizedError, type TmdbSettingsResponse, type TraktStatusResponse } from '../api'
 
 interface ConfigureProps {
   navigate: (path: string) => void
@@ -19,6 +19,11 @@ export function Configure({ navigate }: ConfigureProps) {
   const [traktBusy, setTraktBusy] = useState(false)
   const [traktMessage, setTraktMessage] = useState('')
   const [traktError, setTraktError] = useState('')
+  const [tmdbStatus, setTmdbStatus] = useState<TmdbSettingsResponse | null>(null)
+  const [tmdbKey, setTmdbKey] = useState('')
+  const [tmdbBusy, setTmdbBusy] = useState(false)
+  const [tmdbMessage, setTmdbMessage] = useState('')
+  const [tmdbError, setTmdbError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -35,7 +40,12 @@ export function Configure({ navigate }: ConfigureProps) {
         setAddonConfigured(session.addonConfigured)
         const unlocked = !session.passwordRequired || session.unlocked
         setTraktUnlocked(unlocked)
-        if (unlocked) setTraktStatus(await api.getTraktStatus())
+        if (unlocked) {
+          const [trakt, tmdb] = await Promise.all([api.getTraktStatus(), api.getTmdbSettings()])
+          if (!active) return
+          setTraktStatus(trakt)
+          setTmdbStatus(tmdb)
+        }
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : 'Unable to load add-on setup.')
@@ -54,7 +64,9 @@ export function Configure({ navigate }: ConfigureProps) {
       setAddonConfigured(true)
       setOwnerPassword('')
       setTraktUnlocked(true)
-      setTraktStatus(await api.getTraktStatus())
+      const [trakt, tmdb] = await Promise.all([api.getTraktStatus(), api.getTmdbSettings()])
+      setTraktStatus(trakt)
+      setTmdbStatus(tmdb)
     } catch (err) {
       setError(err instanceof UnauthorizedError
         ? 'Incorrect owner password.'
@@ -72,7 +84,9 @@ export function Configure({ navigate }: ConfigureProps) {
       await api.unlock(traktPassword)
       setTraktPassword('')
       setTraktUnlocked(true)
-      setTraktStatus(await api.getTraktStatus())
+      const [trakt, tmdb] = await Promise.all([api.getTraktStatus(), api.getTmdbSettings()])
+      setTraktStatus(trakt)
+      setTmdbStatus(tmdb)
     } catch (err) {
       setTraktError(err instanceof Error && err.message.toLowerCase().includes('invalid')
         ? 'Incorrect owner password.'
@@ -109,6 +123,38 @@ export function Configure({ navigate }: ConfigureProps) {
       setTraktError(err instanceof Error ? err.message : 'Unable to disconnect Trakt.')
     } finally {
       setTraktBusy(false)
+    }
+  }
+
+  async function saveTmdbKey(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setTmdbBusy(true)
+    setTmdbError('')
+    setTmdbMessage('')
+    try {
+      const status = await api.saveTmdbKey(tmdbKey)
+      setTmdbStatus(status)
+      setTmdbKey('')
+      setTmdbMessage('TMDB API key saved. Ratings will refresh as metadata loads.')
+    } catch (err) {
+      setTmdbError(err instanceof Error ? err.message : 'Unable to save the TMDB API key.')
+    } finally {
+      setTmdbBusy(false)
+    }
+  }
+
+  async function removeTmdbKey() {
+    setTmdbBusy(true)
+    setTmdbError('')
+    setTmdbMessage('')
+    try {
+      const status = await api.removeTmdbKey()
+      setTmdbStatus(status)
+      setTmdbMessage('Stored TMDB API key removed.')
+    } catch (err) {
+      setTmdbError(err instanceof Error ? err.message : 'Unable to remove the TMDB API key.')
+    } finally {
+      setTmdbBusy(false)
     }
   }
 
@@ -256,6 +302,56 @@ export function Configure({ navigate }: ConfigureProps) {
           ) : <p className="muted">Loading Trakt status…</p>}
           {traktMessage && <p className="trakt-message" role="status">{traktMessage}</p>}
           {traktError && <p className="form-error" role="alert">{traktError}</p>}
+        </section>
+
+        <section className="tmdb-section" aria-labelledby="tmdb-heading">
+          <span className="eyebrow">METADATA &amp; RATINGS</span>
+          <h2 id="tmdb-heading">TMDB ratings</h2>
+          <p>Add a TMDB API key to show ratings for movies, series, and episodes. The same key enables episode artwork and air dates.</p>
+
+          {!traktUnlocked ? (
+            <p className="muted">Unlock owner settings above to manage TMDB ratings.</p>
+          ) : tmdbStatus ? (
+            <div className="tmdb-account-status">
+              <p className="trakt-connection-line">
+                <span className={`status-dot${tmdbStatus.configured ? '' : ' status-dot-off'}`} />
+                {tmdbStatus.source === 'settings' && 'TMDB API key saved'}
+                {tmdbStatus.source === 'environment' && 'Using TMDB_API_KEY from environment'}
+                {!tmdbStatus.configured && 'TMDB is not configured'}
+              </p>
+              <p className="muted">
+                {tmdbStatus.configured
+                  ? 'Ratings appear for titles and episodes as metadata is refreshed.'
+                  : 'Create a TMDB API key and paste it below to enable ratings.'}
+              </p>
+              <form className="stacked-form tmdb-key-form" onSubmit={saveTmdbKey}>
+                <label htmlFor="tmdb-api-key">TMDB API key (v3)</label>
+                <input
+                  id="tmdb-api-key"
+                  type="password"
+                  autoComplete="off"
+                  value={tmdbKey}
+                  onChange={(event) => setTmdbKey(event.target.value)}
+                  placeholder={tmdbStatus.source === 'settings' ? 'Enter a replacement key' : 'Enter your TMDB API key'}
+                />
+                <div className="trakt-actions">
+                  <button className="button button-primary" disabled={tmdbBusy || !tmdbKey.trim()}>
+                    {tmdbBusy ? 'Saving…' : tmdbStatus.source === 'settings' ? 'Replace key' : 'Save key'}
+                  </button>
+                  {tmdbStatus.source === 'settings' && (
+                    <button className="text-button trakt-disconnect" type="button" onClick={removeTmdbKey} disabled={tmdbBusy}>
+                      Remove saved key
+                    </button>
+                  )}
+                  <a className="text-link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">
+                    Get a TMDB API key
+                  </a>
+                </div>
+              </form>
+            </div>
+          ) : <p className="muted">Loading TMDB settings…</p>}
+          {tmdbMessage && <p className="trakt-message" role="status">{tmdbMessage}</p>}
+          {tmdbError && <p className="form-error" role="alert">{tmdbError}</p>}
         </section>
       </section>
       <footer className="site-footer"><span>Traktio tracking settings</span><span>Keep your owner password private.</span></footer>
