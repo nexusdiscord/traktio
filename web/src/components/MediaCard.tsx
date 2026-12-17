@@ -22,23 +22,29 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
           ? <img className="media-art-image" src={artwork} alt="" loading="lazy" />
           : <span className="media-art-fallback">{item.name.slice(0, 1).toUpperCase()}</span>}
         <span className="media-art-shade" aria-hidden="true" />
-        {poster && <img className="media-poster" src={poster} alt="" loading="lazy" />}
-        <RatingBadge rating={item.rating} />
-        {item.state === 'watched' && <span className="watched-badge">✓ Watched</span>}
+        <div className="media-art-overlay">
+          {poster && <img className="media-art-poster" src={poster} alt="" loading="lazy" />}
+          <div className="media-art-info">
+            <div className="media-art-labels">
+              <span className="media-card-type">{item.type === 'series' ? 'SERIES' : 'MOVIE'}</span>
+              {item.state === 'watched' && <span className="media-watched-badge">✓ Watched</span>}
+            </div>
+            <div className="media-title-line">
+              <h3>{item.name}</h3>
+              <RatingBadge rating={item.rating} />
+            </div>
+            <div className="media-episode-line">
+              <p className="media-episode">
+                {item.type === 'series' && item.season !== null && item.episode !== null
+                  ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
+                  : item.state === 'watched' ? 'Watched' : 'Movie'}
+              </p>
+              <RatingBadge rating={item.type === 'series' ? item.episodeRating : null} />
+            </div>
+          </div>
+        </div>
       </div>
       <div className="media-card-copy">
-        <div className="media-title-line">
-          <h3>{item.name}</h3>
-          <span className="media-card-type">{item.type === 'series' ? 'SERIES' : 'MOVIE'}</span>
-        </div>
-        <div className="media-episode-line">
-          <p className="media-episode">
-            {item.type === 'series' && item.season !== null && item.episode !== null
-              ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
-              : item.state === 'watched' ? 'Watched' : 'Movie'}
-          </p>
-          <RatingBadge rating={item.type === 'series' ? item.episodeRating : null} />
-        </div>
         {airing && item.nextEpisode && (
           <p className="media-next-air">
             <strong>{airing}</strong>
