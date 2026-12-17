@@ -92,6 +92,16 @@ describe('metadata service', () => {
         airDate: '2026-12-08',
         stillUrl: null,
       },
+      details: {
+        overview: 'Cached synopsis.',
+        genres: ['Comedy'],
+        runtime: 22,
+        releaseDate: '2007-09-24',
+        directors: ['Chuck Lorre'],
+        cast: [],
+        productionCompanies: [],
+        productionCountries: [],
+      },
     }
     upsertItem(db, old)
     const fresh = fetched(now.toISOString())
@@ -102,6 +112,7 @@ describe('metadata service', () => {
       rating: 8.2,
       videos: [{ ...fresh.videos![0], stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg', rating: 7.5 }],
       nextEpisode: old.nextEpisode,
+      details: old.details,
     })
   })
 

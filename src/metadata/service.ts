@@ -63,6 +63,9 @@ function preserveCachedEnrichment(fetched: MetaInfo, cached: CachedMeta | null):
     ...(fetched.rating == null && cached.rating != null
       ? { rating: cached.rating }
       : {}),
+    ...(fetched.details == null && cached.details != null
+      ? { details: cached.details }
+      : {}),
   }
 }
 
