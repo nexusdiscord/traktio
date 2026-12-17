@@ -680,4 +680,38 @@ describe('watch history API', () => {
     expect(res.status).toBe(200)
     expect(ensured).toEqual(['movie:tt-movie'])
   })
+
+  it('returns cached title details only when a TMDB key is configured', async () => {
+    const { db, agent, deps } = await setup()
+    const details = {
+      overview: 'Detailed movie overview.',
+      genres: ['Drama'],
+      runtime: 128,
+      releaseDate: '2026-03-04',
+      directors: ['Jane Director'],
+      cast: [{ name: 'Lead Actor', character: 'Hero', profileUrl: 'https://image.tmdb.org/t/p/w185/lead.jpg' }],
+      productionCompanies: [{ name: 'Example Studio', logoUrl: null }],
+      productionCountries: ['France'],
+    }
+    upsertItem(db, {
+      metaId: 'tt-movie',
+      type: 'movie',
+      name: 'Detailed Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      rating: 7.3,
+      tmdbCheckedAt: timestamp,
+      fetchedAt: timestamp,
+      details,
+    })
+
+    const withoutKey = await agent.get('/api/items/movie/tt-movie')
+    expect(withoutKey.body.item.details).toBeNull()
+
+    deps.config.tmdbApiKey = 'TMDB-KEY-SENTINEL'
+    const withKey = await agent.get('/api/items/movie/tt-movie')
+    expect(withKey.body.item.details).toEqual(details)
+  })
 })

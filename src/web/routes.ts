@@ -524,6 +524,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         background: cached?.background ?? null,
         releaseInfo: cached?.releaseInfo ?? null,
         rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
+        details: tmdbKeyAvailable ? cached?.details ?? null : null,
         nextEpisode: cached?.nextEpisode ?? null,
         ...(markedState ? {
           state: markedState,

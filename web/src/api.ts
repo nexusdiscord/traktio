@@ -98,6 +98,28 @@ export interface NextEpisode {
   stillUrl: string | null
 }
 
+export interface ItemCastMember {
+  name: string
+  character: string | null
+  profileUrl: string | null
+}
+
+export interface ItemProductionCompany {
+  name: string
+  logoUrl: string | null
+}
+
+export interface ItemDetails {
+  overview: string | null
+  genres: string[]
+  runtime: number | null
+  releaseDate: string | null
+  directors: string[]
+  cast: ItemCastMember[]
+  productionCompanies: ItemProductionCompany[]
+  productionCountries: string[]
+}
+
 export interface ItemResponse {
   item: {
     metaId: string
@@ -107,6 +129,7 @@ export interface ItemResponse {
     background: string | null
     releaseInfo: string | null
     rating: number | null
+    details?: ItemDetails | null
     nextEpisode?: NextEpisode | null
     state?: 'in_progress' | 'watched'
     updatedAt?: string
