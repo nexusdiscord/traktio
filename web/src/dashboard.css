@@ -100,7 +100,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .media-card:hover .media-art > .media-art-image { transform: scale(1.055); }
 .media-art-shade { position: absolute; inset: 0; background: linear-gradient(90deg, transparent 22%, rgba(0, 0, 0, .74)), linear-gradient(0deg, rgba(0, 0, 0, .5), transparent 55%); }
 .media-art-overlay { position: absolute; inset: 0; z-index: 1; display: flex; align-items: flex-end; gap: 10px; padding: 10px; }
-.media-art-poster { flex: 0 0 auto; align-self: flex-end; height: 82%; width: auto; aspect-ratio: 2 / 3; object-fit: cover; box-shadow: 0 6px 18px rgba(0, 0, 0, .65); }
+.media-art-poster { flex: 0 0 auto; align-self: flex-end; width: 52px; height: 78px; object-fit: cover; box-shadow: 0 6px 18px rgba(0, 0, 0, .65); }
 .media-art-info { flex: 1; min-width: 0; display: grid; align-content: end; gap: 4px; }
 .media-art-labels { display: flex; align-items: center; gap: 6px; }
 .media-watched-badge { padding: 3px 6px; background: #e50914; color: #fff; font-size: 8px; font-weight: 700; line-height: 1; }
@@ -233,7 +233,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   .media-grid { margin-right: -22px; padding-right: 22px; }
   .media-card { flex-basis: min(67vw, 285px); }
   .recent-row { grid-template-columns: 46px minmax(0, 1fr); gap: 13px; }
-  .recent-poster { width: 46px; height: 69px; }
+  .recent-poster, .media-art-poster { width: 46px; height: 69px; }
   .recent-status { display: none; }
   .site-footer { margin-inline: 22px; }
 }
@@ -252,7 +252,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   .media-card { flex-basis: 74vw; }
   .media-title-line h3 { font-size: 13px; }
   .recent-row { grid-template-columns: 42px minmax(0, 1fr); gap: 11px; }
-  .recent-poster { width: 42px; height: 63px; }
+  .recent-poster, .media-art-poster { width: 42px; height: 63px; }
   .recent-copy strong { font-size: 12px; }
   .recent-copy small { font-size: 10px; }
   .site-footer { margin: 20px 17px 0; }
