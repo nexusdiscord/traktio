@@ -173,12 +173,20 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .recent-copy .recent-airing { color: #ffe07a; }
 .recent-copy .dashboard-progress { max-width: 290px; height: 3px; margin: 2px 0; }
 .recent-status { align-self: center; color: #bbb; font-size: 11px; text-align: right; }
-.recent-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+.recent-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
 .recent-page-summary { color: #999; font-size: 11px; }
-.recent-page-actions { display: flex; gap: 8px; }
+.recent-page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.recent-page-actions .recent-page-button { margin-right: 2px; }
 .recent-page-button { padding: 7px 12px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 4px; background: transparent; color: #eee; font: 600 11px Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
 .recent-page-button:not(:disabled):hover { background: rgba(255, 255, 255, .08); }
 .recent-page-button:disabled { opacity: .4; cursor: default; }
+.recent-page-number { min-width: 30px; height: 30px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 4px; background: transparent; color: #eee; font: 600 11px Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+.recent-page-number:not(:disabled):hover { background: rgba(255, 255, 255, .08); }
+.recent-page-number:disabled { opacity: .5; cursor: default; }
+.recent-page-number.is-current { display: inline-grid; place-items: center; border-color: #fff; background: rgba(255, 255, 255, .16); color: #fff; }
+.recent-page-ellipsis { color: #777; padding: 0 1px; font-size: 11px; }
+.recent-page-jump { display: flex; align-items: center; gap: 6px; color: #999; font-size: 11px; }
+.recent-page-jump input { width: 58px; padding: 6px 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 4px; background: rgba(255, 255, 255, .05); color: #fff; font: 600 11px Inter, ui-sans-serif, system-ui, sans-serif; }
 .site-footer { margin: 26px clamp(22px, 5vw, 76px) 0; padding: 18px 0; border-color: rgba(255,255,255,.12); color: #777; font-size: 11px; }
 .dashboard-error { margin: 12px clamp(22px, 5vw, 76px); color: #ff8c8c; }
 

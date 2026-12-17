@@ -9,6 +9,7 @@ import {
   formatTimeAgo,
   formatRating,
   groupHistoryByDay,
+  paginationPages,
   progressPercent,
 } from '../../web/src/dashboard'
 import type { HistoryItem } from '../../web/src/api'
@@ -89,6 +90,13 @@ describe('dashboard presentation helpers', () => {
     expect(progressPercent(-1, 4)).toBe(0)
     expect(progressPercent(8, 4)).toBe(100)
     expect(progressPercent(1, 0)).toBe(0)
+  })
+
+  it('menyusun nomor halaman dengan elipsis di sekitar halaman aktif', () => {
+    expect(paginationPages(1, 5)).toEqual([1, 2, 3, 4, 5])
+    expect(paginationPages(1, 10)).toEqual([1, 2, 3, 4, 5, null, 10])
+    expect(paginationPages(5, 10)).toEqual([1, null, 4, 5, 6, null, 10])
+    expect(paginationPages(10, 10)).toEqual([1, null, 6, 7, 8, 9, 10])
   })
 
   it('memformat rating TMDB satu desimal dan menolak nilai tidak valid', () => {

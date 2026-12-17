@@ -4,7 +4,7 @@ import {
   PasswordRequiredError,
   type HistoryItem,
 } from '../api'
-import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, recentActivityArtwork } from '../dashboard'
+import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, paginationPages, recentActivityArtwork } from '../dashboard'
 import { EpisodeList } from '../components/EpisodeList'
 import { MediaCard } from '../components/MediaCard'
 import { ProgressBar } from '../components/ProgressBar'
@@ -20,6 +20,7 @@ export function Dashboard({ navigate }: DashboardProps) {
   const [continueItems, setContinueItems] = useState<HistoryItem[]>([])
   const [recentItems, setRecentItems] = useState<HistoryItem[]>([])
   const [recentPage, setRecentPage] = useState(1)
+  const [recentPageInput, setRecentPageInput] = useState('1')
   const [recentTotalPages, setRecentTotalPages] = useState(1)
   const [recentTotal, setRecentTotal] = useState(0)
   const [recentPaging, setRecentPaging] = useState(false)
@@ -59,6 +60,7 @@ export function Dashboard({ navigate }: DashboardProps) {
         setContinueItems(continuing.items)
         setRecentItems(recent.items)
         setRecentPage(recent.page)
+        setRecentPageInput(String(recent.page))
         setRecentTotalPages(recent.totalPages)
         setRecentTotal(recent.total)
         setToday(continuing.today)
@@ -111,9 +113,11 @@ export function Dashboard({ navigate }: DashboardProps) {
       const recent = await api.getHistory('recent', page, RECENT_PAGE_SIZE)
       setRecentItems(recent.items)
       setRecentPage(recent.page)
+      setRecentPageInput(String(recent.page))
       setRecentTotalPages(recent.totalPages)
       setRecentTotal(recent.total)
     } catch (err) {
+      setRecentPageInput(String(recentPage))
       if (err instanceof PasswordRequiredError) {
         setLocked(true)
       } else {
@@ -122,6 +126,16 @@ export function Dashboard({ navigate }: DashboardProps) {
     } finally {
       setRecentPaging(false)
     }
+  }
+
+  function jumpToRecentPage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const page = Number(recentPageInput)
+    if (!Number.isInteger(page) || page < 1 || page > recentTotalPages) {
+      setRecentPageInput(String(recentPage))
+      return
+    }
+    void goToRecentPage(page)
   }
 
   const recentGroups = groupHistoryByDay(recentItems)
@@ -313,6 +327,22 @@ export function Dashboard({ navigate }: DashboardProps) {
               >
                 Previous
               </button>
+              {paginationPages(recentPage, recentTotalPages).map((page, index) => page === null ? (
+                <span className="recent-page-ellipsis" key={`ellipsis-${index}`} aria-hidden="true">…</span>
+              ) : page === recentPage ? (
+                <span className="recent-page-number is-current" key={page} aria-current="page">{page}</span>
+              ) : (
+                <button
+                  className="recent-page-number"
+                  type="button"
+                  key={page}
+                  onClick={() => goToRecentPage(page)}
+                  disabled={recentPaging}
+                  aria-label={`Go to page ${page}`}
+                >
+                  {page}
+                </button>
+              ))}
               <button
                 className="recent-page-button"
                 type="button"
@@ -322,6 +352,19 @@ export function Dashboard({ navigate }: DashboardProps) {
                 Next
               </button>
             </div>
+            <form className="recent-page-jump" onSubmit={jumpToRecentPage}>
+              <label htmlFor="recent-page-input">Go to page</label>
+              <input
+                id="recent-page-input"
+                type="number"
+                min={1}
+                max={recentTotalPages}
+                value={recentPageInput}
+                onChange={(event) => setRecentPageInput(event.target.value)}
+                disabled={recentPaging}
+              />
+              <button className="recent-page-button" type="submit" disabled={recentPaging}>Go</button>
+            </form>
           </nav>
         )}
       </section>
