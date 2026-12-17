@@ -160,7 +160,7 @@ export function listContinueWatching(
 export function listRecent(
   db: Database,
   tokenId: number,
-  limit = 100,
+  limit: number | null = 100,
 ): ContinueItem[] {
   const rows = db.query(`
     SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, state, updated_at,
@@ -172,7 +172,7 @@ export function listRecent(
     ) WHERE rn = 1
     ORDER BY updated_at DESC
     LIMIT @limit
-  `).all({ '@tokenId': tokenId, '@limit': limit }) as ContinueDbRow[]
+  `).all({ '@tokenId': tokenId, '@limit': limit ?? -1 }) as ContinueDbRow[]
 
   return rows.map(toContinueItem)
 }

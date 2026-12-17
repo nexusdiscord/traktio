@@ -84,6 +84,10 @@ export interface HistoryItem {
 export interface HistoryResponse {
   today: string
   items: HistoryItem[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
 }
 
 export interface NextEpisode {
@@ -168,8 +172,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ password }),
     }),
-  getHistory: (filter: 'continue' | 'recent' = 'continue') =>
-    jsonRequest<HistoryResponse>(`/api/history?filter=${encodeURIComponent(filter)}`),
+  getHistory: (filter: 'continue' | 'recent' = 'continue', page?: number, limit?: number) => {
+    const params = new URLSearchParams({ filter })
+    if (page !== undefined) params.set('page', String(page))
+    if (limit !== undefined) params.set('limit', String(limit))
+    return jsonRequest<HistoryResponse>(`/api/history?${params.toString()}`)
+  },
   getItem: (type: 'movie' | 'series', id: string) =>
     jsonRequest<ItemResponse>(`/api/items/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
 }

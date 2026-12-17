@@ -14,9 +14,15 @@ interface DashboardProps {
   navigate: (path: string) => void
 }
 
+const RECENT_PAGE_SIZE = 20
+
 export function Dashboard({ navigate }: DashboardProps) {
   const [continueItems, setContinueItems] = useState<HistoryItem[]>([])
   const [recentItems, setRecentItems] = useState<HistoryItem[]>([])
+  const [recentPage, setRecentPage] = useState(1)
+  const [recentTotalPages, setRecentTotalPages] = useState(1)
+  const [recentTotal, setRecentTotal] = useState(0)
+  const [recentPaging, setRecentPaging] = useState(false)
   const [today, setToday] = useState('')
   const [selected, setSelected] = useState<HistoryItem | null>(null)
   const [loading, setLoading] = useState(true)
@@ -47,11 +53,14 @@ export function Dashboard({ navigate }: DashboardProps) {
         if (active) setPublicDashboard(session.public)
         const [continuing, recent] = await Promise.all([
           api.getHistory('continue'),
-          api.getHistory('recent'),
+          api.getHistory('recent', 1, RECENT_PAGE_SIZE),
         ])
         if (!active) return
         setContinueItems(continuing.items)
         setRecentItems(recent.items)
+        setRecentPage(recent.page)
+        setRecentTotalPages(recent.totalPages)
+        setRecentTotal(recent.total)
         setToday(continuing.today)
         setLocked(false)
         setError('')
@@ -91,6 +100,27 @@ export function Dashboard({ navigate }: DashboardProps) {
         : err instanceof Error ? err.message : 'Unable to verify your password.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function goToRecentPage(page: number) {
+    if (recentPaging || page < 1 || page > recentTotalPages) return
+    setRecentPaging(true)
+    setError('')
+    try {
+      const recent = await api.getHistory('recent', page, RECENT_PAGE_SIZE)
+      setRecentItems(recent.items)
+      setRecentPage(recent.page)
+      setRecentTotalPages(recent.totalPages)
+      setRecentTotal(recent.total)
+    } catch (err) {
+      if (err instanceof PasswordRequiredError) {
+        setLocked(true)
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to load recent activity.')
+      }
+    } finally {
+      setRecentPaging(false)
     }
   }
 
@@ -193,6 +223,7 @@ export function Dashboard({ navigate }: DashboardProps) {
             <span className="card-kicker">RECENT ACTIVITY</span>
             <h2>Recent activity</h2>
           </div>
+          <span className="section-count">{recentTotal} {recentTotal === 1 ? 'title' : 'titles'}</span>
         </div>
 
         {!loading && recentGroups.length === 0 ? (
@@ -268,6 +299,30 @@ export function Dashboard({ navigate }: DashboardProps) {
               </section>
             ))}
           </div>
+        )}
+
+        {recentTotalPages > 1 && (
+          <nav className="recent-pagination" aria-label="Recent activity pages">
+            <span className="recent-page-summary">Page {recentPage} of {recentTotalPages}</span>
+            <div className="recent-page-actions">
+              <button
+                className="recent-page-button"
+                type="button"
+                onClick={() => goToRecentPage(recentPage - 1)}
+                disabled={recentPaging || recentPage <= 1}
+              >
+                Previous
+              </button>
+              <button
+                className="recent-page-button"
+                type="button"
+                onClick={() => goToRecentPage(recentPage + 1)}
+                disabled={recentPaging || recentPage >= recentTotalPages}
+              >
+                Next
+              </button>
+            </div>
+          </nav>
         )}
       </section>
 

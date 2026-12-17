@@ -462,6 +462,42 @@ describe('watch history API', () => {
     })
   })
 
+  it('membagi Recent activity ke halaman tanpa kehilangan history', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
+    for (let i = 0; i < 5; i++) {
+      upsertProgress(db, row(identity.tokenId, `tt-page-${i}`, `tt-page-${i}`, {
+        type: 'movie',
+        updatedAt: new Date(Date.parse(timestamp) + i * 1000).toISOString(),
+      }))
+    }
+    setMetaMark(db, identity.tokenId, 'tt-marked', 'watched', '2026-11-19T10:01:00.000Z')
+
+    const first = await agent.get('/api/history?filter=recent&limit=2&page=1')
+    const second = await agent.get('/api/history?filter=recent&limit=2&page=2')
+    const third = await agent.get('/api/history?filter=recent&limit=2&page=3')
+    const last = await agent.get('/api/history?filter=recent&limit=2&page=99')
+
+    expect(first.status).toBe(200)
+    expect(first.body).toMatchObject({ page: 1, pageSize: 2, total: 6, totalPages: 3 })
+    expect(first.body.items.map((item: { metaId: string }) => item.metaId))
+      .toEqual(['tt-marked', 'tt-page-4'])
+    expect(second.body.items.map((item: { metaId: string }) => item.metaId))
+      .toEqual(['tt-page-3', 'tt-page-2'])
+    expect(third.body.items.map((item: { metaId: string }) => item.metaId))
+      .toEqual(['tt-page-1', 'tt-page-0'])
+    expect(last.body).toMatchObject({ page: 3, items: third.body.items })
+  })
+
+  it('menolak nomor halaman Recent yang tidak valid', async () => {
+    const { agent } = await setup()
+
+    const res = await agent.get('/api/history?filter=recent&page=0')
+
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ error: 'invalid query' })
+  })
+
   it('membatasi limit history maksimum 100', async () => {
     const { agent } = await setup()
 

@@ -77,6 +77,19 @@ describe('web API client', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('/api/items/series/kitsu%3A4646')
   })
 
+  it('includes paging parameters for Recent activity pages', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.getHistory('recent', 2, 20)
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/history?filter=recent&page=2&limit=20')
+  })
+
   it('reads, saves, and removes TMDB API key settings', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

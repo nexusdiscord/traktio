@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db/tokens'
 import { clearTmdbChecks, getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
-import { getProgress, listContinueWatching, listItemProgress, listRecent } from '../db/progress'
+import { getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
 import {
   getEffectiveTmdbApiKey,
   getTmdbKeyStatus,
@@ -45,6 +45,7 @@ const tmdbKeyBodySchema = z.object({
 }).strict()
 const historyQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  page: z.coerce.number().int().min(1).default(1),
 })
 // Continue is a fixed-size shelf; Recent can page deeper.
 const CONTINUE_LIMIT_MAX = 50
@@ -280,25 +281,97 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const limit = filter === 'continue'
       ? Math.min(query.data.limit, CONTINUE_LIMIT_MAX)
       : query.data.limit
-    const rows = filter === 'recent'
-      ? listRecent(deps.db, tokenId, limit)
-      : listContinueWatching(deps.db, tokenId, limit)
+    let page = filter === 'continue' ? 1 : query.data.page
+    let total = 0
+    let totalPages = 1
+    let entries: Array<{
+      metaId: string
+      type: MediaType
+      row: ContinueItem | null
+      mark?: { state: 'watched' | 'unwatched'; updatedAt: string }
+      updatedAt: string
+    }>
+
+    if (filter === 'recent') {
+      const entriesById = new Map<string, (typeof entries)[number]>()
+      for (const row of listRecent(deps.db, tokenId, null)) {
+        entriesById.set(row.metaId, {
+          metaId: row.metaId,
+          type: row.type,
+          row,
+          updatedAt: row.updatedAt,
+        })
+      }
+      for (const mark of listMetaMarks(deps.db, tokenId)) {
+        const existing = entriesById.get(mark.metaId)
+        if (existing && existing.updatedAt > mark.updatedAt) continue
+        const cached = getItem(deps.db, mark.metaId)
+        entriesById.set(mark.metaId, {
+          metaId: mark.metaId,
+          type: existing?.type ?? cached?.type ?? 'series',
+          row: existing?.row ?? null,
+          mark: { state: mark.state, updatedAt: mark.updatedAt },
+          updatedAt: mark.updatedAt,
+        })
+      }
+      const all = [...entriesById.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      total = all.length
+      totalPages = Math.max(1, Math.ceil(total / limit))
+      page = Math.min(page, totalPages)
+      entries = all.slice((page - 1) * limit, page * limit)
+    } else {
+      const rows = listContinueWatching(deps.db, tokenId, limit)
+      total = rows.length
+      entries = rows.map((row) => ({
+        metaId: row.metaId,
+        type: row.type,
+        row,
+        updatedAt: row.updatedAt,
+      }))
+    }
+
     const tmdbKeyAvailable = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey) !== null
-    const metadataRows = [...new Map(rows.map((row) => [`${row.type}:${row.metaId}`, row])).values()]
-      .filter((row) => {
-        const cached = deps.metadata.getCached(row.metaId)
+    const metadataRows = [...new Map(entries.map((entry) => [`${entry.type}:${entry.metaId}`, entry])).values()]
+      .filter((entry) => {
+        const cached = deps.metadata.getCached(entry.metaId)
         if (!cached || !cached.poster) return true
-        return !cached.tmdbCheckedAt && (row.type === 'series' || tmdbKeyAvailable)
+        return !cached.tmdbCheckedAt && (entry.type === 'series' || tmdbKeyAvailable)
       })
     let metadataIndex = 0
     await Promise.all(Array.from({ length: Math.min(4, metadataRows.length) }, async () => {
       while (metadataIndex < metadataRows.length) {
-        const row = metadataRows[metadataIndex++]
-        if (row) await deps.metadata.ensure(row.type, row.metaId)
+        const entry = metadataRows[metadataIndex++]
+        if (entry) await deps.metadata.ensure(entry.type, entry.metaId)
       }
     }))
-    const items = rows.map((row) => {
-      const cached = getItem(deps.db, row.metaId)
+    const items = entries.map((entry) => {
+      const cached = getItem(deps.db, entry.metaId)
+      if (entry.mark) {
+        return {
+          metaId: entry.metaId,
+          type: entry.type,
+          name: cached?.name ?? entry.metaId,
+          poster: cached?.poster ?? null,
+          background: cached?.background ?? null,
+          rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
+          episodeStillUrl: null,
+          episodeRating: null,
+          nextEpisode: entry.type === 'series'
+            ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
+            : null,
+          season: null,
+          episode: null,
+          episodeTitle: null,
+          positionMs: 0,
+          durationMs: 0,
+          progressPercent: entry.mark.state === 'watched' ? 100 : 0,
+          progress: entry.mark.state === 'watched' ? 1 : 0,
+          state: entry.mark.state === 'watched' ? 'watched' as const : 'in_progress' as const,
+          updatedAt: entry.mark.updatedAt,
+          day: dayInTimeZone(entry.mark.updatedAt, deps.config.tz),
+        }
+      }
+      const row = entry.row!
       const currentVideo = row.type === 'series' && row.season !== null && row.episode !== null
         ? cached?.videos?.find((video) => video.season === row.season && video.episode === row.episode)
         : null
@@ -327,44 +400,14 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         day: dayInTimeZone(row.updatedAt, deps.config.tz),
       }
     })
-    if (filter === 'recent') {
-      for (const mark of listMetaMarks(deps.db, tokenId)) {
-        const index = items.findIndex((item) => item.metaId === mark.metaId)
-        const existing = index >= 0 ? items[index] : null
-        if (existing && existing.updatedAt > mark.updatedAt) continue
-        const cached = getItem(deps.db, mark.metaId)
-        const markedItem = {
-          metaId: mark.metaId,
-          type: existing?.type ?? cached?.type ?? 'series',
-          name: cached?.name ?? mark.metaId,
-          poster: cached?.poster ?? null,
-          background: cached?.background ?? null,
-          rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
-          episodeStillUrl: null,
-          episodeRating: null,
-          nextEpisode: (existing?.type ?? cached?.type) === 'series'
-            ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
-            : null,
-          season: null,
-          episode: null,
-          episodeTitle: null,
-          positionMs: 0,
-          durationMs: 0,
-          progressPercent: mark.state === 'watched' ? 100 : 0,
-          progress: mark.state === 'watched' ? 1 : 0,
-          state: mark.state === 'watched' ? 'watched' as const : 'in_progress' as const,
-          updatedAt: mark.updatedAt,
-          day: dayInTimeZone(mark.updatedAt, deps.config.tz),
-        }
-        if (existing) items[index] = markedItem
-        else items.push(markedItem)
-      }
-      items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    }
 
     return c.json({
       today: dayInTimeZone(deps.clock().toISOString(), deps.config.tz),
-      items: items.slice(0, limit),
+      items,
+      page,
+      pageSize: limit,
+      total,
+      totalPages,
     })
   })
 
