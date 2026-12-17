@@ -19,6 +19,28 @@ export interface NextEpisode {
   stillUrl: string | null
 }
 
+export interface MetaCastMember {
+  name: string
+  character: string | null
+  profileUrl: string | null
+}
+
+export interface MetaProductionCompany {
+  name: string
+  logoUrl: string | null
+}
+
+export interface MetaDetails {
+  overview: string | null
+  genres: string[]
+  runtime: number | null
+  releaseDate: string | null
+  directors: string[]
+  cast: MetaCastMember[]
+  productionCompanies: MetaProductionCompany[]
+  productionCountries: string[]
+}
+
 export interface MetaInfo {
   metaId: string
   type: MediaType
@@ -30,6 +52,7 @@ export interface MetaInfo {
   nextEpisode?: NextEpisode | null
   tmdbCheckedAt?: string | null
   rating?: number | null
+  details?: MetaDetails | null
   fetchedAt: string
 }
 

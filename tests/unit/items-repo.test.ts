@@ -52,4 +52,23 @@ describe('items repository', () => {
   it('mengembalikan null jika cache tidak ada', () => {
     expect(getItem(db, 'tt-missing')).toBeNull()
   })
+
+  it('menyimpan dan mengambil detail judul', () => {
+    const withDetails: CachedMeta = {
+      ...item,
+      details: {
+        overview: 'A synopsis.',
+        genres: ['Comedy'],
+        runtime: 22,
+        releaseDate: '2007-09-24',
+        directors: ['Chuck Lorre'],
+        cast: [{ name: 'Jim Parsons', character: 'Sheldon Cooper', profileUrl: 'https://image.tmdb.org/t/p/w185/actor.jpg' }],
+        productionCompanies: [{ name: 'Warner Bros. Television', logoUrl: null }],
+        productionCountries: ['United States of America'],
+      },
+    }
+    upsertItem(db, withDetails)
+
+    expect(getItem(db, withDetails.metaId)).toEqual(withDetails)
+  })
 })

@@ -32,7 +32,8 @@ describe('migrate', () => {
     expect(tables).toEqual(expect.arrayContaining(['tokens', 'items', 'progress', 'library_items', 'meta_marks', 'events', 'trakt_account', 'app_settings']))
     const itemColumns = db.query('PRAGMA table_info(items)').all() as Array<{ name: string; notnull: number }>
     expect(itemColumns.find((column) => column.name === 'rating')).toMatchObject({ notnull: 0 })
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(5)
+    expect(itemColumns.find((column) => column.name === 'details_json')).toMatchObject({ notnull: 0 })
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(6)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {
@@ -52,9 +53,10 @@ describe('migrate', () => {
 
     await migrate(db)
 
-    expect(db.query('SELECT meta_id, rating, tmdb_checked_at FROM items').get()).toEqual({
+    expect(db.query('SELECT meta_id, rating, details_json, tmdb_checked_at FROM items').get()).toEqual({
       meta_id: 'tt-rated',
       rating: null,
+      details_json: null,
       tmdb_checked_at: null,
     })
   })
