@@ -41,6 +41,7 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
               </p>
               <RatingBadge rating={item.type === 'series' ? item.episodeRating : null} />
             </div>
+            <ProgressBar value={Math.round(item.progress * 100)} label={`Progress for ${item.name}`} />
           </div>
         </div>
       </div>
@@ -52,7 +53,6 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
               {item.nextEpisode.title ? ` · ${item.nextEpisode.title}` : ''}</span>
           </p>
         )}
-        <ProgressBar value={Math.round(item.progress * 100)} label={`Progress for ${item.name}`} />
         <span className="media-card-meta">
           {item.state === 'watched' ? 'Watched' :
             `${Math.round(item.progress * 100)}% complete`}
