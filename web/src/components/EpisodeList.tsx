@@ -19,7 +19,7 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
     api.getItem(type, id)
       .then((result) => { if (active) setData(result) })
       .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : 'Unable to load episode details.')
+        if (active) setError(err instanceof Error ? err.message : 'Unable to load details.')
       })
     return () => { active = false }
   }, [type, id])
@@ -32,18 +32,110 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose])
 
+  const details = data?.item.details ?? null
+
   return (
     <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <section className="episode-dialog" role="dialog" aria-modal="true" aria-label="Watch progress details">
+      <section className="episode-dialog" role="dialog" aria-modal="true" aria-label="Title details">
         <button className="dialog-close" aria-label="Close" onClick={onClose}>×</button>
         {data ? (
           <>
-            <span className="card-kicker">{type === 'series' ? 'SERIES PROGRESS' : 'MOVIE PROGRESS'}</span>
+            <span className="card-kicker">{type === 'series' ? 'SERIES DETAILS' : 'MOVIE DETAILS'}</span>
             <div className="dialog-title-line">
               <h2>{data.item.name}</h2>
               <RatingBadge rating={data.item.rating} />
             </div>
             {data.item.releaseInfo && <p className="dialog-subtitle">{data.item.releaseInfo}</p>}
+            {details && (
+              <>
+                {details.overview && <p className="detail-overview">{details.overview}</p>}
+                {(details.genres.length > 0 || details.runtime !== null || details.releaseDate !== null || details.directors.length > 0) && (
+                  <dl className="detail-facts">
+                    {details.genres.length > 0 && (
+                      <div>
+                        <dt>Genres</dt>
+                        <dd>{details.genres.join(', ')}</dd>
+                      </div>
+                    )}
+                    {details.runtime !== null && (
+                      <div>
+                        <dt>Runtime</dt>
+                        <dd>{details.runtime} min</dd>
+                      </div>
+                    )}
+                    {details.releaseDate !== null && (
+                      <div>
+                        <dt>Released</dt>
+                        <dd>{details.releaseDate}</dd>
+                      </div>
+                    )}
+                    {details.directors.length > 0 && (
+                      <div>
+                        <dt>{type === 'series' ? 'Created by' : 'Directed by'}</dt>
+                        <dd>{details.directors.join(', ')}</dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
+                {details.cast.length > 0 && (
+                  <section className="detail-section">
+                    <h3>Cast</h3>
+                    <div className="detail-cast">
+                      {details.cast.map((member, index) => (
+                        <article className="detail-cast-member" key={`${member.name}-${index}`}>
+                          <div className="detail-cast-photo">
+                            <span aria-hidden="true">{member.name.slice(0, 1).toUpperCase()}</span>
+                            {member.profileUrl && (
+                              <img
+                                src={member.profileUrl}
+                                alt=""
+                                loading="lazy"
+                                onError={(event) => { event.currentTarget.hidden = true }}
+                              />
+                            )}
+                          </div>
+                          <strong>{member.name}</strong>
+                          {member.character && <small>{member.character}</small>}
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                {(details.productionCompanies.length > 0 || details.productionCountries.length > 0) && (
+                  <section className="detail-section">
+                    <h3>Studio &amp; production</h3>
+                    {details.productionCompanies.length > 0 && (
+                      <div className="detail-production-group">
+                        <span className="detail-label">Production companies</span>
+                        <div className="detail-companies">
+                          {details.productionCompanies.map((company, index) => (
+                            <span className="detail-company" key={`${company.name}-${index}`}>
+                              {company.logoUrl && (
+                                <span className="detail-company-logo">
+                                  <img
+                                    src={company.logoUrl}
+                                    alt=""
+                                    loading="lazy"
+                                    onError={(event) => { event.currentTarget.hidden = true }}
+                                  />
+                                </span>
+                              )}
+                              <span>{company.name}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {details.productionCountries.length > 0 && (
+                      <div className="detail-production-group">
+                        <span className="detail-label">Production countries</span>
+                        <p>{details.productionCountries.join(', ')}</p>
+                      </div>
+                    )}
+                  </section>
+                )}
+              </>
+            )}
             {type === 'series' && data.episodes.length > 0 ? (
               <div className="episode-list">
                 {data.episodes.map((episode) => {
@@ -76,20 +168,22 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                   )
                 })}
               </div>
-            ) : data.item.state ? (
+            ) : type === 'series' ? (
               <p className="empty-inline">
-                {data.item.state === 'watched'
-                  ? 'This series is marked as watched. Episode progress will appear when metadata is available.'
-                  : 'This series is marked as unwatched.'}
+                {data.item.state
+                  ? data.item.state === 'watched'
+                    ? 'This series is marked as watched. Episode progress will appear when metadata is available.'
+                    : 'This series is marked as unwatched.'
+                  : 'No episode details are available for this title.'}
               </p>
-            ) : (
-              <p className="empty-inline">No episode details are available for this title.</p>
-            )}
+            ) : !details ? (
+              <p className="empty-inline">No additional details are available for this title.</p>
+            ) : null}
           </>
         ) : error ? (
           <p className="form-error" role="alert">{error}</p>
         ) : (
-          <div className="centered-state dialog-loading"><div className="spinner" /><p>Loading progress…</p></div>
+          <div className="centered-state dialog-loading"><div className="spinner" /><p>Loading details…</p></div>
         )}
       </section>
     </div>

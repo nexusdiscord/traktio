@@ -226,7 +226,7 @@ export function Dashboard({ navigate }: DashboardProps) {
                 key={`${item.type}-${item.metaId}`}
                 item={item}
                 today={today}
-                onClick={item.type === 'series' ? () => setSelected(item) : undefined}
+                onClick={() => setSelected(item)}
               />
             ))}
           </div>
@@ -258,8 +258,7 @@ export function Dashboard({ navigate }: DashboardProps) {
                       <button
                         className="recent-row"
                         key={`${item.type}-${item.metaId}`}
-                        onClick={item.type === 'series' ? () => setSelected(item) : undefined}
-                        disabled={item.type !== 'series'}
+                        onClick={() => setSelected(item)}
                       >
                         <span className="recent-poster">
                           <span className="recent-poster-fallback">{item.name.slice(0, 1)}</span>

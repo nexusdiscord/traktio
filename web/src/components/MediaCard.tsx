@@ -63,7 +63,7 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
   )
 
   if (onClick) {
-    return <button className="media-card" type="button" onClick={onClick} aria-label={`Show episode progress for ${item.name}`}>{contents}</button>
+    return <button className="media-card" type="button" onClick={onClick} aria-label={`Show details for ${item.name}`}>{contents}</button>
   }
   return <article className="media-card media-card-static">{contents}</article>
 }
