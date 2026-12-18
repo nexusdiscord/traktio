@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   api,
   PasswordRequiredError,
   type HistoryItem,
 } from '../api'
-import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, recentActivityArtwork } from '../dashboard'
+import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, paginationPages, recentActivityArtwork } from '../dashboard'
 import { EpisodeList } from '../components/EpisodeList'
 import { MediaCard } from '../components/MediaCard'
 import { ProgressBar } from '../components/ProgressBar'
@@ -13,15 +13,23 @@ interface DashboardProps {
   navigate: (path: string) => void
 }
 
+const RECENT_PAGE_SIZE = 20
+
 export function Dashboard({ navigate }: DashboardProps) {
   const [continueItems, setContinueItems] = useState<HistoryItem[]>([])
   const [recentItems, setRecentItems] = useState<HistoryItem[]>([])
+  const [recentPage, setRecentPage] = useState(1)
+  const [recentPageInput, setRecentPageInput] = useState('1')
+  const [recentTotalPages, setRecentTotalPages] = useState(1)
+  const [recentTotal, setRecentTotal] = useState(0)
+  const [recentPaging, setRecentPaging] = useState(false)
   const [today, setToday] = useState('')
   const [selected, setSelected] = useState<HistoryItem | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshRequest, setRefreshRequest] = useState(0)
   const [error, setError] = useState('')
+  const recentSectionRef = useRef<HTMLElement>(null)
 
   // Gate + onboarding state, both resolved against the same dashboard page.
   const [locked, setLocked] = useState(false)
@@ -46,11 +54,15 @@ export function Dashboard({ navigate }: DashboardProps) {
         if (active) setPublicDashboard(session.public)
         const [continuing, recent] = await Promise.all([
           api.getHistory('continue'),
-          api.getHistory('recent'),
+          api.getHistory('recent', 1, RECENT_PAGE_SIZE),
         ])
         if (!active) return
         setContinueItems(continuing.items)
         setRecentItems(recent.items)
+        setRecentPage(recent.page)
+        setRecentPageInput(String(recent.page))
+        setRecentTotalPages(recent.totalPages)
+        setRecentTotal(recent.total)
         setToday(continuing.today)
         setLocked(false)
         setError('')
@@ -91,6 +103,40 @@ export function Dashboard({ navigate }: DashboardProps) {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function goToRecentPage(page: number) {
+    if (recentPaging || page < 1 || page > recentTotalPages) return
+    setRecentPaging(true)
+    setError('')
+    try {
+      const recent = await api.getHistory('recent', page, RECENT_PAGE_SIZE)
+      setRecentItems(recent.items)
+      setRecentPage(recent.page)
+      setRecentPageInput(String(recent.page))
+      setRecentTotalPages(recent.totalPages)
+      setRecentTotal(recent.total)
+      recentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } catch (err) {
+      setRecentPageInput(String(recentPage))
+      if (err instanceof PasswordRequiredError) {
+        setLocked(true)
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to load watch history.')
+      }
+    } finally {
+      setRecentPaging(false)
+    }
+  }
+
+  function jumpToRecentPage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const page = Number(recentPageInput)
+    if (!Number.isInteger(page) || page < 1 || page > recentTotalPages) {
+      setRecentPageInput(String(recentPage))
+      return
+    }
+    void goToRecentPage(page)
   }
 
   const recentGroups = groupHistoryByDay(recentItems)
@@ -169,7 +215,7 @@ export function Dashboard({ navigate }: DashboardProps) {
           <div className="empty-state">
             <span className="empty-icon">✓</span>
             <h3>No titles in progress</h3>
-            <p>Playback progress appears here when Stremio reports activity. Completed titles remain in Recent activity.</p>
+            <p>Playback progress appears here when Stremio reports activity. Completed titles remain in Watch history.</p>
             <button className="button button-secondary" onClick={() => navigate('/configure')}>Settings</button>
           </div>
         ) : (
@@ -179,19 +225,20 @@ export function Dashboard({ navigate }: DashboardProps) {
                 key={`${item.type}-${item.metaId}`}
                 item={item}
                 today={today}
-                onClick={item.type === 'series' ? () => setSelected(item) : undefined}
+                onClick={() => setSelected(item)}
               />
             ))}
           </div>
         )}
       </section>
 
-      <section className="dashboard-section recent-section">
+      <section className="dashboard-section recent-section" ref={recentSectionRef}>
         <div className="section-heading">
           <div>
-            <span className="card-kicker">RECENT ACTIVITY</span>
-            <h2>Recent activity</h2>
+            <span className="card-kicker">WATCH HISTORY</span>
+            <h2>Watch history</h2>
           </div>
+          <span className="section-count">{recentTotal} {recentTotal === 1 ? 'title' : 'titles'}</span>
         </div>
 
         {!loading && recentGroups.length === 0 ? (
@@ -210,8 +257,7 @@ export function Dashboard({ navigate }: DashboardProps) {
                       <button
                         className="recent-row"
                         key={`${item.type}-${item.metaId}`}
-                        onClick={item.type === 'series' ? () => setSelected(item) : undefined}
-                        disabled={item.type !== 'series'}
+                        onClick={() => setSelected(item)}
                       >
                         <span className="recent-poster">
                           <span className="recent-poster-fallback">{item.name.slice(0, 1)}</span>
@@ -234,12 +280,16 @@ export function Dashboard({ navigate }: DashboardProps) {
                             : null}
                         </span>
                         <span className="recent-copy">
-                          <strong>{item.name}</strong>
-                          <small>
-                            {item.type === 'series' && item.season !== null && item.episode !== null
-                              ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
-                              : 'Movie'}
-                          </small>
+                          <span className="recent-title-line">
+                            <strong>{item.name}</strong>
+                          </span>
+                          <span className="recent-episode-line">
+                            <small>
+                              {item.type === 'series' && item.season !== null && item.episode !== null
+                                ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
+                                : 'Movie'}
+                            </small>
+                          </span>
                           {airing && item.nextEpisode && (
                             <small className="recent-airing">
                               {airing} · Next S{item.nextEpisode.season} E{item.nextEpisode.episode}
@@ -261,6 +311,59 @@ export function Dashboard({ navigate }: DashboardProps) {
               </section>
             ))}
           </div>
+        )}
+
+        {recentTotalPages > 1 && (
+          <nav className="recent-pagination" aria-label="Watch history pages">
+            <span className="recent-page-summary">Page {recentPage} of {recentTotalPages}</span>
+            <div className="recent-page-actions">
+              <button
+                className="recent-page-button"
+                type="button"
+                onClick={() => goToRecentPage(recentPage - 1)}
+                disabled={recentPaging || recentPage <= 1}
+              >
+                Previous
+              </button>
+              {paginationPages(recentPage, recentTotalPages).map((page, index) => page === null ? (
+                <span className="recent-page-ellipsis" key={`ellipsis-${index}`} aria-hidden="true">…</span>
+              ) : page === recentPage ? (
+                <span className="recent-page-number is-current" key={page} aria-current="page">{page}</span>
+              ) : (
+                <button
+                  className="recent-page-number"
+                  type="button"
+                  key={page}
+                  onClick={() => goToRecentPage(page)}
+                  disabled={recentPaging}
+                  aria-label={`Go to page ${page}`}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                className="recent-page-button"
+                type="button"
+                onClick={() => goToRecentPage(recentPage + 1)}
+                disabled={recentPaging || recentPage >= recentTotalPages}
+              >
+                Next
+              </button>
+            </div>
+            <form className="recent-page-jump" onSubmit={jumpToRecentPage}>
+              <label htmlFor="recent-page-input">Go to page</label>
+              <input
+                id="recent-page-input"
+                type="number"
+                min={1}
+                max={recentTotalPages}
+                value={recentPageInput}
+                onChange={(event) => setRecentPageInput(event.target.value)}
+                disabled={recentPaging}
+              />
+              <button className="recent-page-button" type="submit" disabled={recentPaging}>Go</button>
+            </form>
+          </nav>
         )}
       </section>
 

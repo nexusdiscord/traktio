@@ -94,14 +94,17 @@
 .configure-page .install-actions { gap: 18px; margin-top: 16px; }
 .configure-page .install-actions .button { min-height: 42px; }
 .configure-page .install-panel > p.muted { margin: 16px 0 0; color: #999; font-size: 11px; line-height: 1.6; }
-.trakt-section {
+.trakt-section, .tmdb-section {
   max-width: 820px;
   margin: 42px 0 0;
   padding: 26px 0 18px;
   border-top: 1px solid rgba(255, 255, 255, .18);
 }
-.trakt-section h2 { margin: 11px 0 9px; font-size: 24px; letter-spacing: -.5px; }
-.trakt-section > p, .trakt-account-status > p { color: #aaa; font-size: 13px; line-height: 1.65; }
+.trakt-section h2, .tmdb-section h2 { margin: 11px 0 9px; font-size: 24px; letter-spacing: -.5px; }
+.trakt-section > p, .trakt-account-status > p, .tmdb-account-status > p { color: #aaa; font-size: 13px; line-height: 1.65; }
+.tmdb-account-status > p.muted, .tmdb-section > p.muted { margin: 8px 0 0; color: #aaa; font-size: 13px; line-height: 1.65; }
+.tmdb-key-form { margin-top: 18px; }
+.tmdb-key-form .trakt-actions { margin-top: 4px; }
 .trakt-setup-help { max-width: 650px; margin-top: 18px; }
 .trakt-setup-help p { color: #aaa; font-size: 12px; line-height: 1.65; }
 .trakt-setup-help code { color: #eee; }

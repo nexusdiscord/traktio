@@ -26,6 +26,7 @@ export interface SessionResponse {
   public: boolean
   passwordRequired: boolean
   unlocked: boolean
+  ownerUnlocked: boolean
   addonConfigured: boolean
 }
 
@@ -50,6 +51,16 @@ export interface TraktSyncResult {
   skipped: number
 }
 
+export interface TmdbSettingsResponse {
+  configured: boolean
+  source: 'settings' | 'environment' | null
+}
+
+export interface MdblistSettingsResponse {
+  configured: boolean
+  source: 'settings' | 'environment' | null
+}
+
 export interface InstallResponse {
   installUrl: string
 }
@@ -60,7 +71,9 @@ export interface HistoryItem {
   name: string
   poster: string | null
   background: string | null
+  rating: number | null
   episodeStillUrl: string | null
+  episodeRating: number | null
   nextEpisode?: NextEpisode | null
   season: number | null
   episode: number | null
@@ -76,6 +89,10 @@ export interface HistoryItem {
 export interface HistoryResponse {
   today: string
   items: HistoryItem[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
 }
 
 export interface NextEpisode {
@@ -86,6 +103,47 @@ export interface NextEpisode {
   stillUrl: string | null
 }
 
+export interface ItemCastMember {
+  name: string
+  character: string | null
+  profileUrl: string | null
+}
+
+export interface ItemProductionCompany {
+  name: string
+  logoUrl: string | null
+}
+
+export type SeriesStatus =
+  | 'ongoing'
+  | 'in_production'
+  | 'planned'
+  | 'pilot'
+  | 'ended'
+  | 'discontinued'
+  | 'post_production'
+
+export interface ItemDetails {
+  overview: string | null
+  genres: string[]
+  runtime: number | null
+  releaseDate: string | null
+  directors: string[]
+  cast: ItemCastMember[]
+  productionCompanies: ItemProductionCompany[]
+  productionCountries: string[]
+  status?: SeriesStatus | null
+}
+
+export interface ItemScores {
+  imdb?: number | null
+  tmdb?: number | null
+  rottenTomatoes?: number | null
+  metacritic?: number | null
+  trakt?: number | null
+  letterboxd?: number | null
+}
+
 export interface ItemResponse {
   item: {
     metaId: string
@@ -94,6 +152,9 @@ export interface ItemResponse {
     poster: string | null
     background: string | null
     releaseInfo: string | null
+    rating: number | null
+    scores?: ItemScores | null
+    details?: ItemDetails | null
     nextEpisode?: NextEpisode | null
     state?: 'in_progress' | 'watched'
     updatedAt?: string
@@ -104,6 +165,7 @@ export interface ItemResponse {
     episode: number | null
     title: string | null
     stillUrl?: string | null
+    rating: number | null
     positionMs: number
     durationMs: number
     progress?: number
@@ -137,6 +199,22 @@ async function jsonRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   getSession: () => jsonRequest<SessionResponse>('/api/session'),
+  getTmdbSettings: () => jsonRequest<TmdbSettingsResponse>('/api/settings/tmdb'),
+  saveTmdbKey: (apiKey: string) =>
+    jsonRequest<TmdbSettingsResponse>('/api/settings/tmdb', {
+      method: 'PUT',
+      body: JSON.stringify({ apiKey }),
+    }),
+  removeTmdbKey: () =>
+    jsonRequest<TmdbSettingsResponse>('/api/settings/tmdb', { method: 'DELETE' }),
+  getMdblistSettings: () => jsonRequest<MdblistSettingsResponse>('/api/settings/mdblist'),
+  saveMdblistKey: (apiKey: string) =>
+    jsonRequest<MdblistSettingsResponse>('/api/settings/mdblist', {
+      method: 'PUT',
+      body: JSON.stringify({ apiKey }),
+    }),
+  removeMdblistKey: () =>
+    jsonRequest<MdblistSettingsResponse>('/api/settings/mdblist', { method: 'DELETE' }),
   getTraktStatus: () => jsonRequest<TraktStatusResponse>('/api/trakt/status'),
   syncTrakt: () => jsonRequest<{ result: TraktSyncResult }>('/api/trakt/sync', { method: 'POST' }),
   disconnectTrakt: () => jsonRequest<{ connected: boolean }>('/api/trakt/disconnect', { method: 'POST' }),
@@ -150,8 +228,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ password }),
     }),
-  getHistory: (filter: 'continue' | 'recent' = 'continue') =>
-    jsonRequest<HistoryResponse>(`/api/history?filter=${encodeURIComponent(filter)}`),
+  getHistory: (filter: 'continue' | 'recent' = 'continue', page?: number, limit?: number) => {
+    const params = new URLSearchParams({ filter })
+    if (page !== undefined) params.set('page', String(page))
+    if (limit !== undefined) params.set('limit', String(limit))
+    return jsonRequest<HistoryResponse>(`/api/history?${params.toString()}`)
+  },
   getItem: (type: 'movie' | 'series', id: string) =>
     jsonRequest<ItemResponse>(`/api/items/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
 }

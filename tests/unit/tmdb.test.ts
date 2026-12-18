@@ -117,7 +117,8 @@ describe('TMDB series enrichment', () => {
 
     const enriched = await enrichSeriesWithTmdb(meta, 'TMDB-KEY-SENTINEL', new AbortController().signal, logger)
 
-    expect(enriched).toEqual(meta)
+    expect(enriched).toMatchObject(meta)
+    expect(enriched.tmdbCheckedAt).toBeString()
     expect(warnings).toEqual([{
       metaId: meta.metaId,
       status: 401,
@@ -141,15 +142,154 @@ describe('TMDB series enrichment', () => {
     expect(enriched.nextEpisode).toBeNull()
     expect(enriched.videos).toEqual(meta.videos)
   })
+
+  it('maps title and episode ratings from TMDB to one decimal', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+      .mockResolvedValueOnce(response({ vote_average: 8.26 }))
+      .mockResolvedValueOnce(response({ episodes: [{
+        season_number: 2,
+        episode_number: 5,
+        name: 'Rated Episode',
+        still_path: '/rated.jpg',
+        vote_average: 7.84,
+      }] }))
+    stubGlobal('fetch', fetchMock)
+
+    const enriched = await enrichSeriesWithTmdb(meta, 'key', new AbortController().signal)
+
+    expect(enriched.rating).toBe(8.3)
+    expect(enriched.scores).toEqual({ tmdb: 8.3 })
+    expect(enriched.videos?.[0]).toMatchObject({
+      id: meta.videos![0].id,
+      stillUrl: 'https://image.tmdb.org/t/p/w780/rated.jpg',
+      rating: 7.8,
+    })
+  })
+
+  it('adds TMDB rating without replacing existing episode still', async () => {
+    const withStill: MetaInfo = {
+      ...meta,
+      videos: [{ ...meta.videos![0], stillUrl: 'https://image/cinemeta.jpg' }],
+    }
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+      .mockResolvedValueOnce(response({}))
+      .mockResolvedValueOnce(response({ episodes: [{
+        season_number: 2,
+        episode_number: 5,
+        still_path: '/tmdb.jpg',
+        vote_average: 8.15,
+      }] })))
+
+    const enriched = await enrichSeriesWithTmdb(withStill, 'key', new AbortController().signal)
+
+    expect(enriched.videos?.[0]).toMatchObject({
+      stillUrl: 'https://image/cinemeta.jpg',
+      rating: 8.2,
+    })
+  })
+
+  it('ignores invalid TMDB series and episode rating values', async () => {
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+      .mockResolvedValueOnce(response({ vote_average: 0 }))
+      .mockResolvedValueOnce(response({ episodes: [{
+        season_number: 2,
+        episode_number: 5,
+        vote_average: 11,
+      }] })))
+
+    const enriched = await enrichSeriesWithTmdb(meta, 'key', new AbortController().signal)
+
+    expect(enriched.rating).toBeUndefined()
+    expect(enriched.videos).toEqual(meta.videos)
+  })
+
+  it('maps series details including cast and production from TV details', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+      .mockResolvedValueOnce(response({
+        overview: '  A series overview. ',
+        genres: [{ name: 'Comedy' }, { name: 'Comedy' }, { name: '' }],
+        episode_run_time: [22],
+        first_air_date: '2007-09-24',
+        status: 'Returning Series',
+        created_by: [{ name: 'Chuck Lorre' }],
+        production_companies: [{ name: 'Warner Bros. Television', logo_path: '/logo.png' }, { name: '' }],
+        production_countries: [{ name: 'United States of America' }],
+        credits: {
+          cast: [
+            {
+              name: ' Jim Parsons ',
+              character: ' Sheldon Cooper ',
+              profile_path: '/actor.jpg',
+            },
+            { name: 'No Photo', character: '', profile_path: null },
+            { name: '', character: 'Ignored' },
+          ],
+        },
+      }))
+    stubGlobal('fetch', fetchMock)
+
+    const enriched = await enrichSeriesWithTmdb(meta, 'key', new AbortController().signal)
+
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/tv/123?append_to_response=credits')
+    expect(enriched.details).toEqual({
+      overview: 'A series overview.',
+      genres: ['Comedy'],
+      runtime: 22,
+      releaseDate: '2007-09-24',
+      directors: ['Chuck Lorre'],
+      cast: [
+        {
+          name: 'Jim Parsons',
+          character: 'Sheldon Cooper',
+          profileUrl: 'https://image.tmdb.org/t/p/w185/actor.jpg',
+        },
+        { name: 'No Photo', character: null, profileUrl: null },
+      ],
+      productionCompanies: [
+        {
+          name: 'Warner Bros. Television',
+          logoUrl: 'https://image.tmdb.org/t/p/w185/logo.png',
+        },
+      ],
+      productionCountries: ['United States of America'],
+      status: 'ongoing',
+    })
+  })
+
+  it('maps TMDB series statuses to dashboard statuses', async () => {
+    const cases = [
+      ['Returning Series', 'ongoing'],
+      ['In Production', 'in_production'],
+      ['Planned', 'planned'],
+      ['Pilot', 'pilot'],
+      ['Ended', 'ended'],
+      ['Canceled', 'discontinued'],
+      ['Unknown', undefined],
+    ] as const
+
+    for (const [tmdbStatus, expected] of cases) {
+      stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+        .mockResolvedValueOnce(response({ status: tmdbStatus, overview: 'Overview.' })))
+      const enriched = await enrichSeriesWithTmdb(meta, 'key', new AbortController().signal)
+      expect(enriched.details?.status).toBe(expected)
+    }
+  })
 })
 
 describe('TMDB movie artwork enrichment', () => {
   it('fills missing poster and backdrop from an IMDb lookup', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(response({ movie_results: [{
-      id: 456,
-      poster_path: '/movie-poster.jpg',
-      backdrop_path: '/movie-backdrop.jpg',
-    }] }))
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 456 }] }))
+      .mockResolvedValueOnce(response({
+        poster_path: '/movie-poster.jpg',
+        backdrop_path: '/movie-backdrop.jpg',
+        vote_average: 7.25,
+      }))
     stubGlobal('fetch', fetchMock)
     const movie: MetaInfo = {
       metaId: 'tt27165187',
@@ -168,6 +308,133 @@ describe('TMDB movie artwork enrichment', () => {
     expect(findUrl.searchParams.get('external_source')).toBe('imdb_id')
     expect(enriched.poster).toBe('https://image.tmdb.org/t/p/w500/movie-poster.jpg')
     expect(enriched.background).toBe('https://image.tmdb.org/t/p/w1280/movie-backdrop.jpg')
+    expect(enriched.rating).toBe(7.3)
+    expect(enriched.scores).toEqual({ tmdb: 7.3 })
+  })
+
+  it('ignores invalid TMDB movie ratings', async () => {
+    const movie: MetaInfo = {
+      metaId: 'tt27165187',
+      type: 'movie',
+      name: 'Example Movie',
+      poster: 'https://image/poster.jpg',
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    }
+
+    for (const vote_average of [0, -1, 11, '8.2']) {
+      stubGlobal('fetch', vi.fn().mockResolvedValue(response({ movie_results: [{ vote_average }] })))
+      const enriched = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
+      expect(enriched.rating).toBeUndefined()
+    }
+  })
+
+  it('maps movie details from the TMDB movie details endpoint', async () => {
+    const movie: MetaInfo = {
+      metaId: 'tt27165187',
+      type: 'movie',
+      name: 'Example Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    }
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 456 }] }))
+      .mockResolvedValueOnce(response({
+        overview: 'Movie overview.',
+        genres: [{ name: 'Drama' }],
+        runtime: 128,
+        release_date: '2026-03-04',
+        poster_path: '/movie-poster.jpg',
+        backdrop_path: '/movie-backdrop.jpg',
+        vote_average: 7.25,
+        production_companies: [{ name: 'Example Studio', logo_path: null }],
+        production_countries: [{ name: 'France' }],
+        credits: {
+          crew: [
+            { name: 'Jane Director', job: 'Director' },
+            { name: 'Other Person', job: 'Editor' },
+          ],
+          cast: [{ name: 'Lead Actor', character: 'Hero', profile_path: '/lead.jpg' }],
+        },
+      }))
+    stubGlobal('fetch', fetchMock)
+
+    const enriched = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
+
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/movie/456?append_to_response=credits')
+    expect(enriched.poster).toBe('https://image.tmdb.org/t/p/w500/movie-poster.jpg')
+    expect(enriched.background).toBe('https://image.tmdb.org/t/p/w1280/movie-backdrop.jpg')
+    expect(enriched.rating).toBe(7.3)
+    expect(enriched.details).toEqual({
+      overview: 'Movie overview.',
+      genres: ['Drama'],
+      runtime: 128,
+      releaseDate: '2026-03-04',
+      directors: ['Jane Director'],
+      cast: [{ name: 'Lead Actor', character: 'Hero', profileUrl: 'https://image.tmdb.org/t/p/w185/lead.jpg' }],
+      productionCompanies: [{ name: 'Example Studio', logoUrl: null }],
+      productionCountries: ['France'],
+    })
+  })
+
+  it('marks permanent movie detail failures but retries transient ones', async () => {
+    const movie: MetaInfo = {
+      metaId: 'tt27165187',
+      type: 'movie',
+      name: 'Example Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    }
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 456, poster_path: '/p.jpg', vote_average: 7.25 }] }))
+      .mockResolvedValueOnce(response({}, 500)))
+    const retry = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
+    expect(retry.poster).toBe('https://image.tmdb.org/t/p/w500/p.jpg')
+    expect(retry.tmdbCheckedAt).toBeUndefined()
+    expect(retry.details).toBeUndefined()
+
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 456, poster_path: '/p.jpg', vote_average: 7.25 }] }))
+      .mockResolvedValueOnce(response({}, 404)))
+    const checked = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
+    expect(checked.poster).toBe('https://image.tmdb.org/t/p/w500/p.jpg')
+    expect(checked.tmdbCheckedAt).toBeString()
+    expect(checked.details).toBeUndefined()
+  })
+
+  it('omits empty TMDB detail payloads so the UI can fall back', async () => {
+    const movie: MetaInfo = {
+      metaId: 'tt27165187',
+      type: 'movie',
+      name: 'Example Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    }
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 456, poster_path: '/p.jpg', vote_average: 7.25 }] }))
+      .mockResolvedValueOnce(response({})))
+    const movieResult = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
+    expect(movieResult.details).toBeUndefined()
+    expect(movieResult.tmdbCheckedAt).toBeString()
+
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+      .mockResolvedValueOnce(response({ overview: '   ', genres: {}, credits: [] }))
+      .mockResolvedValueOnce(response({ episodes: [] })))
+    const seriesResult = await enrichSeriesWithTmdb(meta, 'key', new AbortController().signal)
+    expect(seriesResult.details).toBeUndefined()
+    expect(seriesResult.tmdbCheckedAt).toBeString()
   })
 
   it('uses TMDB movie artwork through the metadata fetcher', async () => {
@@ -184,5 +451,36 @@ describe('TMDB movie artwork enrichment', () => {
     const fetched = await createMetadataFetcher('key')('movie', 'tt27165187', new AbortController().signal)
 
     expect(fetched?.poster).toBe('https://image.tmdb.org/t/p/w500/movie-poster.jpg')
+  })
+
+  it('resolves a runtime TMDB key provider on each metadata lookup', async () => {
+    let currentKey: string | undefined
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ meta: {
+        name: 'Late Movie',
+        poster: 'https://image/poster.jpg',
+        background: null,
+        releaseInfo: '2026',
+        videos: [],
+      } }))
+      .mockResolvedValueOnce(response({ meta: {
+        name: 'Late Movie',
+        poster: 'https://image/poster.jpg',
+        background: null,
+        releaseInfo: '2026',
+        videos: [],
+      } }))
+      .mockResolvedValueOnce(response({ movie_results: [{ vote_average: 8.5 }] }))
+    stubGlobal('fetch', fetchMock)
+    const fetcher = createMetadataFetcher(() => currentKey)
+
+    const before = await fetcher('movie', 'tt1234567', new AbortController().signal)
+    expect(before?.rating).toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    currentKey = 'late-key'
+    const after = await fetcher('movie', 'tt1234567', new AbortController().signal)
+    expect(after?.rating).toBe(8.5)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 })

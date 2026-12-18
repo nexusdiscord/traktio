@@ -82,6 +82,7 @@ describe('optional dashboard password', () => {
       public: false,
       passwordRequired: true,
       unlocked: false,
+      ownerUnlocked: false,
       addonConfigured: false,
     })
 
@@ -92,6 +93,7 @@ describe('optional dashboard password', () => {
       public: false,
       passwordRequired: true,
       unlocked: true,
+      ownerUnlocked: true,
       addonConfigured: false,
     })
   })
@@ -103,6 +105,7 @@ describe('optional dashboard password', () => {
       public: false,
       passwordRequired: false,
       unlocked: true,
+      ownerUnlocked: true,
       addonConfigured: false,
     })
   })

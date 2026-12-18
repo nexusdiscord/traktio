@@ -1,0 +1,90 @@
+import type { Database } from 'bun:sqlite'
+
+export type TmdbKeySource = 'settings' | 'environment' | null
+
+export interface TmdbKeyStatus {
+  configured: boolean
+  source: TmdbKeySource
+}
+
+interface SettingsRow {
+  tmdb_api_key: string | null
+  mdblist_api_key: string | null
+}
+
+export function getStoredTmdbApiKey(db: Database): string | null {
+  const row = db.query('SELECT tmdb_api_key FROM app_settings WHERE singleton_id = 1').get() as SettingsRow | undefined
+  const key = row?.tmdb_api_key?.trim()
+  return key ? key : null
+}
+
+export function getEffectiveTmdbApiKey(db: Database, environmentKey?: string): string | null {
+  const stored = getStoredTmdbApiKey(db)
+  if (stored) return stored
+  const fallback = environmentKey?.trim()
+  return fallback ? fallback : null
+}
+
+export function getTmdbKeyStatus(db: Database, environmentKey?: string): TmdbKeyStatus {
+  if (getStoredTmdbApiKey(db)) return { configured: true, source: 'settings' }
+  if (environmentKey?.trim()) return { configured: true, source: 'environment' }
+  return { configured: false, source: null }
+}
+
+export function saveTmdbApiKey(db: Database, apiKey: string, now = new Date().toISOString()): void {
+  const trimmed = apiKey.trim()
+  if (!trimmed) return
+  db.query(`
+    INSERT INTO app_settings (singleton_id, tmdb_api_key, updated_at)
+    VALUES (1, ?, ?)
+    ON CONFLICT(singleton_id) DO UPDATE SET
+      tmdb_api_key = excluded.tmdb_api_key,
+      updated_at = excluded.updated_at
+  `).run(trimmed, now)
+}
+
+export function removeStoredTmdbApiKey(db: Database): void {
+  db.query('UPDATE app_settings SET tmdb_api_key = NULL WHERE singleton_id = 1').run()
+}
+
+export type MdblistKeySource = TmdbKeySource
+
+export interface MdblistKeyStatus {
+  configured: boolean
+  source: MdblistKeySource
+}
+
+export function getStoredMdblistApiKey(db: Database): string | null {
+  const row = db.query('SELECT mdblist_api_key FROM app_settings WHERE singleton_id = 1').get() as SettingsRow | undefined
+  const key = row?.mdblist_api_key?.trim()
+  return key ? key : null
+}
+
+export function getEffectiveMdblistApiKey(db: Database, environmentKey?: string): string | null {
+  const stored = getStoredMdblistApiKey(db)
+  if (stored) return stored
+  const fallback = environmentKey?.trim()
+  return fallback ? fallback : null
+}
+
+export function getMdblistKeyStatus(db: Database, environmentKey?: string): MdblistKeyStatus {
+  if (getStoredMdblistApiKey(db)) return { configured: true, source: 'settings' }
+  if (environmentKey?.trim()) return { configured: true, source: 'environment' }
+  return { configured: false, source: null }
+}
+
+export function saveMdblistApiKey(db: Database, apiKey: string, now = new Date().toISOString()): void {
+  const trimmed = apiKey.trim()
+  if (!trimmed) return
+  db.query(`
+    INSERT INTO app_settings (singleton_id, mdblist_api_key, updated_at)
+    VALUES (1, ?, ?)
+    ON CONFLICT(singleton_id) DO UPDATE SET
+      mdblist_api_key = excluded.mdblist_api_key,
+      updated_at = excluded.updated_at
+  `).run(trimmed, now)
+}
+
+export function removeStoredMdblistApiKey(db: Database): void {
+  db.query('UPDATE app_settings SET mdblist_api_key = NULL WHERE singleton_id = 1').run()
+}

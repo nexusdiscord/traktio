@@ -13,6 +13,7 @@ export interface AppConfig {
   publicDashboard?: boolean
   sessionSecret: string
   tmdbApiKey?: string
+  mdblistApiKey?: string
   traktClientId?: string
 }
 
@@ -103,6 +104,7 @@ export async function loadConfig(env: Record<string, string | undefined>): Promi
   )
   const publicDashboard = parsePublicDashboard(publicSetting)
   const tmdbApiKey = env.TMDB_API_KEY?.trim()
+  const mdblistApiKey = env.MDBLIST_API_KEY?.trim()
   const traktClientId = env.TRAKT_CLIENT_ID?.trim()
 
   return {
@@ -118,6 +120,7 @@ export async function loadConfig(env: Record<string, string | undefined>): Promi
     publicDashboard,
     sessionSecret: password,
     ...(tmdbApiKey ? { tmdbApiKey } : {}),
+    ...(mdblistApiKey ? { mdblistApiKey } : {}),
     ...(traktClientId ? { traktClientId } : {}),
   }
 }

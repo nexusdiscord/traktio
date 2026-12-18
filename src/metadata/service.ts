@@ -5,6 +5,7 @@ import type { Logger } from '../logger'
 import { createLogger } from '../logger'
 import type { CachedMeta, MediaType, MetadataService, MetaInfo } from './types'
 import { fetchCinemeta } from './cinemeta'
+import { enrichWithMdblist } from './mdblist'
 import { enrichMovieWithTmdb, enrichSeriesWithTmdb } from './tmdb'
 
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -19,13 +20,38 @@ interface MetadataServiceOptions {
   shouldRefreshCached?: (cached: CachedMeta) => boolean
 }
 
-export function createMetadataFetcher(apiKey: string | undefined, logger: Logger = createLogger()): MetadataFetcher {
+interface MetadataFetcherOptions {
+  mdblistApiKey?: ApiKeyProvider
+}
+
+type ApiKeyProvider = string | undefined | (() => string | undefined | null)
+
+function resolveApiKey(apiKey: ApiKeyProvider): string | undefined {
+  const value = typeof apiKey === 'function' ? apiKey() : apiKey
+  const trimmed = value?.trim()
+  return trimmed ? trimmed : undefined
+}
+
+export function createMetadataFetcher(
+  apiKey: ApiKeyProvider,
+  logger: Logger = createLogger(),
+  options: MetadataFetcherOptions = {},
+): MetadataFetcher {
   return async (type, metaId, signal) => {
     const metadata = await fetchCinemeta(type, metaId, signal)
-    if (!metadata || !apiKey) return metadata
-    return type === 'series'
-      ? enrichSeriesWithTmdb(metadata, apiKey, signal, logger)
-      : enrichMovieWithTmdb(metadata, apiKey, signal, logger)
+    if (!metadata) return metadata
+    const tmdbKey = resolveApiKey(apiKey)
+    let enriched = metadata
+    if (tmdbKey) {
+      enriched = type === 'series'
+        ? await enrichSeriesWithTmdb(metadata, tmdbKey, signal, logger)
+        : await enrichMovieWithTmdb(metadata, tmdbKey, signal, logger)
+    }
+    const mdblistKey = resolveApiKey(options.mdblistApiKey)
+    if (mdblistKey) {
+      enriched = await enrichWithMdblist(enriched, mdblistKey, signal, logger)
+    }
+    return enriched
   }
 }
 
@@ -33,19 +59,40 @@ function preserveCachedEnrichment(fetched: MetaInfo, cached: CachedMeta | null):
   if (!cached) return fetched
   const cachedById = new Map((cached.videos ?? []).map((video) => [video.id, video]))
   const videos = fetched.videos?.map((video) => {
-    if (video.stillUrl) return video
-    const stillUrl = cachedById.get(video.id)?.stillUrl
-    return stillUrl ? { ...video, stillUrl } : video
+    const cachedVideo = cachedById.get(video.id)
+    if ((video.stillUrl || !cachedVideo?.stillUrl)
+      && (video.rating != null || cachedVideo?.rating == null)
+      && (video.imdbRating != null || cachedVideo?.imdbRating == null)) return video
+    return {
+      ...video,
+      ...(!video.stillUrl && cachedVideo?.stillUrl ? { stillUrl: cachedVideo.stillUrl } : {}),
+      ...(video.rating == null && cachedVideo?.rating != null ? { rating: cachedVideo.rating } : {}),
+      ...(video.imdbRating == null && cachedVideo?.imdbRating != null ? { imdbRating: cachedVideo.imdbRating } : {}),
+    }
   }) ?? fetched.videos
+  const mergedScores = cached.scores || fetched.scores
+    ? { ...(cached.scores ?? {}), ...(fetched.scores ?? {}) }
+    : null
+  const scores = mergedScores && Object.keys(mergedScores).length > 0 ? mergedScores : undefined
 
   return {
     ...fetched,
     videos,
+    ...(scores ? { scores } : {}),
     ...(fetched.nextEpisode === undefined && cached.nextEpisode !== undefined
       ? { nextEpisode: cached.nextEpisode }
       : {}),
     ...(fetched.tmdbCheckedAt === undefined && cached.tmdbCheckedAt !== undefined
       ? { tmdbCheckedAt: cached.tmdbCheckedAt }
+      : {}),
+    ...(fetched.mdblistCheckedAt === undefined && cached.mdblistCheckedAt !== undefined
+      ? { mdblistCheckedAt: cached.mdblistCheckedAt }
+      : {}),
+    ...(fetched.rating == null && cached.rating != null
+      ? { rating: cached.rating }
+      : {}),
+    ...(fetched.details == null && cached.details != null
+      ? { details: cached.details }
       : {}),
   }
 }

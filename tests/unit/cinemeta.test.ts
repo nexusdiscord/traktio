@@ -127,6 +127,31 @@ describe('fetchCinemeta', () => {
     ])
   })
 
+  it('memetakan rating IMDb judul dan episode', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        meta: {
+          id: 'tt0898266',
+          name: 'Series',
+          imdbRating: '8.1',
+          videos: [
+            { id: 'tt0898266:1:1', title: 'Pilot', season: 1, episode: 1, rating: '7.9' },
+            { id: 'tt0898266:1:2', title: 'Unrated', season: 1, episode: 2, rating: '0' },
+          ],
+        },
+      }),
+    }))
+
+    const meta = await fetchCinemeta('series', 'tt0898266', new AbortController().signal)
+
+    expect(meta?.scores).toEqual({ imdb: 8.1 })
+    expect(meta?.videos).toEqual([
+      { id: 'tt0898266:1:1', title: 'Pilot', season: 1, episode: 1, imdbRating: 7.9 },
+      { id: 'tt0898266:1:2', title: 'Unrated', season: 1, episode: 2 },
+    ])
+  })
+
   it('mengembalikan null saat HTTP gagal atau JSON rusak', async () => {
     stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 503 })

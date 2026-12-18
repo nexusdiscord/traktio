@@ -1,15 +1,33 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db/tokens'
-import { getItem } from '../db/items'
+import { clearMdblistChecks, clearTmdbChecks, getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
-import { getProgress, listContinueWatching, listItemProgress, listRecent } from '../db/progress'
+import { getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
+import {
+  getEffectiveMdblistApiKey,
+  getEffectiveTmdbApiKey,
+  getMdblistKeyStatus,
+  getTmdbKeyStatus,
+  removeStoredMdblistApiKey,
+  removeStoredTmdbApiKey,
+  saveMdblistApiKey,
+  saveTmdbApiKey,
+} from '../db/settings'
+import { averageEpisodeRating } from '../metadata/scores'
 import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
 import { dayInTimeZone } from '../domain/time'
 import type { AppEnv, Deps } from '../deps'
-import { checkDashboardPassword, isGateUnlocked, requireGate, setGateCookie } from './auth'
+import {
+  checkDashboardPassword,
+  isGateUnlocked,
+  isOwnerUnlocked,
+  requireGate,
+  requireOwnerGate,
+  setGateCookie,
+} from './auth'
 import { createRateLimiter } from './rateLimit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { getTraktAccount, getTraktAccountStatus, saveTraktAccount, clearTraktAccount } from '../db/trakt'
@@ -27,8 +45,12 @@ import { TraktApiError } from '../trakt/client'
 const passwordBodySchema = z.object({
   password: z.string().min(1),
 }).strict()
+const apiKeyBodySchema = z.object({
+  apiKey: z.string().trim().min(1).max(256),
+}).strict()
 const historyQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  page: z.coerce.number().int().min(1).default(1),
 })
 // Continue is a fixed-size shelf; Recent can page deeper.
 const CONTINUE_LIMIT_MAX = 50
@@ -93,13 +115,55 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     cookieSecure: deps.config.cookieSecure,
   }
   const gate = requireGate(gateDeps)
+  const ownerGate = requireOwnerGate(gateDeps)
 
   router.get('/session', (c) => c.json({
     public: deps.config.publicDashboard === true,
     passwordRequired: deps.config.publicDashboard !== true && deps.config.appPasswordHash !== undefined,
     unlocked: isGateUnlocked(c, gateDeps),
+    ownerUnlocked: isOwnerUnlocked(c, gateDeps),
     addonConfigured: hasAnyToken(deps.db),
   }))
+
+  router.get('/settings/tmdb', ownerGate, (c) => c.json(
+    getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey),
+  ))
+
+  router.put('/settings/tmdb', ownerGate, async (c) => {
+    const parsedBody = apiKeyBodySchema.safeParse(await getJsonBody(c))
+    if (!parsedBody.success) {
+      return c.json({ error: 'invalid request' }, 400)
+    }
+    saveTmdbApiKey(deps.db, parsedBody.data.apiKey, deps.clock().toISOString())
+    clearTmdbChecks(deps.db)
+    return c.json(getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey))
+  })
+
+  router.delete('/settings/tmdb', ownerGate, (c) => {
+    removeStoredTmdbApiKey(deps.db)
+    clearTmdbChecks(deps.db)
+    return c.json(getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey))
+  })
+
+  router.get('/settings/mdblist', ownerGate, (c) => c.json(
+    getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey),
+  ))
+
+  router.put('/settings/mdblist', ownerGate, async (c) => {
+    const parsedBody = apiKeyBodySchema.safeParse(await getJsonBody(c))
+    if (!parsedBody.success) {
+      return c.json({ error: 'invalid request' }, 400)
+    }
+    saveMdblistApiKey(deps.db, parsedBody.data.apiKey, deps.clock().toISOString())
+    clearMdblistChecks(deps.db)
+    return c.json(getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey))
+  })
+
+  router.delete('/settings/mdblist', ownerGate, (c) => {
+    removeStoredMdblistApiKey(deps.db)
+    clearMdblistChecks(deps.db)
+    return c.json(getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey))
+  })
 
   router.get('/trakt/status', gate, (c) => c.json({
     available: deps.traktClient !== undefined,
@@ -242,32 +306,113 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const limit = filter === 'continue'
       ? Math.min(query.data.limit, CONTINUE_LIMIT_MAX)
       : query.data.limit
-    const rows = filter === 'recent'
-      ? listRecent(deps.db, tokenId, limit)
-      : listContinueWatching(deps.db, tokenId, limit)
-    const metadataRows = [...new Map(rows.map((row) => [`${row.type}:${row.metaId}`, row])).values()]
-      .filter((row) => {
-        const cached = deps.metadata.getCached(row.metaId)
-        return !cached || !cached.poster || (row.type === 'series' && !cached.tmdbCheckedAt)
+    let page = filter === 'continue' ? 1 : query.data.page
+    let total = 0
+    let totalPages = 1
+    let entries: Array<{
+      metaId: string
+      type: MediaType
+      row: ContinueItem | null
+      mark?: { state: 'watched' | 'unwatched'; updatedAt: string }
+      updatedAt: string
+    }>
+
+    if (filter === 'recent') {
+      const entriesById = new Map<string, (typeof entries)[number]>()
+      for (const row of listRecent(deps.db, tokenId, null)) {
+        entriesById.set(row.metaId, {
+          metaId: row.metaId,
+          type: row.type,
+          row,
+          updatedAt: row.updatedAt,
+        })
+      }
+      for (const mark of listMetaMarks(deps.db, tokenId)) {
+        const existing = entriesById.get(mark.metaId)
+        if (existing && existing.updatedAt > mark.updatedAt) continue
+        const cached = getItem(deps.db, mark.metaId)
+        entriesById.set(mark.metaId, {
+          metaId: mark.metaId,
+          type: existing?.type ?? cached?.type ?? 'series',
+          row: existing?.row ?? null,
+          mark: { state: mark.state, updatedAt: mark.updatedAt },
+          updatedAt: mark.updatedAt,
+        })
+      }
+      const all = [...entriesById.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      total = all.length
+      totalPages = Math.max(1, Math.ceil(total / limit))
+      page = Math.min(page, totalPages)
+      entries = all.slice((page - 1) * limit, page * limit)
+    } else {
+      const rows = listContinueWatching(deps.db, tokenId, limit)
+      total = rows.length
+      entries = rows.map((row) => ({
+        metaId: row.metaId,
+        type: row.type,
+        row,
+        updatedAt: row.updatedAt,
+      }))
+    }
+
+    const tmdbKeyAvailable = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey) !== null
+    const mdblistKeyAvailable = getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey) !== null
+    const ratingsAvailable = tmdbKeyAvailable || mdblistKeyAvailable
+    const metadataRows = [...new Map(entries.map((entry) => [`${entry.type}:${entry.metaId}`, entry])).values()]
+      .filter((entry) => {
+        const cached = deps.metadata.getCached(entry.metaId)
+        if (!cached || !cached.poster) return true
+        const needsTmdb = !cached.tmdbCheckedAt && (entry.type === 'series' || tmdbKeyAvailable)
+        const needsMdblist = mdblistKeyAvailable && !cached.mdblistCheckedAt
+        return needsTmdb || needsMdblist
       })
     let metadataIndex = 0
     await Promise.all(Array.from({ length: Math.min(4, metadataRows.length) }, async () => {
       while (metadataIndex < metadataRows.length) {
-        const row = metadataRows[metadataIndex++]
-        if (row) await deps.metadata.ensure(row.type, row.metaId)
+        const entry = metadataRows[metadataIndex++]
+        if (entry) await deps.metadata.ensure(entry.type, entry.metaId)
       }
     }))
-    const items = rows.map((row) => {
-      const cached = getItem(deps.db, row.metaId)
+    const items = entries.map((entry) => {
+      const cached = getItem(deps.db, entry.metaId)
+      if (entry.mark) {
+        return {
+          metaId: entry.metaId,
+          type: entry.type,
+          name: cached?.name ?? entry.metaId,
+          poster: cached?.poster ?? null,
+          background: cached?.background ?? null,
+          rating: ratingsAvailable ? cached?.scores?.tmdb ?? cached?.rating ?? null : null,
+          episodeStillUrl: null,
+          episodeRating: null,
+          nextEpisode: entry.type === 'series'
+            ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
+            : null,
+          season: null,
+          episode: null,
+          episodeTitle: null,
+          positionMs: 0,
+          durationMs: 0,
+          progressPercent: entry.mark.state === 'watched' ? 100 : 0,
+          progress: entry.mark.state === 'watched' ? 1 : 0,
+          state: entry.mark.state === 'watched' ? 'watched' as const : 'in_progress' as const,
+          updatedAt: entry.mark.updatedAt,
+          day: dayInTimeZone(entry.mark.updatedAt, deps.config.tz),
+        }
+      }
+      const row = entry.row!
+      const currentVideo = row.type === 'series' && row.season !== null && row.episode !== null
+        ? cached?.videos?.find((video) => video.season === row.season && video.episode === row.episode)
+        : null
       return {
         metaId: row.metaId,
         type: row.type,
         name: cached?.name ?? row.metaId,
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,
-        episodeStillUrl: row.type === 'series' && row.season !== null && row.episode !== null
-          ? cached?.videos?.find((video) => video.season === row.season && video.episode === row.episode)?.stillUrl ?? null
-          : null,
+        rating: ratingsAvailable ? cached?.scores?.tmdb ?? cached?.rating ?? null : null,
+        episodeStillUrl: currentVideo?.stillUrl ?? null,
+        episodeRating: ratingsAvailable ? averageEpisodeRating(currentVideo ?? {}) : null,
         nextEpisode: row.type === 'series'
           ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
           : null,
@@ -284,42 +429,14 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         day: dayInTimeZone(row.updatedAt, deps.config.tz),
       }
     })
-    if (filter === 'recent') {
-      for (const mark of listMetaMarks(deps.db, tokenId)) {
-        const index = items.findIndex((item) => item.metaId === mark.metaId)
-        const existing = index >= 0 ? items[index] : null
-        if (existing && existing.updatedAt > mark.updatedAt) continue
-        const cached = getItem(deps.db, mark.metaId)
-        const markedItem = {
-          metaId: mark.metaId,
-          type: existing?.type ?? cached?.type ?? 'series',
-          name: cached?.name ?? mark.metaId,
-          poster: cached?.poster ?? null,
-          background: cached?.background ?? null,
-          episodeStillUrl: null,
-          nextEpisode: (existing?.type ?? cached?.type) === 'series'
-            ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
-            : null,
-          season: null,
-          episode: null,
-          episodeTitle: null,
-          positionMs: 0,
-          durationMs: 0,
-          progressPercent: mark.state === 'watched' ? 100 : 0,
-          progress: mark.state === 'watched' ? 1 : 0,
-          state: mark.state === 'watched' ? 'watched' as const : 'in_progress' as const,
-          updatedAt: mark.updatedAt,
-          day: dayInTimeZone(mark.updatedAt, deps.config.tz),
-        }
-        if (existing) items[index] = markedItem
-        else items.push(markedItem)
-      }
-      items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    }
 
     return c.json({
       today: dayInTimeZone(deps.clock().toISOString(), deps.config.tz),
-      items: items.slice(0, limit),
+      items,
+      page,
+      pageSize: limit,
+      total,
+      totalPages,
     })
   })
 
@@ -330,7 +447,10 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }
     const type: MediaType = requestedType
     const metaId = c.req.param('id')
-    if (type === 'series' && deps.config.tmdbApiKey) {
+    const tmdbKeyAvailable = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey) !== null
+    const mdblistKeyAvailable = getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey) !== null
+    const ratingsAvailable = tmdbKeyAvailable || mdblistKeyAvailable
+    if (ratingsAvailable) {
       await deps.metadata.ensure(type, metaId)
     }
     const tokenId = getPrimaryTrackingId(deps.db)
@@ -372,6 +492,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       episode: number | null
       title: string | null
       stillUrl: string | null
+      rating: number | null
       positionMs: number
       durationMs: number
       state: 'in_progress' | 'watched'
@@ -387,6 +508,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
             episode: video.episode,
             title: video.title,
             stillUrl: video.stillUrl ?? null,
+            rating: ratingsAvailable ? averageEpisodeRating(video) : null,
             positionMs: progress?.positionMs ?? 0,
             durationMs: progress?.durationMs ?? 0,
             state: progress?.state ?? 'in_progress',
@@ -407,6 +529,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
             episode: row.episode,
             title: row.episodeTitle,
             stillUrl: null,
+            rating: null,
             positionMs: progress.positionMs,
             durationMs: progress.durationMs,
             state: progress.state,
@@ -431,6 +554,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,
         releaseInfo: cached?.releaseInfo ?? null,
+        rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
+        scores: ratingsAvailable ? cached?.scores ?? null : null,
+        details: tmdbKeyAvailable ? cached?.details ?? null : null,
         nextEpisode: cached?.nextEpisode ?? null,
         ...(markedState ? {
           state: markedState,

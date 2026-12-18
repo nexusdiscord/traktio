@@ -4,6 +4,7 @@ import { createApp } from './app'
 import { loadConfig, type AppConfig } from './config'
 import { openDatabase } from './db'
 import { migrate } from './db/migrate'
+import { getEffectiveMdblistApiKey, getEffectiveTmdbApiKey } from './db/settings'
 import { createMonotonicClock } from './domain/clock'
 import { createLogger } from './logger'
 import { createMetadataFetcher, createMetadataService } from './metadata/service'
@@ -36,15 +37,20 @@ export async function startServer() {
 
   const metadata = createMetadataService(
     db,
-    createMetadataFetcher(config.tmdbApiKey, logger),
+    createMetadataFetcher(
+      () => getEffectiveTmdbApiKey(db, config.tmdbApiKey) ?? undefined,
+      logger,
+      { mdblistApiKey: () => getEffectiveMdblistApiKey(db, config.mdblistApiKey) ?? undefined },
+    ),
     logger,
     {
-      shouldRefreshCached: config.tmdbApiKey
-        ? (cached) => /^tt\d+$/.test(cached.metaId) && (
-          (cached.type === 'series' && !cached.tmdbCheckedAt) ||
-          (cached.type === 'movie' && !cached.poster && !cached.tmdbCheckedAt)
-        )
-        : undefined,
+      shouldRefreshCached: (cached) => {
+        if (!/^tt\d+$/.test(cached.metaId)) return false
+        const tmdbConfigured = getEffectiveTmdbApiKey(db, config.tmdbApiKey) !== null
+        const mdblistConfigured = getEffectiveMdblistApiKey(db, config.mdblistApiKey) !== null
+        return (tmdbConfigured && !cached.tmdbCheckedAt) ||
+          (mdblistConfigured && !cached.mdblistCheckedAt)
+      },
     },
   )
   const traktClient = config.traktClientId

@@ -76,12 +76,14 @@ describe('metadata service', () => {
     setSystemTime(now)
     const old = {
       ...fetched('2026-11-11T09:59:59.999Z'),
+      rating: 8.2,
       videos: [{
         id: 'tt0898266:1:1',
         title: 'Pilot',
         season: 1,
         episode: 1,
         stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg',
+        rating: 7.5,
       }],
       nextEpisode: {
         season: 1,
@@ -90,6 +92,16 @@ describe('metadata service', () => {
         airDate: '2026-12-08',
         stillUrl: null,
       },
+      details: {
+        overview: 'Cached synopsis.',
+        genres: ['Comedy'],
+        runtime: 22,
+        releaseDate: '2007-09-24',
+        directors: ['Chuck Lorre'],
+        cast: [],
+        productionCompanies: [],
+        productionCountries: [],
+      },
     }
     upsertItem(db, old)
     const fresh = fetched(now.toISOString())
@@ -97,8 +109,10 @@ describe('metadata service', () => {
 
     expect(await service.ensure('series', 'tt0898266')).toEqual({
       ...fresh,
-      videos: [{ ...fresh.videos![0], stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg' }],
+      rating: 8.2,
+      videos: [{ ...fresh.videos![0], stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg', rating: 7.5 }],
       nextEpisode: old.nextEpisode,
+      details: old.details,
     })
   })
 

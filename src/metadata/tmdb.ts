@@ -1,5 +1,14 @@
 import type { Logger } from '../logger'
-import type { MetaInfo, MetaVideo, NextEpisode } from './types'
+import type {
+  MediaType,
+  MetaCastMember,
+  MetaDetails,
+  MetaInfo,
+  MetaProductionCompany,
+  MetaVideo,
+  NextEpisode,
+  SeriesStatus,
+} from './types'
 
 const IMDB_ID = /^tt\d+$/
 const TMDB_API = 'https://api.themoviedb.org/3'
@@ -26,9 +35,128 @@ function validAirDate(value: unknown): string | null {
     : null
 }
 
-function imageUrl(value: unknown, size: 'w500' | 'w780' | 'w1280' = 'w780'): string | null {
+function imageUrl(value: unknown, size: 'w185' | 'w500' | 'w780' | 'w1280' = 'w780'): string | null {
   if (typeof value !== 'string' || !/^\/[A-Za-z0-9._/-]+$/.test(value)) return null
   return `${TMDB_IMAGE}/${size}${value}`
+}
+
+function rating(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 10) return null
+  return Math.round(value * 10) / 10
+}
+
+function nonEmptyString(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed : null
+}
+
+function positiveInteger(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
+function stringNames(value: unknown, max = 10): string[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const entry of value) {
+    const name = typeof entry === 'string'
+      ? entry.trim()
+      : isRecord(entry) ? nonEmptyString(entry.name) : null
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    result.push(name)
+    if (result.length >= max) break
+  }
+  return result
+}
+
+function castMembers(credits: unknown): MetaCastMember[] {
+  if (!isRecord(credits) || !Array.isArray(credits.cast)) return []
+  const result: MetaCastMember[] = []
+  for (const entry of credits.cast) {
+    if (!isRecord(entry)) continue
+    const name = nonEmptyString(entry.name)
+    if (!name) continue
+    result.push({
+      name,
+      character: nonEmptyString(entry.character),
+      profileUrl: imageUrl(entry.profile_path, 'w185'),
+    })
+    if (result.length >= 12) break
+  }
+  return result
+}
+
+function productionCompanies(value: unknown): MetaProductionCompany[] {
+  if (!Array.isArray(value)) return []
+  const result: MetaProductionCompany[] = []
+  for (const entry of value) {
+    if (!isRecord(entry)) continue
+    const name = nonEmptyString(entry.name)
+    if (!name) continue
+    result.push({ name, logoUrl: imageUrl(entry.logo_path, 'w185') })
+    if (result.length >= 10) break
+  }
+  return result
+}
+
+function movieDirectors(credits: unknown): string[] {
+  if (!isRecord(credits) || !Array.isArray(credits.crew)) return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const entry of credits.crew) {
+    if (!isRecord(entry) || entry.job !== 'Director') continue
+    const name = nonEmptyString(entry.name)
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    result.push(name)
+    if (result.length >= 10) break
+  }
+  return result
+}
+
+function seriesStatus(value: unknown): SeriesStatus | null {
+  switch (nonEmptyString(value)?.toLowerCase()) {
+    case 'returning series': return 'ongoing'
+    case 'in production': return 'in_production'
+    case 'post production': return 'post_production'
+    case 'planned': return 'planned'
+    case 'pilot': return 'pilot'
+    case 'ended': return 'ended'
+    case 'canceled':
+    case 'cancelled': return 'discontinued'
+    default: return null
+  }
+}
+
+function mapMetaDetails(details: Record<string, unknown>, type: MediaType): MetaDetails | null {
+  const credits = details.credits
+  const runtime = type === 'movie'
+    ? positiveInteger(details.runtime)
+    : Array.isArray(details.episode_run_time) ? positiveInteger(details.episode_run_time[0]) : null
+  const status = type === 'series' ? seriesStatus(details.status) : null
+  const mapped: MetaDetails = {
+    overview: nonEmptyString(details.overview),
+    genres: stringNames(details.genres),
+    runtime,
+    releaseDate: validAirDate(type === 'movie' ? details.release_date : details.first_air_date),
+    directors: type === 'movie' ? movieDirectors(credits) : stringNames(details.created_by),
+    cast: castMembers(credits),
+    productionCompanies: productionCompanies(details.production_companies),
+    productionCountries: stringNames(details.production_countries),
+    ...(status !== null ? { status } : {}),
+  }
+  const hasDetails = mapped.overview !== null ||
+    mapped.genres.length > 0 ||
+    mapped.runtime !== null ||
+    mapped.releaseDate !== null ||
+    mapped.directors.length > 0 ||
+    mapped.cast.length > 0 ||
+    mapped.productionCompanies.length > 0 ||
+    mapped.productionCountries.length > 0 ||
+    status !== null
+  return hasDetails ? mapped : null
 }
 
 function nextEpisode(value: unknown): NextEpisode | null {
@@ -53,25 +181,34 @@ function apiUrl(path: string, apiKey: string): URL {
   return url
 }
 
+interface FetchJsonResult {
+  data: unknown | null
+  permanentFailure: boolean
+}
+
+function isPermanentFailureStatus(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429
+}
+
 async function fetchJson(
   url: URL,
   signal: AbortSignal,
   metaId: string,
   logger?: Logger,
-): Promise<unknown | null> {
+): Promise<FetchJsonResult> {
   try {
     const response = await fetch(url, { signal })
     if (!response.ok) {
       logger?.warn('TMDB metadata lookup failed', { metaId, status: response.status, path: url.pathname })
-      return null
+      return { data: null, permanentFailure: isPermanentFailureStatus(response.status) }
     }
-    return await response.json() as unknown
+    return { data: await response.json() as unknown, permanentFailure: false }
   } catch {
     logger?.warn('TMDB metadata lookup failed', {
       metaId,
       reason: signal.aborted ? 'aborted' : 'network or invalid response',
     })
-    return null
+    return { data: null, permanentFailure: false }
   }
 }
 
@@ -108,18 +245,33 @@ export async function enrichSeriesWithTmdb(
   try {
     const findUrl = apiUrl(`/find/${encodeURIComponent(meta.metaId)}`, apiKey)
     findUrl.searchParams.set('external_source', 'imdb_id')
-    const lookup = await fetchJson(
+    const lookupResult = await fetchJson(
       findUrl,
       controller.signal,
       meta.metaId,
       logger,
     )
-    if (!isRecord(lookup) || !Array.isArray(lookup.tv_results)) return meta
+    const lookup = lookupResult.data
+    if (!isRecord(lookup) || !Array.isArray(lookup.tv_results)) {
+      return lookupResult.permanentFailure
+        ? { ...meta, tmdbCheckedAt: new Date().toISOString() }
+        : meta
+    }
     const tvId = isRecord(lookup.tv_results[0]) ? integer(lookup.tv_results[0].id, 1) : null
     if (tvId === null) return { ...meta, tmdbCheckedAt: new Date().toISOString() }
 
-    const details = await fetchJson(apiUrl(`/tv/${tvId}`, apiKey), controller.signal, meta.metaId, logger)
-    if (!isRecord(details)) return meta
+    const detailsResult = await fetchJson(
+      apiUrl(`/tv/${tvId}?append_to_response=credits`, apiKey),
+      controller.signal,
+      meta.metaId,
+      logger,
+    )
+    const details = detailsResult.data
+    if (!isRecord(details)) {
+      return detailsResult.permanentFailure
+        ? { ...meta, tmdbCheckedAt: new Date().toISOString() }
+        : meta
+    }
 
     const tmdbVideosByEpisode = new Map<string, MetaVideo>()
     const seasons = getSeasonNumbers(meta.videos, details.seasons)
@@ -127,12 +279,13 @@ export async function enrichSeriesWithTmdb(
     const loadSeason = async () => {
       while (nextSeason < seasons.length) {
         const season = seasons[nextSeason++]
-        const seasonBody = await fetchJson(
+        const seasonResult = await fetchJson(
           apiUrl(`/tv/${tvId}/season/${season}`, apiKey),
           controller.signal,
           meta.metaId,
           logger,
         )
+        const seasonBody = seasonResult.data
         if (!isRecord(seasonBody) || !Array.isArray(seasonBody.episodes)) continue
         for (const entry of seasonBody.episodes) {
           if (!isRecord(entry)) continue
@@ -140,12 +293,14 @@ export async function enrichSeriesWithTmdb(
           const episode = integer(entry.episode_number, 1)
           if (entrySeason === null || episode === null) continue
           const stillUrl = imageUrl(entry.still_path)
+          const episodeRating = rating(entry.vote_average)
           tmdbVideosByEpisode.set(`${entrySeason}:${episode}`, {
             id: `${meta.metaId}:${entrySeason}:${episode}`,
             title: typeof entry.name === 'string' ? entry.name : `Episode ${episode}`,
             season: entrySeason,
             episode,
             ...(stillUrl ? { stillUrl } : {}),
+            ...(episodeRating !== null ? { rating: episodeRating } : {}),
           })
         }
       }
@@ -164,15 +319,28 @@ export async function enrichSeriesWithTmdb(
       if (existingIndex === undefined) {
         videoIndexByEpisode.set(episodeKey, videos.length)
         videos.push(tmdbVideo)
-      } else if (!videos[existingIndex].stillUrl && tmdbVideo.stillUrl) {
-        videos[existingIndex] = { ...videos[existingIndex], stillUrl: tmdbVideo.stillUrl }
+      } else {
+        const existing = videos[existingIndex]
+        if ((!existing.stillUrl && tmdbVideo.stillUrl) || (existing.rating == null && tmdbVideo.rating != null)) {
+          videos[existingIndex] = {
+            ...existing,
+            ...(!existing.stillUrl && tmdbVideo.stillUrl ? { stillUrl: tmdbVideo.stillUrl } : {}),
+            ...(existing.rating == null && tmdbVideo.rating != null ? { rating: tmdbVideo.rating } : {}),
+          }
+        }
       }
     }
 
+    const seriesRating = rating(details.vote_average)
+    const seriesScores = seriesRating !== null ? { ...(meta.scores ?? {}), tmdb: seriesRating } : meta.scores
+    const seriesDetails = mapMetaDetails(details, 'series')
     return {
       ...meta,
       videos: videos.length > 0 ? videos : null,
       nextEpisode: nextEpisode(details.next_episode_to_air),
+      ...(seriesRating !== null ? { rating: seriesRating } : {}),
+      ...(seriesScores ? { scores: seriesScores } : {}),
+      ...(seriesDetails !== null ? { details: seriesDetails } : {}),
       tmdbCheckedAt: new Date().toISOString(),
     }
   } finally {
@@ -200,17 +368,43 @@ export async function enrichMovieWithTmdb(
   try {
     const findUrl = apiUrl(`/find/${encodeURIComponent(meta.metaId)}`, apiKey)
     findUrl.searchParams.set('external_source', 'imdb_id')
-    const lookup = await fetchJson(findUrl, controller.signal, meta.metaId, logger)
-    if (!isRecord(lookup) || !Array.isArray(lookup.movie_results)) return meta
+    const lookupResult = await fetchJson(findUrl, controller.signal, meta.metaId, logger)
+    const lookup = lookupResult.data
+    if (!isRecord(lookup) || !Array.isArray(lookup.movie_results)) {
+      return lookupResult.permanentFailure
+        ? { ...meta, tmdbCheckedAt: new Date().toISOString() }
+        : meta
+    }
     const movie = lookup.movie_results.find(isRecord)
     if (!movie) return { ...meta, tmdbCheckedAt: new Date().toISOString() }
 
-    return {
-      ...meta,
-      poster: meta.poster ?? imageUrl(movie.poster_path, 'w500'),
-      background: meta.background ?? imageUrl(movie.backdrop_path, 'w1280'),
-      tmdbCheckedAt: new Date().toISOString(),
+    const movieId = integer(movie.id, 1)
+    let detailsBody: Record<string, unknown> | null = null
+    let detailsPermanentFailure = false
+    if (movieId !== null) {
+      const detailsResult = await fetchJson(
+        apiUrl(`/movie/${movieId}?append_to_response=credits`, apiKey),
+        controller.signal,
+        meta.metaId,
+        logger,
+      )
+      if (isRecord(detailsResult.data)) detailsBody = detailsResult.data
+      else detailsPermanentFailure = detailsResult.permanentFailure
     }
+    const source = detailsBody ?? movie
+    const movieRating = rating(source.vote_average)
+    const movieScores = movieRating !== null ? { ...(meta.scores ?? {}), tmdb: movieRating } : meta.scores
+    const details = detailsBody ? mapMetaDetails(detailsBody, 'movie') : null
+    const enriched: MetaInfo = {
+      ...meta,
+      poster: meta.poster ?? imageUrl(source.poster_path, 'w500'),
+      background: meta.background ?? imageUrl(source.backdrop_path, 'w1280'),
+      ...(movieRating !== null ? { rating: movieRating } : {}),
+      ...(movieScores ? { scores: movieScores } : {}),
+      ...(details !== null ? { details } : {}),
+    }
+    if (movieId !== null && detailsBody === null && !detailsPermanentFailure) return enriched
+    return { ...enriched, tmdbCheckedAt: new Date().toISOString() }
   } finally {
     clearTimeout(timeout)
     signal.removeEventListener('abort', abort)

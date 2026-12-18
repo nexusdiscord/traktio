@@ -76,4 +76,67 @@ describe('web API client', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/history?filter=recent')
     expect(fetchMock.mock.calls[1][0]).toBe('/api/items/series/kitsu%3A4646')
   })
+
+  it('includes paging parameters for Watch history pages', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.getHistory('recent', 2, 20)
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/history?filter=recent&page=2&limit=20')
+  })
+
+  it('reads, saves, and removes TMDB API key settings', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ configured: true, source: 'settings' }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const status = await api.getTmdbSettings()
+    await api.saveTmdbKey('secret-key')
+    await api.removeTmdbKey()
+
+    expect(status).toEqual({ configured: true, source: 'settings' })
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/settings/tmdb')
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/settings/tmdb')
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({ apiKey: 'secret-key' }),
+      credentials: 'same-origin',
+    })
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/settings/tmdb')
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'DELETE', credentials: 'same-origin' })
+  })
+
+  it('reads, saves, and removes MDBList API key settings', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ configured: true, source: 'settings' }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const status = await api.getMdblistSettings()
+    await api.saveMdblistKey('secret-key')
+    await api.removeMdblistKey()
+
+    expect(status).toEqual({ configured: true, source: 'settings' })
+    expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+      '/api/settings/mdblist',
+      '/api/settings/mdblist',
+      '/api/settings/mdblist',
+    ])
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({ apiKey: 'secret-key' }),
+      credentials: 'same-origin',
+    })
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'DELETE', credentials: 'same-origin' })
+  })
 })
