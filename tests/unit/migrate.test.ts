@@ -33,7 +33,9 @@ describe('migrate', () => {
     const itemColumns = db.query('PRAGMA table_info(items)').all() as Array<{ name: string; notnull: number }>
     expect(itemColumns.find((column) => column.name === 'rating')).toMatchObject({ notnull: 0 })
     expect(itemColumns.find((column) => column.name === 'details_json')).toMatchObject({ notnull: 0 })
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(6)
+    expect(itemColumns.find((column) => column.name === 'scores_json')).toMatchObject({ notnull: 0 })
+    expect(itemColumns.find((column) => column.name === 'mdblist_checked_at')).toMatchObject({ notnull: 0 })
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(8)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {
@@ -59,6 +61,81 @@ describe('migrate', () => {
       details_json: null,
       tmdb_checked_at: null,
     })
+  })
+
+  it('resets only series TMDB checks when adding series status storage', async () => {
+    db = openDatabase(':memory:')
+    const priorMigrations = tempDir()
+    for (const filename of [
+      '001_init.sql',
+      '002_tmdb_metadata.sql',
+      '003_trakt_sync.sql',
+      '004_refresh_episode_artwork.sql',
+      '005_tmdb_ratings.sql',
+      '006_tmdb_details.sql',
+    ]) {
+      copyFileSync(
+        path.join(import.meta.dir, '../../src/db/migrations', filename),
+        path.join(priorMigrations, filename),
+      )
+    }
+    await migrate(db, priorMigrations)
+    db.query(`INSERT INTO items (meta_id, type, name, videos_json, tmdb_checked_at, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(
+      'tt-series', 'series', 'Series', '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+    )
+    db.query(`INSERT INTO items (meta_id, type, name, videos_json, tmdb_checked_at, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(
+      'tt-movie', 'movie', 'Movie', '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+    )
+    copyFileSync(
+      path.join(import.meta.dir, '../../src/db/migrations/007_tmdb_series_status.sql'),
+      path.join(priorMigrations, '007_tmdb_series_status.sql'),
+    )
+
+    await migrate(db, priorMigrations)
+
+    expect(db.query('SELECT meta_id, tmdb_checked_at FROM items ORDER BY meta_id').all()).toEqual([
+      { meta_id: 'tt-movie', tmdb_checked_at: '2026-12-01T00:00:00.000Z' },
+      { meta_id: 'tt-series', tmdb_checked_at: null },
+    ])
+  })
+
+  it('adds score storage and resets metadata checks when adding MDBList ratings', async () => {
+    db = openDatabase(':memory:')
+    const priorMigrations = tempDir()
+    for (const filename of [
+      '001_init.sql',
+      '002_tmdb_metadata.sql',
+      '003_trakt_sync.sql',
+      '004_refresh_episode_artwork.sql',
+      '005_tmdb_ratings.sql',
+      '006_tmdb_details.sql',
+      '007_tmdb_series_status.sql',
+    ]) {
+      copyFileSync(
+        path.join(import.meta.dir, '../../src/db/migrations', filename),
+        path.join(priorMigrations, filename),
+      )
+    }
+    await migrate(db, priorMigrations)
+    db.query(`INSERT INTO items (meta_id, type, name, videos_json, tmdb_checked_at, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(
+      'tt-series', 'series', 'Series', '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+    )
+    db.query(`INSERT INTO items (meta_id, type, name, videos_json, tmdb_checked_at, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(
+      'tt-movie', 'movie', 'Movie', '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+    )
+
+    await migrate(db)
+
+    expect(db.query('SELECT meta_id, tmdb_checked_at FROM items ORDER BY meta_id').all()).toEqual([
+      { meta_id: 'tt-movie', tmdb_checked_at: null },
+      { meta_id: 'tt-series', tmdb_checked_at: null },
+    ])
+    const settingsColumns = db.query('PRAGMA table_info(app_settings)').all() as Array<{ name: string }>
+    expect(settingsColumns.some((column) => column.name === 'mdblist_api_key')).toBe(true)
   })
 
   it('adds optional TMDB cache data without changing an existing metadata row', async () => {

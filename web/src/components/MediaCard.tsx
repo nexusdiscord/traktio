@@ -1,7 +1,6 @@
 import type { HistoryItem } from '../api'
 import { formatAirCountdown, formatTimeAgo, historyArtwork, historyPoster } from '../dashboard'
 import { ProgressBar } from './ProgressBar'
-import { RatingBadge } from './RatingBadge'
 
 interface MediaCardProps {
   item: HistoryItem
@@ -31,7 +30,6 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
             </div>
             <div className="media-title-line">
               <h3>{item.name}</h3>
-              <RatingBadge rating={item.rating} />
             </div>
             <div className="media-episode-line">
               <p className="media-episode">
@@ -39,7 +37,6 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
                   ? `S${item.season} E${item.episode}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`
                   : item.state === 'watched' ? 'Watched' : 'Movie'}
               </p>
-              <RatingBadge rating={item.type === 'series' ? item.episodeRating : null} />
             </div>
             <ProgressBar value={Math.round(item.progress * 100)} label={`Progress for ${item.name}`} />
             <span className="media-card-meta">

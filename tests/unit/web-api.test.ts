@@ -113,4 +113,30 @@ describe('web API client', () => {
     expect(fetchMock.mock.calls[2][0]).toBe('/api/settings/tmdb')
     expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'DELETE', credentials: 'same-origin' })
   })
+
+  it('reads, saves, and removes MDBList API key settings', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ configured: true, source: 'settings' }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const status = await api.getMdblistSettings()
+    await api.saveMdblistKey('secret-key')
+    await api.removeMdblistKey()
+
+    expect(status).toEqual({ configured: true, source: 'settings' })
+    expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+      '/api/settings/mdblist',
+      '/api/settings/mdblist',
+      '/api/settings/mdblist',
+    ])
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({ apiKey: 'secret-key' }),
+      credentials: 'same-origin',
+    })
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'DELETE', credentials: 'same-origin' })
+  })
 })

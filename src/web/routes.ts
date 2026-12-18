@@ -1,15 +1,20 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db/tokens'
-import { clearTmdbChecks, getItem } from '../db/items'
+import { clearMdblistChecks, clearTmdbChecks, getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
 import { getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
 import {
+  getEffectiveMdblistApiKey,
   getEffectiveTmdbApiKey,
+  getMdblistKeyStatus,
   getTmdbKeyStatus,
+  removeStoredMdblistApiKey,
   removeStoredTmdbApiKey,
+  saveMdblistApiKey,
   saveTmdbApiKey,
 } from '../db/settings'
+import { averageEpisodeRating } from '../metadata/scores'
 import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
@@ -40,7 +45,7 @@ import { TraktApiError } from '../trakt/client'
 const passwordBodySchema = z.object({
   password: z.string().min(1),
 }).strict()
-const tmdbKeyBodySchema = z.object({
+const apiKeyBodySchema = z.object({
   apiKey: z.string().trim().min(1).max(256),
 }).strict()
 const historyQuerySchema = z.object({
@@ -125,7 +130,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
   ))
 
   router.put('/settings/tmdb', ownerGate, async (c) => {
-    const parsedBody = tmdbKeyBodySchema.safeParse(await getJsonBody(c))
+    const parsedBody = apiKeyBodySchema.safeParse(await getJsonBody(c))
     if (!parsedBody.success) {
       return c.json({ error: 'invalid request' }, 400)
     }
@@ -138,6 +143,26 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     removeStoredTmdbApiKey(deps.db)
     clearTmdbChecks(deps.db)
     return c.json(getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey))
+  })
+
+  router.get('/settings/mdblist', ownerGate, (c) => c.json(
+    getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey),
+  ))
+
+  router.put('/settings/mdblist', ownerGate, async (c) => {
+    const parsedBody = apiKeyBodySchema.safeParse(await getJsonBody(c))
+    if (!parsedBody.success) {
+      return c.json({ error: 'invalid request' }, 400)
+    }
+    saveMdblistApiKey(deps.db, parsedBody.data.apiKey, deps.clock().toISOString())
+    clearMdblistChecks(deps.db)
+    return c.json(getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey))
+  })
+
+  router.delete('/settings/mdblist', ownerGate, (c) => {
+    removeStoredMdblistApiKey(deps.db)
+    clearMdblistChecks(deps.db)
+    return c.json(getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey))
   })
 
   router.get('/trakt/status', gate, (c) => c.json({
@@ -331,11 +356,15 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }
 
     const tmdbKeyAvailable = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey) !== null
+    const mdblistKeyAvailable = getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey) !== null
+    const ratingsAvailable = tmdbKeyAvailable || mdblistKeyAvailable
     const metadataRows = [...new Map(entries.map((entry) => [`${entry.type}:${entry.metaId}`, entry])).values()]
       .filter((entry) => {
         const cached = deps.metadata.getCached(entry.metaId)
         if (!cached || !cached.poster) return true
-        return !cached.tmdbCheckedAt && (entry.type === 'series' || tmdbKeyAvailable)
+        const needsTmdb = !cached.tmdbCheckedAt && (entry.type === 'series' || tmdbKeyAvailable)
+        const needsMdblist = mdblistKeyAvailable && !cached.mdblistCheckedAt
+        return needsTmdb || needsMdblist
       })
     let metadataIndex = 0
     await Promise.all(Array.from({ length: Math.min(4, metadataRows.length) }, async () => {
@@ -353,7 +382,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           name: cached?.name ?? entry.metaId,
           poster: cached?.poster ?? null,
           background: cached?.background ?? null,
-          rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
+          rating: ratingsAvailable ? cached?.scores?.tmdb ?? cached?.rating ?? null : null,
           episodeStillUrl: null,
           episodeRating: null,
           nextEpisode: entry.type === 'series'
@@ -381,9 +410,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         name: cached?.name ?? row.metaId,
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,
-        rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
+        rating: ratingsAvailable ? cached?.scores?.tmdb ?? cached?.rating ?? null : null,
         episodeStillUrl: currentVideo?.stillUrl ?? null,
-        episodeRating: tmdbKeyAvailable ? currentVideo?.rating ?? null : null,
+        episodeRating: ratingsAvailable ? averageEpisodeRating(currentVideo ?? {}) : null,
         nextEpisode: row.type === 'series'
           ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
           : null,
@@ -419,7 +448,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const type: MediaType = requestedType
     const metaId = c.req.param('id')
     const tmdbKeyAvailable = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey) !== null
-    if (tmdbKeyAvailable) {
+    const mdblistKeyAvailable = getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey) !== null
+    const ratingsAvailable = tmdbKeyAvailable || mdblistKeyAvailable
+    if (ratingsAvailable) {
       await deps.metadata.ensure(type, metaId)
     }
     const tokenId = getPrimaryTrackingId(deps.db)
@@ -477,7 +508,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
             episode: video.episode,
             title: video.title,
             stillUrl: video.stillUrl ?? null,
-            rating: tmdbKeyAvailable ? video.rating ?? null : null,
+            rating: ratingsAvailable ? averageEpisodeRating(video) : null,
             positionMs: progress?.positionMs ?? 0,
             durationMs: progress?.durationMs ?? 0,
             state: progress?.state ?? 'in_progress',
@@ -524,6 +555,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         background: cached?.background ?? null,
         releaseInfo: cached?.releaseInfo ?? null,
         rating: tmdbKeyAvailable ? cached?.rating ?? null : null,
+        scores: ratingsAvailable ? cached?.scores ?? null : null,
         details: tmdbKeyAvailable ? cached?.details ?? null : null,
         nextEpisode: cached?.nextEpisode ?? null,
         ...(markedState ? {

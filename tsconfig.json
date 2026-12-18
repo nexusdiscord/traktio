@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "types": ["bun-types"],
     "strict": true,
+    "jsx": "react-jsx",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "outDir": "dist",

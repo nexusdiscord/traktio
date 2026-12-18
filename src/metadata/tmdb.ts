@@ -7,6 +7,7 @@ import type {
   MetaProductionCompany,
   MetaVideo,
   NextEpisode,
+  SeriesStatus,
 } from './types'
 
 const IMDB_ID = /^tt\d+$/
@@ -115,11 +116,26 @@ function movieDirectors(credits: unknown): string[] {
   return result
 }
 
+function seriesStatus(value: unknown): SeriesStatus | null {
+  switch (nonEmptyString(value)?.toLowerCase()) {
+    case 'returning series': return 'ongoing'
+    case 'in production': return 'in_production'
+    case 'post production': return 'post_production'
+    case 'planned': return 'planned'
+    case 'pilot': return 'pilot'
+    case 'ended': return 'ended'
+    case 'canceled':
+    case 'cancelled': return 'discontinued'
+    default: return null
+  }
+}
+
 function mapMetaDetails(details: Record<string, unknown>, type: MediaType): MetaDetails | null {
   const credits = details.credits
   const runtime = type === 'movie'
     ? positiveInteger(details.runtime)
     : Array.isArray(details.episode_run_time) ? positiveInteger(details.episode_run_time[0]) : null
+  const status = type === 'series' ? seriesStatus(details.status) : null
   const mapped: MetaDetails = {
     overview: nonEmptyString(details.overview),
     genres: stringNames(details.genres),
@@ -129,6 +145,7 @@ function mapMetaDetails(details: Record<string, unknown>, type: MediaType): Meta
     cast: castMembers(credits),
     productionCompanies: productionCompanies(details.production_companies),
     productionCountries: stringNames(details.production_countries),
+    ...(status !== null ? { status } : {}),
   }
   const hasDetails = mapped.overview !== null ||
     mapped.genres.length > 0 ||
@@ -137,7 +154,8 @@ function mapMetaDetails(details: Record<string, unknown>, type: MediaType): Meta
     mapped.directors.length > 0 ||
     mapped.cast.length > 0 ||
     mapped.productionCompanies.length > 0 ||
-    mapped.productionCountries.length > 0
+    mapped.productionCountries.length > 0 ||
+    status !== null
   return hasDetails ? mapped : null
 }
 
@@ -314,12 +332,14 @@ export async function enrichSeriesWithTmdb(
     }
 
     const seriesRating = rating(details.vote_average)
+    const seriesScores = seriesRating !== null ? { ...(meta.scores ?? {}), tmdb: seriesRating } : meta.scores
     const seriesDetails = mapMetaDetails(details, 'series')
     return {
       ...meta,
       videos: videos.length > 0 ? videos : null,
       nextEpisode: nextEpisode(details.next_episode_to_air),
       ...(seriesRating !== null ? { rating: seriesRating } : {}),
+      ...(seriesScores ? { scores: seriesScores } : {}),
       ...(seriesDetails !== null ? { details: seriesDetails } : {}),
       tmdbCheckedAt: new Date().toISOString(),
     }
@@ -373,12 +393,14 @@ export async function enrichMovieWithTmdb(
     }
     const source = detailsBody ?? movie
     const movieRating = rating(source.vote_average)
+    const movieScores = movieRating !== null ? { ...(meta.scores ?? {}), tmdb: movieRating } : meta.scores
     const details = detailsBody ? mapMetaDetails(detailsBody, 'movie') : null
     const enriched: MetaInfo = {
       ...meta,
       poster: meta.poster ?? imageUrl(source.poster_path, 'w500'),
       background: meta.background ?? imageUrl(source.backdrop_path, 'w1280'),
       ...(movieRating !== null ? { rating: movieRating } : {}),
+      ...(movieScores ? { scores: movieScores } : {}),
       ...(details !== null ? { details } : {}),
     }
     if (movieId !== null && detailsBody === null && !detailsPermanentFailure) return enriched

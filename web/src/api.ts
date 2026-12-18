@@ -56,6 +56,11 @@ export interface TmdbSettingsResponse {
   source: 'settings' | 'environment' | null
 }
 
+export interface MdblistSettingsResponse {
+  configured: boolean
+  source: 'settings' | 'environment' | null
+}
+
 export interface InstallResponse {
   installUrl: string
 }
@@ -109,6 +114,15 @@ export interface ItemProductionCompany {
   logoUrl: string | null
 }
 
+export type SeriesStatus =
+  | 'ongoing'
+  | 'in_production'
+  | 'planned'
+  | 'pilot'
+  | 'ended'
+  | 'discontinued'
+  | 'post_production'
+
 export interface ItemDetails {
   overview: string | null
   genres: string[]
@@ -118,6 +132,16 @@ export interface ItemDetails {
   cast: ItemCastMember[]
   productionCompanies: ItemProductionCompany[]
   productionCountries: string[]
+  status?: SeriesStatus | null
+}
+
+export interface ItemScores {
+  imdb?: number | null
+  tmdb?: number | null
+  rottenTomatoes?: number | null
+  metacritic?: number | null
+  trakt?: number | null
+  letterboxd?: number | null
 }
 
 export interface ItemResponse {
@@ -129,6 +153,7 @@ export interface ItemResponse {
     background: string | null
     releaseInfo: string | null
     rating: number | null
+    scores?: ItemScores | null
     details?: ItemDetails | null
     nextEpisode?: NextEpisode | null
     state?: 'in_progress' | 'watched'
@@ -182,6 +207,14 @@ export const api = {
     }),
   removeTmdbKey: () =>
     jsonRequest<TmdbSettingsResponse>('/api/settings/tmdb', { method: 'DELETE' }),
+  getMdblistSettings: () => jsonRequest<MdblistSettingsResponse>('/api/settings/mdblist'),
+  saveMdblistKey: (apiKey: string) =>
+    jsonRequest<MdblistSettingsResponse>('/api/settings/mdblist', {
+      method: 'PUT',
+      body: JSON.stringify({ apiKey }),
+    }),
+  removeMdblistKey: () =>
+    jsonRequest<MdblistSettingsResponse>('/api/settings/mdblist', { method: 'DELETE' }),
   getTraktStatus: () => jsonRequest<TraktStatusResponse>('/api/trakt/status'),
   syncTrakt: () => jsonRequest<{ result: TraktSyncResult }>('/api/trakt/sync', { method: 'POST' }),
   disconnectTrakt: () => jsonRequest<{ connected: boolean }>('/api/trakt/disconnect', { method: 'POST' }),

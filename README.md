@@ -56,6 +56,10 @@ bun run dev:web
 
 Set `TMDB_API_KEY` in `.env`, or add a TMDB API key in **Configure → TMDB ratings**, to enable movie, series, and episode ratings plus TV episode artwork, air-date, and movie artwork enrichment. A key saved in Configure overrides the environment variable and applies without restarting Traktio. Without a key, Traktio uses available Cinemeta metadata and hides unavailable ratings.
 
+### MDBList
+
+Set `MDBLIST_API_KEY` in `.env`, or add an MDBList API key in **Configure → MDBList ratings**, to show aggregated IMDb, TMDB, Rotten Tomatoes, Metacritic, Trakt, and Letterboxd scores in the title detail dialog. Episode rows show the average of the available TMDB and IMDb episode ratings. A key saved in Configure overrides the environment variable and applies without restarting Traktio.
+
 ### Trakt.tv
 
 Create an API application on [Trakt](https://trakt.tv/oauth/applications) and set its Client ID as `TRAKT_CLIENT_ID` in `.env`. Register `${BASE_URL}/api/trakt/callback` as the application's redirect URI, then restart Traktio.
@@ -104,6 +108,7 @@ Regenerating the add-on token invalidates the old URL. Install the new URL on ea
 | `TRUST_PROXY` | No | Set to `1` only behind a trusted reverse proxy. |
 | `TZ` | No | Time zone used to group activity by day. Defaults to `Asia/Jakarta`. |
 | `TMDB_API_KEY` | No | Optional fallback TMDB v3 API key for ratings, artwork, and episode schedule metadata. Can also be saved in Settings. |
+| `MDBLIST_API_KEY` | No | Optional fallback MDBList API key for aggregated provider scores in title details. Can also be saved in Settings. |
 | `TRAKT_CLIENT_ID` | No | Trakt API application Client ID for account connection and import. |
 
 Never commit `.env`, credentials, database files, or tokenized add-on URLs.
@@ -116,7 +121,7 @@ Never commit `.env`, credentials, database files, or tokenized add-on URLs.
 - The add-on URL contains a tracking token. Anyone with the URL can submit activity to that Traktio account; do not share it publicly.
 - Token hashes, rather than raw add-on tokens, are stored in SQLite.
 - When `TRAKTIO_PUBLIC=true`, anyone can view the dashboard. Use `false` to require the owner password.
-- Metadata and images may be provided by Cinemeta and TMDB and are subject to their availability and terms.
+- Metadata and images may be provided by Cinemeta, TMDB, and MDBList and are subject to their availability and terms.
 - Version 1 tracks movies and TV series.
 
 ## Development

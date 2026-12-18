@@ -71,4 +71,15 @@ describe('items repository', () => {
 
     expect(getItem(db, withDetails.metaId)).toEqual(withDetails)
   })
+
+  it('menyimpan skor agregat dan status pengecekan MDBList', () => {
+    const withScores: CachedMeta = {
+      ...item,
+      scores: { imdb: 8.1, tmdb: 8.3, rottenTomatoes: 92, metacritic: 83, trakt: 8.4, letterboxd: 4.1 },
+      mdblistCheckedAt: '2026-12-17T00:00:00.000Z',
+    }
+    upsertItem(db, withScores)
+
+    expect(getItem(db, withScores.metaId)).toEqual(withScores)
+  })
 })

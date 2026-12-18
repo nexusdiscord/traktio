@@ -714,4 +714,112 @@ describe('watch history API', () => {
     const withKey = await agent.get('/api/items/movie/tt-movie')
     expect(withKey.body.item.details).toEqual(details)
   })
+
+  it('averages available TMDB and IMDb ratings for each episode', async () => {
+    const { db, agent, newToken, deps } = await setup()
+    deps.config.tmdbApiKey = 'TMDB-KEY'
+    const identity = newToken()
+    upsertItem(db, {
+      metaId: 'tt-averaged',
+      type: 'series',
+      name: 'Averaged Series',
+      poster: null,
+      background: null,
+      releaseInfo: null,
+      videos: [
+        { id: 'tt-averaged:1:1', title: 'Both', season: 1, episode: 1, rating: 8.0, imdbRating: 9.0 },
+        { id: 'tt-averaged:1:2', title: 'IMDb only', season: 1, episode: 2, imdbRating: 7.5 },
+        { id: 'tt-averaged:1:3', title: 'TMDB only', season: 1, episode: 3, rating: 8.2 },
+        { id: 'tt-averaged:1:4', title: 'None', season: 1, episode: 4 },
+      ],
+      rating: 8.4,
+      scores: {
+        imdb: 8.1,
+        tmdb: 8.4,
+        rottenTomatoes: 92,
+        metacritic: 83,
+        trakt: 8.2,
+        letterboxd: 4.0,
+      },
+      tmdbCheckedAt: timestamp,
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-averaged:1:1', 'tt-averaged', {
+      type: 'series',
+      season: 1,
+      episode: 1,
+      episodeTitle: 'Both',
+    }))
+
+    const history = await agent.get('/api/history?filter=continue')
+    const details = await agent.get('/api/items/series/tt-averaged')
+
+    expect(history.body.items[0].episodeRating).toBe(8.5)
+    expect(details.body.item.scores).toEqual({
+      imdb: 8.1,
+      tmdb: 8.4,
+      rottenTomatoes: 92,
+      metacritic: 83,
+      trakt: 8.2,
+      letterboxd: 4.0,
+    })
+    expect(details.body.episodes.map((episode: any) => [episode.episode, episode.rating])).toEqual([
+      [1, 8.5],
+      [2, 7.5],
+      [3, 8.2],
+      [4, null],
+    ])
+  })
+
+  it('exposes cached scores with an MDBList key and hides them without any ratings key', async () => {
+    const { db, agent, deps } = await setup()
+    const scores = { imdb: 8.1, rottenTomatoes: 92 }
+    upsertItem(db, {
+      metaId: 'tt-scores',
+      type: 'movie',
+      name: 'Scored Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      scores,
+      rating: 7.3,
+      tmdbCheckedAt: timestamp,
+      mdblistCheckedAt: timestamp,
+      fetchedAt: timestamp,
+    })
+
+    const withoutKey = await agent.get('/api/items/movie/tt-scores')
+    expect(withoutKey.body.item.scores).toBeNull()
+    expect(withoutKey.body.item.rating).toBeNull()
+
+    deps.config.mdblistApiKey = 'MDBLIST-KEY'
+    const withMdblist = await agent.get('/api/items/movie/tt-scores')
+    expect(withMdblist.body.item.scores).toEqual(scores)
+    expect(withMdblist.body.item.rating).toBeNull()
+  })
+
+  it('fetches movie metadata when only an MDBList key is configured', async () => {
+    const ensured: string[] = []
+    const ctx = await createTestContext({
+      metadata: {
+        ensure: async (type, metaId) => {
+          ensured.push(`${type}:${metaId}`)
+          return null
+        },
+        getCached: () => null,
+      },
+    })
+    closeDb = () => ctx.db.close()
+    ctx.deps.config.publicDashboard = true
+    ctx.deps.config.mdblistApiKey = 'MDBLIST-KEY-SENTINEL'
+    const { tokenId } = ctx.newToken()
+    upsertProgress(ctx.db, row(tokenId, 'tt-movie', 'tt-movie'))
+    const app = createApp(ctx.deps)
+
+    const res = await request(app).get('/api/items/movie/tt-movie')
+
+    expect(res.status).toBe(200)
+    expect(ensured).toEqual(['movie:tt-movie'])
+  })
 })

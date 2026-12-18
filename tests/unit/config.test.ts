@@ -14,6 +14,15 @@ describe('loadConfig', () => {
     expect(omitted.tmdbApiKey).toBeUndefined()
   })
 
+  it('reads an optional trimmed MDBList API key', async () => {
+    const base = { BASE_URL: 'http://localhost:7000' }
+    const configured = await loadConfig({ ...base, MDBLIST_API_KEY: '  mdl-123  ' })
+    const omitted = await loadConfig({ ...base, MDBLIST_API_KEY: '   ' })
+
+    expect(configured.mdblistApiKey).toBe('mdl-123')
+    expect(omitted.mdblistApiKey).toBeUndefined()
+  })
+
   it('reads the optional trimmed Trakt OAuth Client ID', async () => {
     const configured = await loadConfig({
       BASE_URL: 'http://localhost:7000',

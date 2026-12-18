@@ -5,6 +5,7 @@ interface CinemetaVideo {
   title?: unknown
   season?: unknown
   episode?: unknown
+  rating?: unknown
 }
 
 interface CinemetaMeta {
@@ -13,6 +14,7 @@ interface CinemetaMeta {
   poster?: unknown
   background?: unknown
   releaseInfo?: unknown
+  imdbRating?: unknown
   videos?: unknown
 }
 
@@ -43,6 +45,12 @@ function nullableNumber(value: unknown): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null
 }
 
+function ratingValue(value: unknown): number | null {
+  const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.trim()) : Number.NaN
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 10) return null
+  return Math.round(parsed * 10) / 10
+}
+
 function mapVideos(value: unknown): MetaVideo[] | null {
   if (!Array.isArray(value)) {
     return null
@@ -53,11 +61,13 @@ function mapVideos(value: unknown): MetaVideo[] | null {
       return []
     }
 
+    const rating = ratingValue(entry.rating)
     return [{
       id: entry.id,
       title: entry.title,
       season: nullableNumber(entry.season),
       episode: nullableNumber(entry.episode),
+      ...(rating !== null ? { imdbRating: rating } : {}),
     }]
   })
 }
@@ -95,6 +105,7 @@ export async function fetchCinemeta(
       return null
     }
 
+    const imdbRating = ratingValue(meta.imdbRating)
     return {
       metaId,
       type,
@@ -103,6 +114,7 @@ export async function fetchCinemeta(
       background: nullableString(meta.background),
       releaseInfo: nullableString(meta.releaseInfo),
       videos: mapVideos(meta.videos),
+      ...(imdbRating !== null ? { scores: { imdb: imdbRating } } : {}),
       fetchedAt: new Date().toISOString(),
     }
   } catch {

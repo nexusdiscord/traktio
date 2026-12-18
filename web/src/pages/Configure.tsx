@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, UnauthorizedError, type TmdbSettingsResponse, type TraktStatusResponse } from '../api'
+import { api, UnauthorizedError, type MdblistSettingsResponse, type TmdbSettingsResponse, type TraktStatusResponse } from '../api'
 
 interface ConfigureProps {
   navigate: (path: string) => void
@@ -24,6 +24,11 @@ export function Configure({ navigate }: ConfigureProps) {
   const [tmdbBusy, setTmdbBusy] = useState(false)
   const [tmdbMessage, setTmdbMessage] = useState('')
   const [tmdbError, setTmdbError] = useState('')
+  const [mdblistStatus, setMdblistStatus] = useState<MdblistSettingsResponse | null>(null)
+  const [mdblistKey, setMdblistKey] = useState('')
+  const [mdblistBusy, setMdblistBusy] = useState(false)
+  const [mdblistMessage, setMdblistMessage] = useState('')
+  const [mdblistError, setMdblistError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -41,10 +46,15 @@ export function Configure({ navigate }: ConfigureProps) {
         const unlocked = session.ownerUnlocked
         setTraktUnlocked(unlocked)
         if (unlocked) {
-          const [trakt, tmdb] = await Promise.all([api.getTraktStatus(), api.getTmdbSettings()])
+          const [trakt, tmdb, mdblist] = await Promise.all([
+            api.getTraktStatus(),
+            api.getTmdbSettings(),
+            api.getMdblistSettings(),
+          ])
           if (!active) return
           setTraktStatus(trakt)
           setTmdbStatus(tmdb)
+          setMdblistStatus(mdblist)
         }
       })
       .catch((err: unknown) => {
@@ -64,9 +74,14 @@ export function Configure({ navigate }: ConfigureProps) {
       setAddonConfigured(true)
       setOwnerPassword('')
       setTraktUnlocked(true)
-      const [trakt, tmdb] = await Promise.all([api.getTraktStatus(), api.getTmdbSettings()])
+      const [trakt, tmdb, mdblist] = await Promise.all([
+        api.getTraktStatus(),
+        api.getTmdbSettings(),
+        api.getMdblistSettings(),
+      ])
       setTraktStatus(trakt)
       setTmdbStatus(tmdb)
+      setMdblistStatus(mdblist)
     } catch (err) {
       setError(err instanceof UnauthorizedError
         ? 'Incorrect owner password.'
@@ -84,9 +99,14 @@ export function Configure({ navigate }: ConfigureProps) {
       await api.unlock(traktPassword)
       setTraktPassword('')
       setTraktUnlocked(true)
-      const [trakt, tmdb] = await Promise.all([api.getTraktStatus(), api.getTmdbSettings()])
+      const [trakt, tmdb, mdblist] = await Promise.all([
+        api.getTraktStatus(),
+        api.getTmdbSettings(),
+        api.getMdblistSettings(),
+      ])
       setTraktStatus(trakt)
       setTmdbStatus(tmdb)
+      setMdblistStatus(mdblist)
     } catch (err) {
       setTraktError(err instanceof Error && err.message.toLowerCase().includes('invalid')
         ? 'Incorrect owner password.'
@@ -155,6 +175,38 @@ export function Configure({ navigate }: ConfigureProps) {
       setTmdbError(err instanceof Error ? err.message : 'Unable to remove the TMDB API key.')
     } finally {
       setTmdbBusy(false)
+    }
+  }
+
+  async function saveMdblistKey(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setMdblistBusy(true)
+    setMdblistError('')
+    setMdblistMessage('')
+    try {
+      const status = await api.saveMdblistKey(mdblistKey)
+      setMdblistStatus(status)
+      setMdblistKey('')
+      setMdblistMessage('MDBList API key saved. Scores will refresh as metadata loads.')
+    } catch (err) {
+      setMdblistError(err instanceof Error ? err.message : 'Unable to save the MDBList API key.')
+    } finally {
+      setMdblistBusy(false)
+    }
+  }
+
+  async function removeMdblistKey() {
+    setMdblistBusy(true)
+    setMdblistError('')
+    setMdblistMessage('')
+    try {
+      const status = await api.removeMdblistKey()
+      setMdblistStatus(status)
+      setMdblistMessage('Stored MDBList API key removed.')
+    } catch (err) {
+      setMdblistError(err instanceof Error ? err.message : 'Unable to remove the MDBList API key.')
+    } finally {
+      setMdblistBusy(false)
     }
   }
 
@@ -352,6 +404,56 @@ export function Configure({ navigate }: ConfigureProps) {
           ) : <p className="muted">Loading TMDB settings…</p>}
           {tmdbMessage && <p className="trakt-message" role="status">{tmdbMessage}</p>}
           {tmdbError && <p className="form-error" role="alert">{tmdbError}</p>}
+        </section>
+
+        <section className="tmdb-section mdblist-section" aria-labelledby="mdblist-heading">
+          <span className="eyebrow">METADATA &amp; RATINGS</span>
+          <h2 id="mdblist-heading">MDBList ratings</h2>
+          <p>Add an MDBList API key to show IMDb, TMDB, Rotten Tomatoes, Metacritic, Trakt, and Letterboxd scores in title details. Episode rows use the average of available scores.</p>
+
+          {!traktUnlocked ? (
+            <p className="muted">Unlock owner settings above to manage MDBList ratings.</p>
+          ) : mdblistStatus ? (
+            <div className="tmdb-account-status">
+              <p className="trakt-connection-line">
+                <span className={`status-dot${mdblistStatus.configured ? '' : ' status-dot-off'}`} />
+                {mdblistStatus.source === 'settings' && 'MDBList API key saved'}
+                {mdblistStatus.source === 'environment' && 'Using MDBLIST_API_KEY from environment'}
+                {!mdblistStatus.configured && 'MDBList is not configured'}
+              </p>
+              <p className="muted">
+                {mdblistStatus.configured
+                  ? 'Aggregated scores appear in title details as metadata is refreshed.'
+                  : 'Create an MDBList API key and paste it below to enable aggregated scores.'}
+              </p>
+              <form className="stacked-form tmdb-key-form" onSubmit={saveMdblistKey}>
+                <label htmlFor="mdblist-api-key">MDBList API key</label>
+                <input
+                  id="mdblist-api-key"
+                  type="password"
+                  autoComplete="off"
+                  value={mdblistKey}
+                  onChange={(event) => setMdblistKey(event.target.value)}
+                  placeholder={mdblistStatus.source === 'settings' ? 'Enter a replacement key' : 'Enter your MDBList API key'}
+                />
+                <div className="trakt-actions">
+                  <button className="button button-primary" disabled={mdblistBusy || !mdblistKey.trim()}>
+                    {mdblistBusy ? 'Saving…' : mdblistStatus.source === 'settings' ? 'Replace key' : 'Save key'}
+                  </button>
+                  {mdblistStatus.source === 'settings' && (
+                    <button className="text-button trakt-disconnect" type="button" onClick={removeMdblistKey} disabled={mdblistBusy}>
+                      Remove saved key
+                    </button>
+                  )}
+                  <a className="text-link" href="https://mdblist.com/preferences/#api" target="_blank" rel="noreferrer">
+                    Get an MDBList API key
+                  </a>
+                </div>
+              </form>
+            </div>
+          ) : <p className="muted">Loading MDBList settings…</p>}
+          {mdblistMessage && <p className="trakt-message" role="status">{mdblistMessage}</p>}
+          {mdblistError && <p className="form-error" role="alert">{mdblistError}</p>}
         </section>
       </section>
       <footer className="site-footer"><span>Traktio tracking settings</span><span>Keep your owner password private.</span></footer>

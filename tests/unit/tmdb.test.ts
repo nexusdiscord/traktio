@@ -159,6 +159,7 @@ describe('TMDB series enrichment', () => {
     const enriched = await enrichSeriesWithTmdb(meta, 'key', new AbortController().signal)
 
     expect(enriched.rating).toBe(8.3)
+    expect(enriched.scores).toEqual({ tmdb: 8.3 })
     expect(enriched.videos?.[0]).toMatchObject({
       id: meta.videos![0].id,
       stillUrl: 'https://image.tmdb.org/t/p/w780/rated.jpg',
@@ -213,6 +214,7 @@ describe('TMDB series enrichment', () => {
         genres: [{ name: 'Comedy' }, { name: 'Comedy' }, { name: '' }],
         episode_run_time: [22],
         first_air_date: '2007-09-24',
+        status: 'Returning Series',
         created_by: [{ name: 'Chuck Lorre' }],
         production_companies: [{ name: 'Warner Bros. Television', logo_path: '/logo.png' }, { name: '' }],
         production_countries: [{ name: 'United States of America' }],
@@ -254,7 +256,28 @@ describe('TMDB series enrichment', () => {
         },
       ],
       productionCountries: ['United States of America'],
+      status: 'ongoing',
     })
+  })
+
+  it('maps TMDB series statuses to dashboard statuses', async () => {
+    const cases = [
+      ['Returning Series', 'ongoing'],
+      ['In Production', 'in_production'],
+      ['Planned', 'planned'],
+      ['Pilot', 'pilot'],
+      ['Ended', 'ended'],
+      ['Canceled', 'discontinued'],
+      ['Unknown', undefined],
+    ] as const
+
+    for (const [tmdbStatus, expected] of cases) {
+      stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+        .mockResolvedValueOnce(response({ status: tmdbStatus, overview: 'Overview.' })))
+      const enriched = await enrichSeriesWithTmdb(meta, 'key', new AbortController().signal)
+      expect(enriched.details?.status).toBe(expected)
+    }
   })
 })
 
@@ -286,6 +309,7 @@ describe('TMDB movie artwork enrichment', () => {
     expect(enriched.poster).toBe('https://image.tmdb.org/t/p/w500/movie-poster.jpg')
     expect(enriched.background).toBe('https://image.tmdb.org/t/p/w1280/movie-backdrop.jpg')
     expect(enriched.rating).toBe(7.3)
+    expect(enriched.scores).toEqual({ tmdb: 7.3 })
   })
 
   it('ignores invalid TMDB movie ratings', async () => {

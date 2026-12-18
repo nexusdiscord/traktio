@@ -10,9 +10,12 @@ import {
   formatAirCountdown,
   formatTimeAgo,
   formatRating,
+  formatScores,
+  formatSeriesStatus,
   groupHistoryByDay,
   paginationPages,
   progressPercent,
+  scrollRailState,
 } from '../../web/src/dashboard'
 import type { HistoryItem } from '../../web/src/api'
 
@@ -107,6 +110,65 @@ describe('dashboard presentation helpers', () => {
     for (const value of [0, -1, 11, Number.NaN, null, undefined]) {
       expect(formatRating(value)).toBeNull()
     }
+  })
+
+  it('memberi label status series untuk badge detail', () => {
+    expect(formatSeriesStatus('ongoing')).toBe('Ongoing')
+    expect(formatSeriesStatus('discontinued')).toBe('Discontinued')
+    expect(formatSeriesStatus('ended')).toBe('Ended')
+    expect(formatSeriesStatus('in_production')).toBe('In production')
+    expect(formatSeriesStatus(null)).toBeNull()
+    expect(formatSeriesStatus(undefined)).toBeNull()
+  })
+
+  it('menyusun semua skor info utama dengan label dan format masing-masing', () => {
+    const scores = formatScores({
+      imdb: 8.1,
+      tmdb: 7.6,
+      rottenTomatoes: 97,
+      metacritic: 87,
+      trakt: 7.8,
+      letterboxd: 8,
+    })
+
+    expect(scores.map((entry) => [entry.label, entry.value])).toEqual([
+      ['IMDb', '8.1'],
+      ['TMDB', '7.6'],
+      ['Rotten Tomatoes', '97%'],
+      ['Metacritic', '87'],
+      ['Trakt', '7.8'],
+      ['Letterboxd', '8.0'],
+    ])
+    expect(scores[0].ariaLabel).toBe('IMDb rating 8.1 out of 10')
+    expect(scores[2].ariaLabel).toBe('Rotten Tomatoes 97% Fresh')
+  })
+
+  it('memilih ikon Rotten Tomatoes sesuai status fresh atau rotten', () => {
+    const fresh = formatScores({ rottenTomatoes: 60 })[0]
+    const rotten = formatScores({ rottenTomatoes: 59 })[0]
+
+    expect(fresh).toMatchObject({
+      logo: '/logos/rt-fresh.svg',
+      ariaLabel: 'Rotten Tomatoes 60% Fresh',
+    })
+    expect(rotten).toMatchObject({
+      logo: '/logos/rt-rotten.svg',
+      ariaLabel: 'Rotten Tomatoes 59% Rotten',
+    })
+  })
+
+  it('memakai rating TMDB cadangan dan menolak skor tidak valid', () => {
+    expect(formatScores(null, 8.26).map((entry) => [entry.label, entry.value])).toEqual([['TMDB', '8.3']])
+    expect(formatScores({ imdb: 0, tmdb: 11, rottenTomatoes: -5, metacritic: 150 })).toEqual([])
+    expect(formatScores(undefined, null)).toEqual([])
+  })
+
+  it('menentukan tombol panah kiri dan kanan pada baris yang bisa digeser', () => {
+    expect(scrollRailState(0, 400, 600)).toEqual({ canLeft: false, canRight: true })
+    expect(scrollRailState(100, 400, 600)).toEqual({ canLeft: true, canRight: true })
+    expect(scrollRailState(200, 400, 600)).toEqual({ canLeft: true, canRight: false })
+    expect(scrollRailState(0, 400, 400)).toEqual({ canLeft: false, canRight: false })
+    expect(scrollRailState(0, 400, 401)).toEqual({ canLeft: false, canRight: false })
   })
 
   it('memformat waktu terakhir ditonton', () => {

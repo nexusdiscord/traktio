@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api, type ItemResponse } from '../api'
-import { defaultSeasonKey, groupEpisodesBySeason, progressPercent } from '../dashboard'
+import { defaultSeasonKey, formatSeriesStatus, groupEpisodesBySeason, progressPercent } from '../dashboard'
 import { ProgressBar } from './ProgressBar'
 import { RatingBadge } from './RatingBadge'
+import { ScoreList } from './ScoreList'
+import { ScrollRail } from './ScrollRail'
+
+const CAST_PAGE_SIZE = 6
 
 interface EpisodeListProps {
   type: 'movie' | 'series'
@@ -14,6 +18,7 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
   const [data, setData] = useState<ItemResponse | null>(null)
   const [error, setError] = useState('')
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null)
+  const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
 
   useEffect(() => {
     let active = true
@@ -26,6 +31,10 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
   }, [type, id])
 
   useEffect(() => {
+    setVisibleCastCount(CAST_PAGE_SIZE)
+  }, [type, id])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }
@@ -34,6 +43,9 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
   }, [onClose])
 
   const details = data?.item.details ?? null
+  const statusLabel = type === 'series' ? formatSeriesStatus(details?.status) : null
+  const visibleCast = details?.cast.slice(0, visibleCastCount) ?? []
+  const hasMoreCast = (details?.cast.length ?? 0) > visibleCastCount
   const seasons = groupEpisodesBySeason(data?.episodes ?? [])
   const activeSeason = seasons.find((group) => group.key === selectedSeason)
     ?? seasons.find((group) => group.key === defaultSeasonKey(seasons))
@@ -61,9 +73,14 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                 <span className="card-kicker">{type === 'series' ? 'SERIES DETAILS' : 'MOVIE DETAILS'}</span>
                 <div className="dialog-title-line">
                   <h2>{data.item.name}</h2>
-                  <RatingBadge rating={data.item.rating} />
+                  {data.item.releaseInfo && <span className="dialog-year">{data.item.releaseInfo}</span>}
                 </div>
-                {data.item.releaseInfo && <p className="dialog-subtitle">{data.item.releaseInfo}</p>}
+                {type === 'series' && details?.status && statusLabel && (
+                  <div className="dialog-status-line">
+                    <span className={`series-status-badge is-${details.status}`}>{statusLabel}</span>
+                  </div>
+                )}
+                <ScoreList scores={data.item.scores} fallbackRating={data.item.rating} />
                 {details?.overview && <p className="detail-overview">{details.overview}</p>}
                 {details && (details.genres.length > 0 || details.runtime !== null || details.releaseDate !== null || details.directors.length > 0) && (
                   <dl className="detail-facts">
@@ -101,7 +118,7 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                   <section className="detail-section">
                     <h3>Cast</h3>
                     <div className="detail-cast">
-                      {details.cast.map((member, index) => (
+                      {visibleCast.map((member, index) => (
                         <article className="detail-cast-member" key={`${member.name}-${index}`}>
                           <div className="detail-cast-photo">
                             <span aria-hidden="true">{member.name.slice(0, 1).toUpperCase()}</span>
@@ -119,6 +136,15 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                         </article>
                       ))}
                     </div>
+                    {hasMoreCast && (
+                      <button
+                        className="load-more-button"
+                        type="button"
+                        onClick={() => setVisibleCastCount((count) => count + CAST_PAGE_SIZE)}
+                      >
+                        Load more
+                      </button>
+                    )}
                   </section>
                 )}
                 {(details.productionCompanies.length > 0 || details.productionCountries.length > 0) && (
@@ -127,23 +153,20 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                     {details.productionCompanies.length > 0 && (
                       <div className="detail-production-group">
                         <span className="detail-label">Production companies</span>
-                        <div className="detail-companies">
+                        <ScrollRail className="detail-companies" label="Production companies">
                           {details.productionCompanies.map((company, index) => (
-                            <span className="detail-company" key={`${company.name}-${index}`}>
-                              {company.logoUrl && (
-                                <span className="detail-company-logo">
-                                  <img
-                                    src={company.logoUrl}
-                                    alt=""
-                                    loading="lazy"
-                                    onError={(event) => { event.currentTarget.hidden = true }}
-                                  />
-                                </span>
-                              )}
-                              <span>{company.name}</span>
+                            <span
+                              className="detail-company"
+                              key={`${company.name}-${index}`}
+                              title={company.name}
+                              aria-label={company.name}
+                            >
+                              {company.logoUrl
+                                ? <img src={company.logoUrl} alt={company.name} loading="lazy" />
+                                : <span className="detail-company-name">{company.name}</span>}
                             </span>
                           ))}
-                        </div>
+                        </ScrollRail>
                       </div>
                     )}
                     {details.productionCountries.length > 0 && (
@@ -216,7 +239,7 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                           <small className="episode-number">S{episode.season ?? '–'} · E{episode.episode ?? '–'}</small>
                           <div className="episode-title-line">
                             <strong>{episodeName}</strong>
-                            <RatingBadge rating={episode.rating} />
+                            <RatingBadge rating={episode.rating} description="Average episode rating" />
                           </div>
                           <ProgressBar value={percent} label={`Progress for ${episode.title ?? episode.videoId}`} />
                           <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>

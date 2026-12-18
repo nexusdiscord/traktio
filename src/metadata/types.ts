@@ -9,6 +9,7 @@ export interface MetaVideo {
   episode: number | null
   stillUrl?: string | null
   rating?: number | null
+  imdbRating?: number | null
 }
 
 export interface NextEpisode {
@@ -25,9 +26,27 @@ export interface MetaCastMember {
   profileUrl: string | null
 }
 
+export type SeriesStatus =
+  | 'ongoing'
+  | 'in_production'
+  | 'planned'
+  | 'pilot'
+  | 'ended'
+  | 'discontinued'
+  | 'post_production'
+
 export interface MetaProductionCompany {
   name: string
   logoUrl: string | null
+}
+
+export interface MetaScores {
+  imdb?: number | null
+  tmdb?: number | null
+  rottenTomatoes?: number | null
+  metacritic?: number | null
+  trakt?: number | null
+  letterboxd?: number | null
 }
 
 export interface MetaDetails {
@@ -39,6 +58,7 @@ export interface MetaDetails {
   cast: MetaCastMember[]
   productionCompanies: MetaProductionCompany[]
   productionCountries: string[]
+  status?: SeriesStatus | null
 }
 
 export interface MetaInfo {
@@ -51,7 +71,9 @@ export interface MetaInfo {
   videos: MetaVideo[] | null
   nextEpisode?: NextEpisode | null
   tmdbCheckedAt?: string | null
+  mdblistCheckedAt?: string | null
   rating?: number | null
+  scores?: MetaScores | null
   details?: MetaDetails | null
   fetchedAt: string
 }

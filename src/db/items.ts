@@ -11,7 +11,9 @@ interface ItemDbRow {
   videos_json: string | null
   next_episode_json: string | null
   tmdb_checked_at: string | null
+  mdblist_checked_at: string | null
   rating: number | null
+  scores_json: string | null
   details_json: string | null
   fetched_at: string
 }
@@ -19,6 +21,7 @@ interface ItemDbRow {
 function toCachedMeta(row: ItemDbRow): CachedMeta {
   let videos: CachedMeta['videos'] = null
   let nextEpisode: CachedMeta['nextEpisode']
+  let scores: CachedMeta['scores']
   let details: CachedMeta['details'] = null
   if (row.videos_json !== null) {
     try {
@@ -32,6 +35,13 @@ function toCachedMeta(row: ItemDbRow): CachedMeta {
       nextEpisode = JSON.parse(row.next_episode_json) as CachedMeta['nextEpisode']
     } catch {
       nextEpisode = undefined
+    }
+  }
+  if (row.scores_json !== null) {
+    try {
+      scores = JSON.parse(row.scores_json) as CachedMeta['scores']
+    } catch {
+      scores = undefined
     }
   }
   if (row.details_json !== null) {
@@ -52,7 +62,9 @@ function toCachedMeta(row: ItemDbRow): CachedMeta {
     videos,
     ...(nextEpisode !== undefined ? { nextEpisode } : {}),
     ...(row.tmdb_checked_at !== null ? { tmdbCheckedAt: row.tmdb_checked_at } : {}),
+    ...(row.mdblist_checked_at !== null ? { mdblistCheckedAt: row.mdblist_checked_at } : {}),
     ...(row.rating !== null ? { rating: row.rating } : {}),
+    ...(scores != null ? { scores } : {}),
     ...(details !== null ? { details } : {}),
     fetchedAt: row.fetched_at,
   }
@@ -61,7 +73,7 @@ function toCachedMeta(row: ItemDbRow): CachedMeta {
 export function getItem(db: Database, metaId: string): CachedMeta | null {
   const row = db.query(`
     SELECT meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
-      tmdb_checked_at, rating, details_json, fetched_at
+      tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
     FROM items
     WHERE meta_id = ?
   `).get(metaId) as ItemDbRow | undefined
@@ -73,10 +85,10 @@ export function upsertItem(db: Database, item: CachedMeta): void {
   db.query(`
     INSERT INTO items (
       meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
-      tmdb_checked_at, rating, details_json, fetched_at
+      tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
     ) VALUES (
       @metaId, @type, @name, @poster, @background, @releaseInfo, @videosJson, @nextEpisodeJson,
-      @tmdbCheckedAt, @rating, @detailsJson, @fetchedAt
+      @tmdbCheckedAt, @mdblistCheckedAt, @rating, @scoresJson, @detailsJson, @fetchedAt
     )
     ON CONFLICT(meta_id) DO UPDATE SET
       type = excluded.type,
@@ -87,7 +99,9 @@ export function upsertItem(db: Database, item: CachedMeta): void {
       videos_json = excluded.videos_json,
       next_episode_json = excluded.next_episode_json,
       tmdb_checked_at = excluded.tmdb_checked_at,
+      mdblist_checked_at = excluded.mdblist_checked_at,
       rating = excluded.rating,
+      scores_json = excluded.scores_json,
       details_json = excluded.details_json,
       fetched_at = excluded.fetched_at
   `).run({
@@ -100,7 +114,9 @@ export function upsertItem(db: Database, item: CachedMeta): void {
     '@videosJson': item.videos === null ? null : JSON.stringify(item.videos),
     '@nextEpisodeJson': item.nextEpisode === undefined ? null : JSON.stringify(item.nextEpisode),
     '@tmdbCheckedAt': item.tmdbCheckedAt ?? null,
+    '@mdblistCheckedAt': item.mdblistCheckedAt ?? null,
     '@rating': item.rating ?? null,
+    '@scoresJson': item.scores == null ? null : JSON.stringify(item.scores),
     '@detailsJson': item.details == null ? null : JSON.stringify(item.details),
     '@fetchedAt': item.fetchedAt,
   })
@@ -108,4 +124,8 @@ export function upsertItem(db: Database, item: CachedMeta): void {
 
 export function clearTmdbChecks(db: Database): void {
   db.run('UPDATE items SET tmdb_checked_at = NULL')
+}
+
+export function clearMdblistChecks(db: Database): void {
+  db.run('UPDATE items SET mdblist_checked_at = NULL')
 }
