@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemCastMember, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, DirectorList, EpisodeList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, TitleDetail, popView, pushView, type DialogView } from '../../web/src/components/EpisodeList'
+import { CastMemberCard, DetailArtwork, DirectorList, EpisodeList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, TitleDetail, popView, pushView, type DialogView } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -146,6 +146,17 @@ describe('ProductionCompanyCard', () => {
 
     expect(html).not.toContain('<button')
     expect(html).toContain('https://image/studio.png')
+  })
+})
+
+describe('DetailArtwork', () => {
+  it('renders a decorative backdrop image for the title art', () => {
+    const html = renderToStaticMarkup(<DetailArtwork url="https://image/backdrop.jpg" />)
+
+    expect(html).toContain('class="title-detail-art"')
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).toContain('src="https://image/backdrop.jpg"')
+    expect(html).toContain('alt=""')
   })
 })
 

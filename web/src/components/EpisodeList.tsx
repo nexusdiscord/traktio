@@ -211,6 +211,14 @@ export function ProductionCompanyCard({
   )
 }
 
+export function DetailArtwork({ url }: { url: string }) {
+  return (
+    <div className="title-detail-art" aria-hidden="true">
+      <img src={url} alt="" loading="lazy" />
+    </div>
+  )
+}
+
 export function TitleDetail({
   type,
   id,
@@ -258,13 +266,15 @@ export function TitleDetail({
     ?? null
 
   return (
-    <>
-      {onBack && (
-        <button className="detail-back" type="button" onClick={onBack}>
-          ← Back
-        </button>
-      )}
-      {data ? (
+    <div className="title-detail">
+      {data?.item.background && <DetailArtwork url={data.item.background} />}
+      <div className="title-detail-body">
+        {onBack && (
+          <button className="detail-back" type="button" onClick={onBack}>
+            ← Back
+          </button>
+        )}
+        {data ? (
         <>
           <div className="detail-hero">
             <div className="detail-poster">
@@ -429,7 +439,8 @@ export function TitleDetail({
       ) : (
         <div className="centered-state dialog-loading"><div className="spinner" /><p>Loading details…</p></div>
       )}
-    </>
+      </div>
+    </div>
   )
 }
 
