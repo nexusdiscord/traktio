@@ -15,6 +15,7 @@ import {
   saveTmdbApiKey,
 } from '../db/settings'
 import { averageEpisodeRating } from '../metadata/scores'
+import { fetchPersonWithTmdb } from '../metadata/tmdb'
 import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
@@ -568,6 +569,26 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       },
       episodes,
     })
+  })
+
+  router.get('/people/:id', gate, async (c) => {
+    const rawId = c.req.param('id')
+    if (!/^[1-9]\d*$/.test(rawId)) {
+      return c.json({ error: 'invalid person id' }, 400)
+    }
+    const personId = Number(rawId)
+    if (!Number.isSafeInteger(personId)) {
+      return c.json({ error: 'invalid person id' }, 400)
+    }
+    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    if (!apiKey) {
+      return c.json({ error: 'TMDB is not configured' }, 503)
+    }
+    const person = await fetchPersonWithTmdb(personId, apiKey, c.req.raw.signal, deps.logger)
+    if (!person) {
+      return c.json({ error: 'person not found' }, 404)
+    }
+    return c.json({ person })
   })
 
   return router
