@@ -3,6 +3,15 @@ import { formatRating } from '../dashboard'
 
 const AXIS_VALUES = [10, 5, 0]
 
+export type RatingTone = 'bad' | 'low' | 'mid' | 'good'
+
+export function ratingTone(rating: number): RatingTone {
+  if (rating < 5) return 'bad'
+  if (rating < 7) return 'low'
+  if (rating < 8) return 'mid'
+  return 'good'
+}
+
 interface SeasonRatingChartProps {
   seasonLabel: string
   episodes: ItemResponse['episodes'][number][]
@@ -34,11 +43,12 @@ export function SeasonRatingChart({ seasonLabel, episodes }: SeasonRatingChartPr
               ? undefined
               : `S${episode.season ?? '–'}E${episodeNumber} · ${episodeTitle} · ${formatted}`
             const heightPercent = formatted === null ? null : Math.round(Number(formatted) * 10)
+            const tone = formatted === null ? null : ratingTone(Number(formatted))
             return (
               <div className="season-rating-column" key={episode.videoId} title={tooltip}>
                 <div className="season-rating-bar-area">
                   {formatted !== null && heightPercent !== null && (
-                    <div className="season-rating-bar" style={{ height: `${heightPercent}%` }}>
+                    <div className="season-rating-bar" data-tone={tone} style={{ height: `${heightPercent}%` }}>
                       <span className="season-rating-value">{formatted}</span>
                     </div>
                   )}

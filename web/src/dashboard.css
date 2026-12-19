@@ -226,7 +226,10 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .season-rating-bars { display: flex; align-items: stretch; gap: clamp(2px, 1vw, 8px); height: 150px; padding-top: 16px; }
 .season-rating-column { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; min-width: 0; height: 100%; }
 .season-rating-bar-area { display: flex; flex: 1; align-items: flex-end; justify-content: center; width: 100%; min-height: 0; }
-.season-rating-bar { position: relative; width: clamp(4px, 60%, 32px); min-height: 2px; border-radius: 2px 2px 0 0; background: var(--mint-strong); }
+.season-rating-bar { position: relative; width: clamp(4px, 60%, 32px); min-height: 2px; border-radius: 2px 2px 0 0; background: var(--rating-good); }
+.season-rating-bar[data-tone='bad'] { background: var(--rating-bad); }
+.season-rating-bar[data-tone='low'] { background: var(--rating-low); }
+.season-rating-bar[data-tone='mid'] { background: var(--rating-mid); }
 .season-rating-value { position: absolute; bottom: 100%; left: 50%; color: #ddd; font-size: 9px; font-weight: 600; line-height: 1; white-space: nowrap; transform: translate(-50%, -2px); }
 .season-rating-label { display: block; height: 22px; padding-top: 8px; color: #999; font-size: 9px; line-height: 1; white-space: nowrap; }
 .episode-copy small:not(.episode-number) { color: #aaa; font-size: 11px; }

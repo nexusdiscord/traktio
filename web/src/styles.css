@@ -14,6 +14,10 @@
   --mint: #a8e5c9;
   --mint-strong: #82d6b2;
   --orange: #ffb481;
+  --rating-bad: #ef5f66;
+  --rating-low: #ffb481;
+  --rating-mid: #f5c518;
+  --rating-good: #82d6b2;
 }
 
 * { box-sizing: border-box; }

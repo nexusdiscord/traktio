@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemResponse } from '../../web/src/api'
-import { SeasonRatingChart } from '../../web/src/components/SeasonRatingChart'
+import { SeasonRatingChart, ratingTone } from '../../web/src/components/SeasonRatingChart'
 
 function makeEpisode(overrides: Partial<ItemResponse['episodes'][number]>): ItemResponse['episodes'][number] {
   return {
@@ -76,5 +76,40 @@ describe('SeasonRatingChart', () => {
     expect(html).toContain('class="season-rating-chart"')
     expect(html).toContain('style="height:84%"')
     expect(html).toContain('style="height:100%"')
+  })
+
+  it('assigns a rating tone to each bar from the displayed score', () => {
+    const html = renderToStaticMarkup(
+      <SeasonRatingChart
+        seasonLabel="Season 1"
+        episodes={[
+          makeEpisode({ videoId: 'tt-show:1:1', episode: 1, rating: 4.9 }),
+          makeEpisode({ videoId: 'tt-show:1:2', episode: 2, rating: 5 }),
+          makeEpisode({ videoId: 'tt-show:1:3', episode: 3, rating: 6.9 }),
+          makeEpisode({ videoId: 'tt-show:1:4', episode: 4, rating: 7 }),
+          makeEpisode({ videoId: 'tt-show:1:5', episode: 5, rating: 7.9 }),
+          makeEpisode({ videoId: 'tt-show:1:6', episode: 6, rating: 8 }),
+          makeEpisode({ videoId: 'tt-show:1:7', episode: 7, rating: 4.96 }),
+        ]}
+      />,
+    )
+
+    expect(html).toContain('class="season-rating-bar" data-tone="bad" style="height:49%"')
+    expect(html).toContain('class="season-rating-bar" data-tone="low" style="height:50%"')
+    expect(html).toContain('class="season-rating-bar" data-tone="low" style="height:69%"')
+    expect(html).toContain('class="season-rating-bar" data-tone="mid" style="height:70%"')
+    expect(html).toContain('class="season-rating-bar" data-tone="mid" style="height:79%"')
+    expect(html).toContain('class="season-rating-bar" data-tone="good" style="height:80%"')
+    expect(html.match(/data-tone="low"/g)).toHaveLength(3)
+  })
+
+  it('maps rating thresholds to tones', () => {
+    expect(ratingTone(4.9)).toBe('bad')
+    expect(ratingTone(5)).toBe('low')
+    expect(ratingTone(6.9)).toBe('low')
+    expect(ratingTone(7)).toBe('mid')
+    expect(ratingTone(7.9)).toBe('mid')
+    expect(ratingTone(8)).toBe('good')
+    expect(ratingTone(10)).toBe('good')
   })
 })
