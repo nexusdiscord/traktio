@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { api, type ItemResponse } from '../api'
+import { api, type ItemCastMember, type ItemResponse } from '../api'
 import { defaultSeasonKey, formatSeriesStatus, groupEpisodesBySeason, progressPercent } from '../dashboard'
+import { CastDetail } from './CastDetail'
 import { ProgressBar } from './ProgressBar'
 import { RatingBadge } from './RatingBadge'
 import { ScoreList } from './ScoreList'
@@ -72,11 +73,51 @@ export function SeasonEpisodesPanel({
   )
 }
 
+export function CastMemberCard({ member, onSelect }: {
+  member: ItemCastMember
+  onSelect?: (tmdbId: number, name: string) => void
+}) {
+  const content = (
+    <>
+      <div className="detail-cast-photo">
+        <span aria-hidden="true">{member.name.slice(0, 1).toUpperCase()}</span>
+        {member.profileUrl && (
+          <img
+            src={member.profileUrl}
+            alt=""
+            loading="lazy"
+            onError={(event) => { event.currentTarget.hidden = true }}
+          />
+        )}
+      </div>
+      <strong>{member.name}</strong>
+      {member.character && <small>{member.character}</small>}
+    </>
+  )
+
+  if (member.tmdbId !== null) {
+    const tmdbId = member.tmdbId
+    return (
+      <button
+        className="detail-cast-member is-clickable"
+        type="button"
+        aria-label={`View cast detail for ${member.name}`}
+        onClick={() => onSelect?.(tmdbId, member.name)}
+      >
+        {content}
+      </button>
+    )
+  }
+
+  return <article className="detail-cast-member">{content}</article>
+}
+
 export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
   const [data, setData] = useState<ItemResponse | null>(null)
   const [error, setError] = useState('')
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null)
   const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
+  const [selectedPerson, setSelectedPerson] = useState<{ id: number; name: string } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -90,15 +131,18 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
 
   useEffect(() => {
     setVisibleCastCount(CAST_PAGE_SIZE)
+    setSelectedPerson(null)
   }, [type, id])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      if (selectedPerson) setSelectedPerson(null)
+      else onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [onClose, selectedPerson])
 
   const details = data?.item.details ?? null
   const statusLabel = type === 'series' ? formatSeriesStatus(details?.status) : null
@@ -114,7 +158,13 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
     <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <section className="episode-dialog" role="dialog" aria-modal="true" aria-label="Title details">
         <button className="dialog-close" aria-label="Close" onClick={onClose}>×</button>
-        {data ? (
+        {selectedPerson ? (
+          <CastDetail
+            personId={selectedPerson.id}
+            fallbackName={selectedPerson.name}
+            onBack={() => setSelectedPerson(null)}
+          />
+        ) : data ? (
           <>
             <div className="detail-hero">
               <div className="detail-poster">
@@ -177,21 +227,11 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                     <h3>Cast</h3>
                     <div className="detail-cast">
                       {visibleCast.map((member, index) => (
-                        <article className="detail-cast-member" key={`${member.name}-${index}`}>
-                          <div className="detail-cast-photo">
-                            <span aria-hidden="true">{member.name.slice(0, 1).toUpperCase()}</span>
-                            {member.profileUrl && (
-                              <img
-                                src={member.profileUrl}
-                                alt=""
-                                loading="lazy"
-                                onError={(event) => { event.currentTarget.hidden = true }}
-                              />
-                            )}
-                          </div>
-                          <strong>{member.name}</strong>
-                          {member.character && <small>{member.character}</small>}
-                        </article>
+                        <CastMemberCard
+                          key={`${member.name}-${index}`}
+                          member={member}
+                          onSelect={(personId, name) => setSelectedPerson({ id: personId, name })}
+                        />
                       ))}
                     </div>
                     {hasMoreCast && (

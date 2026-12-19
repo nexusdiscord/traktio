@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { ItemResponse } from '../../web/src/api'
-import { EpisodeRow, SeasonEpisodesPanel } from '../../web/src/components/EpisodeList'
+import type { ItemCastMember, ItemResponse } from '../../web/src/api'
+import { CastMemberCard, EpisodeRow, SeasonEpisodesPanel } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -30,6 +30,35 @@ describe('EpisodeRow', () => {
     const html = renderToStaticMarkup(<EpisodeRow episode={{ ...episode, overview: null }} />)
 
     expect(html).not.toContain('episode-overview')
+  })
+})
+
+describe('CastMemberCard', () => {
+  const member: ItemCastMember = {
+    tmdbId: 42,
+    name: 'Jim Parsons',
+    character: 'Sheldon Cooper',
+    profileUrl: 'https://image/actor.jpg',
+  }
+
+  it('renders a clickable button when a TMDB person id is available', () => {
+    const html = renderToStaticMarkup(<CastMemberCard member={member} />)
+
+    expect(html).toContain('<button')
+    expect(html).toContain('is-clickable')
+    expect(html).toContain('aria-label="View cast detail for Jim Parsons"')
+    expect(html).toContain('Jim Parsons')
+    expect(html).toContain('Sheldon Cooper')
+    expect(html).toContain('https://image/actor.jpg')
+  })
+
+  it('renders a non-clickable card when no TMDB person id is available', () => {
+    const html = renderToStaticMarkup(<CastMemberCard member={{ ...member, tmdbId: null }} />)
+
+    expect(html).toContain('<article')
+    expect(html).not.toContain('<button')
+    expect(html).toContain('Jim Parsons')
+    expect(html).toContain('Sheldon Cooper')
   })
 })
 
