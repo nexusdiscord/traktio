@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type PersonCredit, type PersonInfo } from '../api'
 import { RatingBadge } from './RatingBadge'
 
@@ -149,9 +149,13 @@ export function CastDetail({ personId, fallbackName, onBack, onOpenTitle }: Cast
   const [visibleCreditCount, setVisibleCreditCount] = useState(CREDIT_PAGE_SIZE)
   const [resolvingCreditKey, setResolvingCreditKey] = useState<string | null>(null)
   const [creditError, setCreditError] = useState('')
+  const resolveTokenRef = useRef(0)
+  const resolvingRef = useRef(false)
 
   useEffect(() => {
     let active = true
+    resolveTokenRef.current += 1
+    resolvingRef.current = false
     setData(null)
     setError('')
     setVisibleCreditCount(CREDIT_PAGE_SIZE)
@@ -162,22 +166,32 @@ export function CastDetail({ personId, fallbackName, onBack, onOpenTitle }: Cast
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : 'Unable to load cast details.')
       })
-    return () => { active = false }
+    return () => {
+      active = false
+      resolveTokenRef.current += 1
+      resolvingRef.current = false
+    }
   }, [personId])
 
   const openCredit = (credit: PersonCredit) => {
-    if (!onOpenTitle || resolvingCreditKey !== null) return
+    if (!onOpenTitle || resolvingRef.current) return
+    resolvingRef.current = true
+    const token = ++resolveTokenRef.current
     const key = `${credit.mediaType}:${credit.tmdbId}`
     setResolvingCreditKey(key)
     setCreditError('')
     api.resolveCredit(credit.mediaType, credit.tmdbId)
       .then((result) => {
+        if (resolveTokenRef.current !== token) return
         onOpenTitle(result.title.type, result.title.id)
       })
       .catch((err: unknown) => {
+        if (resolveTokenRef.current !== token) return
         setCreditError(err instanceof Error ? err.message : 'Unable to open title details.')
       })
       .finally(() => {
+        if (resolveTokenRef.current !== token) return
+        resolvingRef.current = false
         setResolvingCreditKey(null)
       })
   }

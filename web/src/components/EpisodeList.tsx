@@ -63,15 +63,17 @@ export function SeasonEpisodesPanel({
   seasonLabel,
   labelledBy,
   episodes,
+  panelId = 'season-episodes',
 }: {
   seasonLabel: string
   labelledBy: string
   episodes: ItemResponse['episodes'][number][]
+  panelId?: string
 }) {
   return (
     <div
       className="season-panel"
-      id="season-episodes"
+      id={panelId}
       role="tabpanel"
       aria-labelledby={labelledBy}
     >
@@ -129,16 +131,20 @@ export function TitleDetail({
   id,
   onBack,
   onSelectCast,
+  idPrefix = 'root',
 }: {
   type: 'movie' | 'series'
   id: string
   onBack?: () => void
   onSelectCast?: (tmdbId: number, name: string) => void
+  idPrefix?: string
 }) {
   const [data, setData] = useState<ItemResponse | null>(null)
   const [error, setError] = useState('')
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null)
   const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
+  const tabId = (key: string) => `season-tab-${idPrefix}-${key}`
+  const panelId = `season-episodes-${idPrefix}`
 
   useEffect(() => {
     let active = true
@@ -293,12 +299,12 @@ export function TitleDetail({
                   return (
                     <button
                       className={`season-tab${active ? ' is-active' : ''}`}
-                      id={`season-tab-${group.key}`}
+                      id={tabId(group.key)}
                       key={group.key}
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      aria-controls="season-episodes"
+                      aria-controls={panelId}
                       tabIndex={active ? 0 : -1}
                       onClick={() => setSelectedSeason(group.key)}
                       onKeyDown={(event) => {
@@ -309,7 +315,7 @@ export function TitleDetail({
                         event.preventDefault()
                         const next = seasons[(index + offset + seasons.length) % seasons.length]
                         setSelectedSeason(next.key)
-                        document.getElementById(`season-tab-${next.key}`)?.focus()
+                        document.getElementById(tabId(next.key))?.focus()
                       }}
                     >
                       {group.label}
@@ -319,7 +325,8 @@ export function TitleDetail({
               </div>
               <SeasonEpisodesPanel
                 seasonLabel={activeSeason.label}
-                labelledBy={`season-tab-${activeSeason.key}`}
+                labelledBy={tabId(activeSeason.key)}
+                panelId={panelId}
                 episodes={activeSeason.episodes}
               />
             </section>
@@ -360,6 +367,10 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
   }
 
   useEffect(() => {
+    setStackState({ sourceKey, views: [] })
+  }, [sourceKey])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (views.length > 0) updateViews(popView)
@@ -394,6 +405,7 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                 <TitleDetail
                   type={view.type}
                   id={view.id}
+                  idPrefix={`view-${index}`}
                   onBack={index > 0 ? () => updateViews(popView) : undefined}
                   onSelectCast={(tmdbId, name) =>
                     updateViews((current) => pushView(current, { kind: 'person', id: tmdbId, name }))}

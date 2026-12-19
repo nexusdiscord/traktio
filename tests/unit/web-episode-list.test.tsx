@@ -120,4 +120,18 @@ describe('SeasonEpisodesPanel', () => {
     expect(chartIndex).toBeGreaterThan(-1)
     expect(listIndex).toBeGreaterThan(chartIndex)
   })
+
+  it('scopes season panel ids for stacked title views', () => {
+    const html = renderToStaticMarkup(
+      <SeasonEpisodesPanel
+        seasonLabel="Season 1"
+        labelledBy="season-tab-view-1-season:1"
+        episodes={[episode]}
+        panelId="season-episodes-view-1"
+      />,
+    )
+
+    expect(html).toContain('id="season-episodes-view-1"')
+    expect(html).toContain('aria-labelledby="season-tab-view-1-season:1"')
+  })
 })
