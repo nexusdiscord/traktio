@@ -5,6 +5,7 @@ import { ProgressBar } from './ProgressBar'
 import { RatingBadge } from './RatingBadge'
 import { ScoreList } from './ScoreList'
 import { ScrollRail } from './ScrollRail'
+import { SeasonRatingChart } from './SeasonRatingChart'
 
 const CAST_PAGE_SIZE = 6
 
@@ -42,6 +43,32 @@ export function EpisodeRow({ episode }: { episode: ItemResponse['episodes'][numb
         <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
       </div>
     </article>
+  )
+}
+
+export function SeasonEpisodesPanel({
+  seasonLabel,
+  labelledBy,
+  episodes,
+}: {
+  seasonLabel: string
+  labelledBy: string
+  episodes: ItemResponse['episodes'][number][]
+}) {
+  return (
+    <div
+      className="season-panel"
+      id="season-episodes"
+      role="tabpanel"
+      aria-labelledby={labelledBy}
+    >
+      <SeasonRatingChart seasonLabel={seasonLabel} episodes={episodes} />
+      <div className="episode-list">
+        {episodes.map((episode) => (
+          <EpisodeRow episode={episode} key={episode.videoId} />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -243,16 +270,11 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                     )
                   })}
                 </div>
-                <div
-                  className="episode-list"
-                  id="season-episodes"
-                  role="tabpanel"
-                  aria-labelledby={`season-tab-${activeSeason.key}`}
-                >
-                  {activeSeason.episodes.map((episode) => (
-                    <EpisodeRow episode={episode} key={episode.videoId} />
-                  ))}
-                </div>
+                <SeasonEpisodesPanel
+                  seasonLabel={activeSeason.label}
+                  labelledBy={`season-tab-${activeSeason.key}`}
+                  episodes={activeSeason.episodes}
+                />
               </section>
             ) : type === 'series' ? (
               <p className="empty-inline">

@@ -218,6 +218,12 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 .episode-title-line strong { min-width: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .episode-overview { max-width: 72ch; margin: 0 0 8px; color: #bbb; font-size: 12px; line-height: 1.55; }
+.season-rating-chart { margin: 14px 0 4px; overflow-x: auto; }
+.season-rating-chart svg { display: block; max-width: none; }
+.season-rating-grid { stroke: rgba(255, 255, 255, .12); stroke-width: 1; }
+.season-rating-axis, .season-rating-label { fill: #999; font: 9px Inter, ui-sans-serif, system-ui, sans-serif; }
+.season-rating-bar { fill: var(--mint-strong); }
+.season-rating-value { fill: #ddd; font: 600 9px Inter, ui-sans-serif, system-ui, sans-serif; }
 .episode-copy small:not(.episode-number) { color: #aaa; font-size: 11px; }
 
 .detail-hero { display: grid; grid-template-columns: 142px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 10px; }

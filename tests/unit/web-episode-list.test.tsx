@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemResponse } from '../../web/src/api'
-import { EpisodeRow } from '../../web/src/components/EpisodeList'
+import { EpisodeRow, SeasonEpisodesPanel } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -30,5 +30,25 @@ describe('EpisodeRow', () => {
     const html = renderToStaticMarkup(<EpisodeRow episode={{ ...episode, overview: null }} />)
 
     expect(html).not.toContain('episode-overview')
+  })
+})
+
+describe('SeasonEpisodesPanel', () => {
+  it('renders the season rating chart above the episode list', () => {
+    const html = renderToStaticMarkup(
+      <SeasonEpisodesPanel
+        seasonLabel="Season 1"
+        labelledBy="season-tab-season:1"
+        episodes={[episode]}
+      />,
+    )
+
+    const chartIndex = html.indexOf('class="season-rating-chart"')
+    const listIndex = html.indexOf('class="episode-list"')
+
+    expect(html).toContain('role="tabpanel"')
+    expect(html).toContain('aria-labelledby="season-tab-season:1"')
+    expect(chartIndex).toBeGreaterThan(-1)
+    expect(listIndex).toBeGreaterThan(chartIndex)
   })
 })
