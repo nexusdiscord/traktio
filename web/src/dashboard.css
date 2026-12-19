@@ -123,6 +123,27 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .media-art-info .media-card-meta { color: #ccc; font-size: 9px; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
 .media-art-info .media-card-meta > span { color: #999; }
 
+.watchlist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 18px 14px;
+  padding-bottom: 4px;
+}
+
+.watchlist-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.watchlist-card-main { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.watchlist-card-main:focus-visible, .watchlist-remove:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.watchlist-poster { position: relative; display: grid; width: 100%; aspect-ratio: 2 / 3; place-items: center; overflow: hidden; border-radius: 3px; background: linear-gradient(135deg, #262626, #101010); box-shadow: 0 8px 22px rgba(0, 0, 0, .35); color: #777; font-size: 32px; font-weight: 700; transition: box-shadow .18s ease; }
+.watchlist-card-main:hover .watchlist-poster { box-shadow: 0 0 0 1px rgba(255, 255, 255, .28), 0 8px 22px rgba(0, 0, 0, .35); }
+.watchlist-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .24s ease; }
+.watchlist-card-main:hover .watchlist-poster img { transform: scale(1.04); }
+.watchlist-card-copy { display: grid; gap: 3px; min-width: 0; }
+.watchlist-card-title { overflow: hidden; color: #f5f5f1; font-size: 12px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.watchlist-card-meta { color: #999; font-size: 10px; }
+.watchlist-remove { align-self: flex-start; padding: 4px 8px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 3px; background: transparent; color: #bbb; font: 500 10px Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+.watchlist-remove:hover:not(:disabled) { border-color: rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .07); color: #fff; }
+.watchlist-remove:disabled { opacity: .55; cursor: wait; }
+
 .dashboard-loading, .recent-empty {
   min-height: 110px;
   justify-content: flex-start;
@@ -235,8 +256,17 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-copy small:not(.episode-number) { color: #aaa; font-size: 11px; }
 
 .detail-hero { display: grid; grid-template-columns: 142px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 10px; }
+.detail-poster-column { display: grid; gap: 10px; align-content: start; min-width: 0; }
 .detail-poster { position: relative; display: grid; width: 100%; aspect-ratio: 2 / 3; place-items: center; overflow: hidden; border-radius: 3px; background: #242424; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); color: #777; font-size: 34px; font-weight: 700; }
 .detail-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.watchlist-button { width: 100%; min-height: 34px; padding: 7px 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 3px; background: rgba(255, 255, 255, .06); color: #f0f0f0; font: 600 11px Inter, ui-sans-serif, system-ui, sans-serif; line-height: 1.2; cursor: pointer; }
+.watchlist-button:hover:not(:disabled) { border-color: rgba(255, 255, 255, .4); background: rgba(255, 255, 255, .12); color: #fff; }
+.watchlist-button.is-added { border-color: #f5f5f1; background: #f5f5f1; color: #111; }
+.watchlist-button.is-added:hover:not(:disabled) { border-color: #fff; background: #fff; color: #111; }
+.watchlist-button.is-watched { background: transparent; color: #aaa; }
+.watchlist-button:disabled { cursor: default; opacity: .55; }
+.watchlist-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.watchlist-error { margin: 0; color: #ff8a80; font-size: 10px; line-height: 1.4; }
 .detail-head { min-width: 0; }
 .detail-head .dialog-title-line h2 { margin-top: 9px; }
 .detail-hero .detail-overview { margin-top: 14px; }
@@ -366,6 +396,8 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   .episode-dialog { padding: 22px 16px; }
   .detail-hero { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }
   .detail-poster { font-size: 24px; }
+  .watchlist-button { min-height: 30px; padding: 6px 4px; font-size: 9px; }
+  .watchlist-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 16px 12px; }
   .episode-row { grid-template-columns: minmax(115px, 39%) minmax(0, 1fr); gap: 11px; padding: 14px 0; }
   .episode-title-line strong { font-size: 12px; }
   .detail-facts dt { flex-basis: 78px; }

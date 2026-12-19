@@ -6,6 +6,7 @@ import { TraktSyncService } from '../../src/trakt/sync'
 import { TraktApiError } from '../../src/trakt/client'
 import type { TraktApiClient } from '../../src/trakt/types'
 import { createTestContext } from '../helpers/context'
+import { addToWatchlist, listWatchlistItems } from '../../src/db/watchlist'
 
 const now = '2026-12-01T12:00:00.000Z'
 
@@ -66,6 +67,21 @@ describe('Trakt sync import', () => {
     expect(getItem(db, 'tt123')?.name).toBe('A Movie')
     expect(getItem(db, 'tt456')?.name).toBe('A Series')
     expect(getTraktAccountStatus(db).lastSyncedAt).toBe(now)
+  })
+
+  it('removes synced watched titles from the watchlist', async () => {
+    const { db, service } = await setup(createClient({
+      getHistory: async () => ({
+        movies: [{ watched_at: '2026-11-30T09:00:00Z', movie: { title: 'A Movie', ids: { imdb: 'tt123' } } }],
+        episodes: [],
+      }),
+    }))
+    addToWatchlist(db, 1, 'movie', 'tt123', '2026-11-29T00:00:00.000Z')
+    addToWatchlist(db, 1, 'movie', 'tt-keep', '2026-11-29T00:00:00.000Z')
+
+    await service.syncNow()
+
+    expect(listWatchlistItems(db, 1).map((item) => item.metaId)).toEqual(['tt-keep'])
   })
 
   it('keeps newer local progress and imports only records with IMDb IDs', async () => {

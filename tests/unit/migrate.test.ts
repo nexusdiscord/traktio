@@ -29,13 +29,21 @@ describe('migrate', () => {
     await migrate(db)
     await migrate(db)
     const tables = db.query("SELECT name FROM sqlite_master WHERE type='table'").all().map((r: any) => r.name)
-    expect(tables).toEqual(expect.arrayContaining(['tokens', 'items', 'progress', 'library_items', 'meta_marks', 'events', 'trakt_account', 'app_settings']))
+    expect(tables).toEqual(expect.arrayContaining(['tokens', 'items', 'progress', 'library_items', 'meta_marks', 'events', 'trakt_account', 'app_settings', 'watchlist_items']))
     const itemColumns = db.query('PRAGMA table_info(items)').all() as Array<{ name: string; notnull: number }>
     expect(itemColumns.find((column) => column.name === 'rating')).toMatchObject({ notnull: 0 })
     expect(itemColumns.find((column) => column.name === 'details_json')).toMatchObject({ notnull: 0 })
     expect(itemColumns.find((column) => column.name === 'scores_json')).toMatchObject({ notnull: 0 })
     expect(itemColumns.find((column) => column.name === 'mdblist_checked_at')).toMatchObject({ notnull: 0 })
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(14)
+    const watchlistColumns = db.query('PRAGMA table_info(watchlist_items)').all() as Array<{
+      name: string; notnull: number; pk: number
+    }>
+    expect(watchlistColumns.map((column) => column.name).sort()).toEqual(['added_at', 'meta_id', 'token_id', 'type'])
+    expect(watchlistColumns.filter((column) => column.pk > 0).map((column) => column.name).sort())
+      .toEqual(['meta_id', 'token_id'])
+    expect(watchlistColumns.filter((column) => column.notnull === 1).map((column) => column.name).sort())
+      .toEqual(['added_at', 'meta_id', 'token_id', 'type'])
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(15)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {

@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import type { ProgressState } from '../domain/progress'
 import { parseVideoId } from '../domain/progress'
 import { getProgress, upsertProgress } from './progress'
+import { removeFromWatchlist } from './watchlist'
 import type { MetaVideo } from '../metadata/types'
 
 interface MetaMarkRow {
@@ -47,6 +48,9 @@ export function setMetaMark(
       state = excluded.state,
       updated_at = excluded.updated_at
   `).run(tokenId, metaId, state, now)
+  if (state === 'watched') {
+    removeFromWatchlist(db, tokenId, metaId)
+  }
 }
 
 export function getMetaMark(

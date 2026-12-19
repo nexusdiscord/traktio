@@ -4,6 +4,7 @@ import { getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db
 import { clearMdblistChecks, clearTmdbChecks, getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
 import { listFollowedSeries } from '../db/calendar'
+import { addToWatchlist, isInWatchlist, isItemWatched, listWatchlistItems, removeFromWatchlist, removeWatchedFromWatchlist } from '../db/watchlist'
 import { buildCalendarPayload } from '../domain/calendar'
 import { getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
 import {
@@ -111,6 +112,13 @@ async function getJsonBody(c: Context<AppEnv>): Promise<unknown> {
 
 function rateLimitKey(c: Context<AppEnv>): string {
   return c.env?.clientAddress ?? 'unknown'
+}
+
+function parseTitleParams(c: Context<AppEnv>): { type: MediaType; id: string } | null {
+  const type = c.req.param('type')
+  const id = c.req.param('id')
+  if ((type !== 'movie' && type !== 'series') || !id) return null
+  return { type, id }
 }
 
 export function createApiRouter(deps: Deps): Hono<AppEnv> {
@@ -331,6 +339,53 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }))
     const items = new Map(followed.map((entry) => [entry.metaId, getItem(deps.db, entry.metaId)]))
     return c.json(buildCalendarPayload(month, today, followed, items))
+  })
+
+  router.get('/watchlist', gate, async (c) => {
+    const tokenId = getPrimaryTrackingId(deps.db)
+    removeWatchedFromWatchlist(deps.db, tokenId)
+    const entries = listWatchlistItems(deps.db, tokenId)
+    let index = 0
+    await Promise.all(Array.from({ length: Math.min(4, entries.length) }, async () => {
+      while (index < entries.length) {
+        const entry = entries[index++]
+        if (!entry || deps.metadata.getCached(entry.metaId)) continue
+        await deps.metadata.ensure(entry.type, entry.metaId)
+      }
+    }))
+    return c.json({
+      items: entries.map((entry) => {
+        const cached = getItem(deps.db, entry.metaId)
+        return {
+          metaId: entry.metaId,
+          type: entry.type,
+          name: cached?.name ?? entry.metaId,
+          poster: cached?.poster ?? null,
+          background: cached?.background ?? null,
+          releaseInfo: cached?.releaseInfo ?? null,
+          addedAt: entry.addedAt,
+        }
+      }),
+    })
+  })
+
+  router.put('/watchlist/:type/:id', gate, (c) => {
+    const params = parseTitleParams(c)
+    if (!params) return c.json({ error: 'invalid media type' }, 400)
+    const tokenId = getPrimaryTrackingId(deps.db)
+    if (isItemWatched(deps.db, tokenId, params.type, params.id)) {
+      removeFromWatchlist(deps.db, tokenId, params.id)
+      return c.json({ error: 'This title is already marked watched.' }, 409)
+    }
+    addToWatchlist(deps.db, tokenId, params.type, params.id, deps.clock().toISOString())
+    return c.json({ watchlisted: true })
+  })
+
+  router.delete('/watchlist/:type/:id', gate, (c) => {
+    const params = parseTitleParams(c)
+    if (!params) return c.json({ error: 'invalid media type' }, 400)
+    removeFromWatchlist(deps.db, getPrimaryTrackingId(deps.db), params.id)
+    return c.json({ watchlisted: false })
   })
 
   router.get('/history', gate, async (c) => {
@@ -587,6 +642,8 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       )
     }
 
+    const watched = isItemWatched(deps.db, tokenId, type, metaId)
+    const watchlisted = !watched && isInWatchlist(deps.db, tokenId, metaId)
     return c.json({
       item: {
         metaId,
@@ -599,6 +656,8 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         scores: ratingsAvailable ? cached?.scores ?? null : null,
         details: tmdbKeyAvailable ? cached?.details ?? null : null,
         nextEpisode: cached?.nextEpisode ?? null,
+        watchlisted,
+        watched,
         ...(markedState ? {
           state: markedState,
           updatedAt: markedUpdatedAt,

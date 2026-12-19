@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemCastMember, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, DetailArtwork, DirectorList, EpisodeList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, TitleDetail, popView, pushView, type DialogView } from '../../web/src/components/EpisodeList'
+import { CastMemberCard, DetailArtwork, DirectorList, EpisodeList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, TitleDetail, WatchlistButton, popView, pushView, type DialogView } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -157,6 +157,45 @@ describe('DetailArtwork', () => {
     expect(html).toContain('aria-hidden="true"')
     expect(html).toContain('src="https://image/backdrop.jpg"')
     expect(html).toContain('alt=""')
+  })
+})
+
+describe('WatchlistButton', () => {
+  it('offers adding to the watchlist by default', () => {
+    const html = renderToStaticMarkup(
+      <WatchlistButton watchlisted={false} watched={false} onToggle={() => undefined} />,
+    )
+
+    expect(html).toContain('class="watchlist-button"')
+    expect(html).toContain('Add to watchlist')
+    expect(html).toContain('aria-pressed="false"')
+    expect(html).not.toContain('disabled')
+  })
+
+  it('shows the in-watchlist state as a pressed toggle', () => {
+    const html = renderToStaticMarkup(
+      <WatchlistButton watchlisted watched={false} onToggle={() => undefined} />,
+    )
+
+    expect(html).toContain('In watchlist')
+    expect(html).toContain('is-added')
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('Remove from watchlist')
+    expect(html).not.toContain('disabled')
+  })
+
+  it('disables the button for watched titles and while busy', () => {
+    const watched = renderToStaticMarkup(
+      <WatchlistButton watchlisted={false} watched onToggle={() => undefined} />,
+    )
+    expect(watched).toContain('Watched')
+    expect(watched).toContain('disabled')
+
+    const busy = renderToStaticMarkup(
+      <WatchlistButton watchlisted={false} watched={false} busy onToggle={() => undefined} />,
+    )
+    expect(busy).toContain('disabled')
+    expect(busy).toContain('aria-busy="true"')
   })
 })
 

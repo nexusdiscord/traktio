@@ -214,6 +214,20 @@ export interface CalendarResponse {
   episodes: CalendarEpisode[]
 }
 
+export interface WatchlistItem {
+  metaId: string
+  type: 'movie' | 'series'
+  name: string
+  poster: string | null
+  background: string | null
+  releaseInfo: string | null
+  addedAt: string
+}
+
+export interface WatchlistResponse {
+  items: WatchlistItem[]
+}
+
 export interface ItemDetails {
   overview: string | null
   genres: string[]
@@ -247,6 +261,8 @@ export interface ItemResponse {
     scores?: ItemScores | null
     details?: ItemDetails | null
     nextEpisode?: NextEpisode | null
+    watchlisted: boolean
+    watched: boolean
     state?: 'in_progress' | 'watched'
     updatedAt?: string
   }
@@ -335,6 +351,17 @@ export const api = {
     const query = month ? `?month=${encodeURIComponent(month)}` : ''
     return jsonRequest<CalendarResponse>(`/api/calendar${query}`)
   },
+  getWatchlist: () => jsonRequest<WatchlistResponse>('/api/watchlist'),
+  addToWatchlist: (type: 'movie' | 'series', id: string) =>
+    jsonRequest<{ watchlisted: boolean }>(
+      `/api/watchlist/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
+      { method: 'PUT' },
+    ),
+  removeFromWatchlist: (type: 'movie' | 'series', id: string) =>
+    jsonRequest<{ watchlisted: boolean }>(
+      `/api/watchlist/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
   getItem: (type: 'movie' | 'series', id: string) =>
     jsonRequest<ItemResponse>(`/api/items/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
   getPerson: (id: number) =>

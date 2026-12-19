@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse } from '../api'
+import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse } from '../api'
 import { defaultSeasonKey, formatSeriesStatus, groupEpisodesBySeason, progressPercent } from '../dashboard'
 import { CastDetail } from './CastDetail'
 import { CompanyDetail } from './CompanyDetail'
@@ -219,6 +219,36 @@ export function DetailArtwork({ url }: { url: string }) {
   )
 }
 
+export function WatchlistButton({
+  watchlisted,
+  watched,
+  busy = false,
+  onToggle,
+}: {
+  watchlisted: boolean
+  watched: boolean
+  busy?: boolean
+  onToggle?: () => void
+}) {
+  const label = watched ? 'Watched' : watchlisted ? 'In watchlist' : 'Add to watchlist'
+  const title = watched
+    ? 'This title is already watched'
+    : watchlisted ? 'Remove from watchlist' : 'Add to watchlist'
+  return (
+    <button
+      className={`watchlist-button${watchlisted ? ' is-added' : ''}${watched ? ' is-watched' : ''}`}
+      type="button"
+      title={title}
+      aria-pressed={watchlisted}
+      aria-busy={busy ? true : undefined}
+      disabled={watched || busy}
+      onClick={() => onToggle?.()}
+    >
+      {label}
+    </button>
+  )
+}
+
 export function TitleDetail({
   type,
   id,
@@ -238,6 +268,8 @@ export function TitleDetail({
   const [error, setError] = useState('')
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null)
   const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
+  const [watchlistBusy, setWatchlistBusy] = useState(false)
+  const [watchlistError, setWatchlistError] = useState('')
   const tabId = (key: string) => `season-tab-${idPrefix}-${key}`
   const panelId = `season-episodes-${idPrefix}`
 
@@ -254,6 +286,35 @@ export function TitleDetail({
   useEffect(() => {
     setVisibleCastCount(CAST_PAGE_SIZE)
   }, [type, id])
+
+  async function toggleWatchlist() {
+    if (!data || data.item.watched || watchlistBusy) return
+    setWatchlistBusy(true)
+    setWatchlistError('')
+    try {
+      if (data.item.watchlisted) {
+        await api.removeFromWatchlist(type, id)
+        setData((current) => current
+          ? { ...current, item: { ...current.item, watchlisted: false } }
+          : current)
+      } else {
+        await api.addToWatchlist(type, id)
+        setData((current) => current
+          ? { ...current, item: { ...current.item, watchlisted: true } }
+          : current)
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setData((current) => current
+          ? { ...current, item: { ...current.item, watchlisted: false, watched: true } }
+          : current)
+      } else {
+        setWatchlistError(err instanceof Error ? err.message : 'Unable to update watchlist.')
+      }
+    } finally {
+      setWatchlistBusy(false)
+    }
+  }
 
   const details = data?.item.details ?? null
   const statusLabel = type === 'series' ? formatSeriesStatus(details?.status) : null
@@ -277,14 +338,25 @@ export function TitleDetail({
         {data ? (
         <>
           <div className="detail-hero">
-            <div className="detail-poster">
-              <span aria-hidden="true">{data.item.name.slice(0, 1).toUpperCase()}</span>
-              {data.item.poster && (
-                <img
-                  src={data.item.poster}
-                  alt={`${data.item.name} cover`}
-                  onError={(event) => { event.currentTarget.hidden = true }}
-                />
+            <div className="detail-poster-column">
+              <div className="detail-poster">
+                <span aria-hidden="true">{data.item.name.slice(0, 1).toUpperCase()}</span>
+                {data.item.poster && (
+                  <img
+                    src={data.item.poster}
+                    alt={`${data.item.name} cover`}
+                    onError={(event) => { event.currentTarget.hidden = true }}
+                  />
+                )}
+              </div>
+              <WatchlistButton
+                watchlisted={data.item.watchlisted}
+                watched={data.item.watched}
+                busy={watchlistBusy}
+                onToggle={() => void toggleWatchlist()}
+              />
+              {watchlistError && (
+                <p className="watchlist-error" role="alert">{watchlistError}</p>
               )}
             </div>
             <div className="detail-head">

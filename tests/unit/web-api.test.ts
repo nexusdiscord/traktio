@@ -219,4 +219,29 @@ describe('web API client', () => {
       credentials: 'same-origin',
     }))
   })
+
+  it('loads, adds, and removes watchlist titles with encoded IDs', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ items: [], watchlisted: true }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.getWatchlist()
+    await api.addToWatchlist('series', 'kitsu:4646')
+    await api.removeFromWatchlist('movie', 'tt123')
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/watchlist')
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/watchlist/series/kitsu%3A4646')
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({
+      method: 'PUT',
+      credentials: 'same-origin',
+    })
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/watchlist/movie/tt123')
+    expect(fetchMock.mock.calls[2][1]).toMatchObject({
+      method: 'DELETE',
+      credentials: 'same-origin',
+    })
+  })
 })
