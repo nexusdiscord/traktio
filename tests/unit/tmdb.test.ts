@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
 import type { MetaInfo } from '../../src/metadata/types'
-import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchPersonWithTmdb } from '../../src/metadata/tmdb'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchPersonWithTmdb, fetchTitleImdbIdWithTmdb } from '../../src/metadata/tmdb'
 import { createMetadataFetcher } from '../../src/metadata/service'
 
 const originalFetch = globalThis.fetch
@@ -648,5 +648,58 @@ describe('TMDB person lookup', () => {
     }])
     expect(JSON.stringify(warnings)).not.toContain('TMDB-KEY-SENTINEL')
     expect(JSON.stringify(warnings)).not.toContain('api_key')
+  })
+})
+
+describe('TMDB title external id lookup', () => {
+  it('resolves movie and series IMDb ids through external_ids', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ id: 42, imdb_id: ' tt1234567 ' }))
+      .mockResolvedValueOnce(response({ id: 7, imdb_id: 'tt7654321' }))
+    stubGlobal('fetch', fetchMock)
+
+    expect(await fetchTitleImdbIdWithTmdb('movie', 42, 'key', new AbortController().signal)).toBe('tt1234567')
+    expect(await fetchTitleImdbIdWithTmdb('series', 7, 'key', new AbortController().signal)).toBe('tt7654321')
+
+    const movieUrl = new URL(String(fetchMock.mock.calls[0]?.[0]))
+    const seriesUrl = new URL(String(fetchMock.mock.calls[1]?.[0]))
+    expect(movieUrl.pathname).toBe('/3/movie/42/external_ids')
+    expect(seriesUrl.pathname).toBe('/3/tv/7/external_ids')
+  })
+
+  it('returns null for invalid inputs, malformed imdb ids, and upstream failures', async () => {
+    const fetchMock = vi.fn()
+    stubGlobal('fetch', fetchMock)
+    expect(await fetchTitleImdbIdWithTmdb('movie', 0, 'key', new AbortController().signal)).toBeNull()
+    expect(await fetchTitleImdbIdWithTmdb('series', 42, '   ', new AbortController().signal)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    for (const body of [{ imdb_id: 'nm123' }, { imdb_id: '' }, {}, null]) {
+      stubGlobal('fetch', vi.fn().mockResolvedValue(response(body)))
+      expect(await fetchTitleImdbIdWithTmdb('movie', 42, 'key', new AbortController().signal)).toBeNull()
+    }
+
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ status_message: 'not found' }, 404)))
+    expect(await fetchTitleImdbIdWithTmdb('movie', 42, 'key', new AbortController().signal)).toBeNull()
+  })
+
+  it('logs external-id failures without leaking the TMDB API key', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ status_message: 'bad key' }, 401)))
+    const warnings: unknown[] = []
+    const logger = {
+      info: vi.fn(),
+      warn: (_message: string, fields?: Record<string, unknown>) => warnings.push(fields),
+      error: vi.fn(),
+    }
+
+    const result = await fetchTitleImdbIdWithTmdb('movie', 42, 'TMDB-KEY-SENTINEL', new AbortController().signal, logger)
+
+    expect(result).toBeNull()
+    expect(warnings).toEqual([{
+      metaId: 'title:movie:42',
+      status: 401,
+      path: '/3/movie/42/external_ids',
+    }])
+    expect(JSON.stringify(warnings)).not.toContain('TMDB-KEY-SENTINEL')
   })
 })

@@ -412,6 +412,41 @@ function personCredits(value: unknown): PersonCredit[] {
   }))
 }
 
+export async function fetchTitleImdbIdWithTmdb(
+  mediaType: MediaType,
+  tmdbId: number,
+  apiKey: string,
+  signal: AbortSignal,
+  logger?: Logger,
+): Promise<string | null> {
+  if ((mediaType !== 'movie' && mediaType !== 'series')
+    || !Number.isSafeInteger(tmdbId) || tmdbId <= 0
+    || !apiKey.trim() || signal.aborted) return null
+
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(() => controller.abort(new Error('TMDB request timed out')), REQUEST_TIMEOUT_MS)
+
+  try {
+    const segment = mediaType === 'movie' ? 'movie' : 'tv'
+    const result = await fetchJson(
+      apiUrl(`/${segment}/${tmdbId}/external_ids`, apiKey),
+      controller.signal,
+      `title:${mediaType}:${tmdbId}`,
+      logger,
+    )
+    const details = result.data
+    if (!isRecord(details)) return null
+    const imdbId = nonEmptyString(details.imdb_id)
+    return imdbId && IMDB_ID.test(imdbId) ? imdbId : null
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
 export async function fetchPersonWithTmdb(
   personId: number,
   apiKey: string,
