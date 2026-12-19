@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
+import { manifest } from '../../src/addon/manifest'
 import { upsertProgress } from '../../src/db/progress'
+import { addToWatchlist } from '../../src/db/watchlist'
 import { upsertItem } from '../../src/db/items'
 import type { Deps } from '../../src/deps'
 import type { CachedMeta } from '../../src/metadata/types'
@@ -148,6 +150,99 @@ describe('Traktio catalog handler', () => {
       'catalog', 'series', 'traktio-continue-series', {}, { token },
     )).toEqual({
       metas: [{ id: 'tt2', type: 'series', name: 'tt2', description: 'S3E4' }],
+    })
+  })
+
+  it('mendaftarkan katalog Watchlist film dan serial di manifest', () => {
+    expect(manifest.catalogs).toEqual(expect.arrayContaining([
+      { type: 'movie', id: 'traktio-watchlist-movie', name: 'Watchlist' },
+      { type: 'series', id: 'traktio-watchlist-series', name: 'Watchlist' },
+    ]))
+  })
+
+  it('mengembalikan item watchlist film sesuai urutan dan cache metadata', async () => {
+    const ctx = await createTestContext()
+    cleanup = () => ctx.db.close()
+    const { token, tokenId } = ctx.newToken()
+    upsertItem(ctx.db, cached)
+    addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
+    addToWatchlist(ctx.db, tokenId, 'movie', 'tt-unknown', '2026-11-19T09:30:00.000Z')
+    addToWatchlist(ctx.db, tokenId, 'series', 'tt-series', '2026-11-19T09:45:00.000Z')
+
+    const res = await ctx.addon.get(
+      'catalog', 'movie', 'traktio-watchlist-movie', {}, { token },
+    )
+
+    expect(res).toEqual({
+      metas: [
+        { id: 'tt-unknown', type: 'movie', name: 'tt-unknown' },
+        {
+          id: 'tt1',
+          type: 'movie',
+          name: 'Example Movie',
+          poster: 'https://img/poster.jpg',
+          releaseInfo: '2020',
+        },
+      ],
+    })
+  })
+
+  it('mengembalikan watchlist serial dan mengisolasi token', async () => {
+    const ctx = await createTestContext()
+    cleanup = () => ctx.db.close()
+    const first = ctx.newToken()
+    const second = ctx.newToken()
+    addToWatchlist(ctx.db, first.tokenId, 'series', 'tt-first', '2026-11-19T09:00:00.000Z')
+    addToWatchlist(ctx.db, second.tokenId, 'series', 'tt-second', '2026-11-19T09:30:00.000Z')
+
+    expect(await ctx.addon.get(
+      'catalog', 'series', 'traktio-watchlist-series', {}, { token: first.token },
+    )).toEqual({
+      metas: [{ id: 'tt-first', type: 'series', name: 'tt-first' }],
+    })
+  })
+
+  it('mengembalikan array kosong untuk token atau katalog Watchlist tidak valid', async () => {
+    const ctx = await createTestContext()
+    cleanup = () => ctx.db.close()
+    const { token, tokenId } = ctx.newToken()
+    addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
+
+    expect(await ctx.addon.get(
+      'catalog', 'movie', 'traktio-watchlist-movie', {}, { token: 'palsu' },
+    )).toEqual({ metas: [] })
+    expect(await ctx.addon.get(
+      'catalog', 'movie', 'traktio-watchlist-movie', {}, undefined,
+    )).toEqual({ metas: [] })
+    expect(await ctx.addon.get(
+      'catalog', 'movie', 'traktio-watchlist-unknown', {}, { token },
+    )).toEqual({ metas: [] })
+  })
+
+  it('menghilangkan judul watchlist yang sudah ditonton dari katalog', async () => {
+    const ctx = await createTestContext()
+    cleanup = () => ctx.db.close()
+    const { token, tokenId } = ctx.newToken()
+    addToWatchlist(ctx.db, tokenId, 'movie', 'tt-watched', '2026-11-19T09:00:00.000Z')
+    addToWatchlist(ctx.db, tokenId, 'movie', 'tt-keep', '2026-11-19T09:30:00.000Z')
+    upsertProgress(ctx.db, {
+      tokenId,
+      videoId: 'tt-watched',
+      metaId: 'tt-watched',
+      type: 'movie',
+      season: null,
+      episode: null,
+      episodeTitle: null,
+      positionMs: 6_000_000,
+      durationMs: 6_000_000,
+      state: 'watched',
+      updatedAt: '2026-11-19T10:00:00.000Z',
+    })
+
+    expect(await ctx.addon.get(
+      'catalog', 'movie', 'traktio-watchlist-movie', {}, { token },
+    )).toEqual({
+      metas: [{ id: 'tt-keep', type: 'movie', name: 'tt-keep' }],
     })
   })
 

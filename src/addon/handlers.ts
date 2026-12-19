@@ -7,7 +7,7 @@ import type { Deps } from '../deps'
 import { applyLibraryEvent, type LibraryEvent } from '../domain/library'
 import { applyPlayerEvent, parseVideoId, type MediaType, type ProgressRow } from '../domain/progress'
 import { enrichInBackground } from '../metadata/service'
-import { buildCatalogResponse } from './catalog'
+import { buildCatalogResponse, buildWatchlistCatalogResponse } from './catalog'
 import { withSuppressedManifestWarnings } from './linterFilter'
 import { manifest } from './manifest'
 
@@ -42,14 +42,20 @@ export function createAddonInterface(deps: Deps): AddonInterface {
   // Construction is where the SDK linter runs and logs its stale resource warnings.
   const builder = withSuppressedManifestWarnings(() => new addonBuilder(manifest))
 
+  const continueCatalogIds = new Set(['traktio-continue-movie', 'traktio-continue-series'])
+  const watchlistCatalogIds = new Set(['traktio-watchlist-movie', 'traktio-watchlist-series'])
+
   builder.defineCatalogHandler(async (args) => {
     const type = args.type
     if ((type !== 'movie' && type !== 'series') ||
-        (args.id !== 'traktio-continue-movie' && args.id !== 'traktio-continue-series')) {
+        (!continueCatalogIds.has(args.id) && !watchlistCatalogIds.has(args.id))) {
       return { metas: [] }
     }
     const tokenId = getRequestTokenId(deps, args.config)
-    return tokenId === null ? { metas: [] } : buildCatalogResponse(deps, tokenId, type)
+    if (tokenId === null) return { metas: [] }
+    return watchlistCatalogIds.has(args.id)
+      ? buildWatchlistCatalogResponse(deps, tokenId, type)
+      : buildCatalogResponse(deps, tokenId, type)
   })
 
   builder.defineResourceHandler('player', async (args) => {

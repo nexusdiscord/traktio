@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Configure } from './pages/Configure'
+import { Catalog } from './pages/Catalog'
 import { Calendar } from './pages/Calendar'
 import { Dashboard } from './pages/Dashboard'
 
 const CONFIGURE_PATH = '/configure'
 const CALENDAR_PATH = '/calendar'
+const CATALOG_PATH = '/catalog'
 
 export default function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname)
@@ -29,6 +31,9 @@ export default function App() {
   }
   if (pathname === CALENDAR_PATH) {
     return <Calendar navigate={navigate} />
+  }
+  if (pathname === CATALOG_PATH) {
+    return <Catalog navigate={navigate} />
   }
   return <Dashboard navigate={navigate} />
 }

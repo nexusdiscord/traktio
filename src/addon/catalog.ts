@@ -1,4 +1,5 @@
 import { listContinueWatching, type ContinueItem } from '../db/progress'
+import { listWatchlistItems, type WatchlistItemRow } from '../db/watchlist'
 import type { Deps } from '../deps'
 import type { MediaType } from '../domain/progress'
 
@@ -39,4 +40,31 @@ export function buildCatalogResponse(
 ): { metas: MetaPreview[] } {
   const items = listContinueWatching(deps.db, tokenId, 50, type)
   return { metas: items.map((item) => toMetaPreview(deps, item)) }
+}
+
+function toWatchlistMetaPreview(deps: Deps, item: WatchlistItemRow): MetaPreview {
+  const cached = deps.metadata.getCached(item.metaId)
+  const preview: MetaPreview = {
+    id: item.metaId,
+    type: item.type,
+    name: cached?.name ?? item.metaId,
+  }
+
+  if (cached?.poster) {
+    preview.poster = cached.poster
+  }
+  if (cached?.releaseInfo) {
+    preview.releaseInfo = cached.releaseInfo
+  }
+
+  return preview
+}
+
+export function buildWatchlistCatalogResponse(
+  deps: Deps,
+  tokenId: number,
+  type: MediaType,
+): { metas: MetaPreview[] } {
+  const items = listWatchlistItems(deps.db, tokenId).filter((item) => item.type === type)
+  return { metas: items.map((item) => toWatchlistMetaPreview(deps, item)) }
 }

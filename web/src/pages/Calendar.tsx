@@ -57,6 +57,17 @@ function CalendarHeader({ publicDashboard, onNavigate }: CalendarHeaderProps) {
         </a>
         <a
           className="dashboard-settings-link"
+          href="/catalog"
+          onClick={(event) => {
+            if (!onNavigate) return
+            event.preventDefault()
+            onNavigate('/catalog')
+          }}
+        >
+          Catalog
+        </a>
+        <a
+          className="dashboard-settings-link"
           href="/configure"
           onClick={(event) => {
             if (!onNavigate) return

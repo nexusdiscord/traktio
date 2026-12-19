@@ -3,13 +3,11 @@ import {
   api,
   PasswordRequiredError,
   type HistoryItem,
-  type WatchlistItem,
 } from '../api'
 import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, paginationPages, recentActivityArtwork } from '../dashboard'
 import { EpisodeList } from '../components/EpisodeList'
 import { MediaCard } from '../components/MediaCard'
 import { ProgressBar } from '../components/ProgressBar'
-import { WatchlistCard } from '../components/WatchlistCard'
 
 interface DashboardProps {
   navigate: (path: string) => void
@@ -25,8 +23,6 @@ const RECENT_PAGE_SIZE = 20
 export function Dashboard({ navigate }: DashboardProps) {
   const [continueItems, setContinueItems] = useState<HistoryItem[]>([])
   const [recentItems, setRecentItems] = useState<HistoryItem[]>([])
-  const [watchlistItems, setWatchlistItems] = useState<WatchlistItem[]>([])
-  const [watchlistRemoving, setWatchlistRemoving] = useState<string | null>(null)
   const [recentPage, setRecentPage] = useState(1)
   const [recentPageInput, setRecentPageInput] = useState('1')
   const [recentTotalPages, setRecentTotalPages] = useState(1)
@@ -61,15 +57,13 @@ export function Dashboard({ navigate }: DashboardProps) {
           return
         }
         if (active) setPublicDashboard(session.public)
-        const [continuing, recent, watchlist] = await Promise.all([
+        const [continuing, recent] = await Promise.all([
           api.getHistory('continue'),
           api.getHistory('recent', 1, RECENT_PAGE_SIZE),
-          api.getWatchlist(),
         ])
         if (!active) return
         setContinueItems(continuing.items)
         setRecentItems(recent.items)
-        setWatchlistItems(watchlist.items)
         setRecentPage(recent.page)
         setRecentPageInput(String(recent.page))
         setRecentTotalPages(recent.totalPages)
@@ -150,44 +144,6 @@ export function Dashboard({ navigate }: DashboardProps) {
     void goToRecentPage(page)
   }
 
-  async function refreshWatchlist() {
-    try {
-      const watchlist = await api.getWatchlist()
-      setWatchlistItems(watchlist.items)
-    } catch (err) {
-      if (err instanceof PasswordRequiredError) {
-        setLocked(true)
-      } else {
-        setError(err instanceof Error ? err.message : 'Unable to load watchlist.')
-      }
-    }
-  }
-
-  function closeDetail() {
-    setSelected(null)
-    void refreshWatchlist()
-  }
-
-  async function removeWatchlistItem(item: WatchlistItem) {
-    const key = `${item.type}:${item.metaId}`
-    if (watchlistRemoving) return
-    setWatchlistRemoving(key)
-    setError('')
-    try {
-      await api.removeFromWatchlist(item.type, item.metaId)
-      setWatchlistItems((current) => current.filter((entry) =>
-        !(entry.type === item.type && entry.metaId === item.metaId)))
-    } catch (err) {
-      if (err instanceof PasswordRequiredError) {
-        setLocked(true)
-      } else {
-        setError(err instanceof Error ? err.message : 'Unable to update watchlist.')
-      }
-    } finally {
-      setWatchlistRemoving(null)
-    }
-  }
-
   const recentGroups = groupHistoryByDay(recentItems)
   const continueState = continueEmptyState(loading, continueItems.length, recentItems.length)
 
@@ -225,6 +181,9 @@ export function Dashboard({ navigate }: DashboardProps) {
         </a>
         <div className="dashboard-actions">
           {publicDashboard && <span className="profile-chip">Public dashboard</span>}
+          <a className="dashboard-settings-link" href="/catalog" onClick={(event) => { event.preventDefault(); navigate('/catalog') }}>
+            Catalog
+          </a>
           <a className="dashboard-settings-link" href="/calendar" onClick={(event) => { event.preventDefault(); navigate('/calendar') }}>
             Calendar
           </a>
@@ -244,39 +203,6 @@ export function Dashboard({ navigate }: DashboardProps) {
       </header>
 
       {error && <div className="dashboard-error" role="alert">{error}</div>}
-
-      <section className="dashboard-section watchlist-section">
-        <div className="section-heading">
-          <div>
-            <span className="card-kicker">SAVED FOR LATER</span>
-            <h2>Watchlist</h2>
-          </div>
-          <span className="section-count">{watchlistItems.length} {watchlistItems.length === 1 ? 'title' : 'titles'}</span>
-        </div>
-
-        {loading ? (
-          <div className="dashboard-loading"><div className="spinner" /><span>Loading watchlist.</span></div>
-        ) : watchlistItems.length === 0 ? (
-          <div className="recent-empty">
-            Your watchlist is empty. Add titles from a movie or series detail page.
-          </div>
-        ) : (
-          <div className="watchlist-grid">
-            {watchlistItems.map((item) => {
-              const key = `${item.type}:${item.metaId}`
-              return (
-                <WatchlistCard
-                  key={key}
-                  item={item}
-                  removing={watchlistRemoving === key}
-                  onOpen={() => setSelected({ type: item.type, metaId: item.metaId })}
-                  onRemove={() => void removeWatchlistItem(item)}
-                />
-              )
-            })}
-          </div>
-        )}
-      </section>
 
       <section className="dashboard-section">
         <div className="section-heading">
@@ -461,7 +387,7 @@ export function Dashboard({ navigate }: DashboardProps) {
         <EpisodeList
           type={selected.type}
           id={selected.metaId}
-          onClose={closeDetail}
+          onClose={() => setSelected(null)}
         />
       )}
     </main>

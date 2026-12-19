@@ -2,7 +2,6 @@ import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { WatchlistItem } from '../../web/src/api'
 import { WatchlistCard } from '../../web/src/components/WatchlistCard'
-import { Dashboard } from '../../web/src/pages/Dashboard'
 
 const item: WatchlistItem = {
   metaId: 'tt-series',
@@ -51,14 +50,5 @@ describe('WatchlistCard', () => {
 
     expect(html).toContain('Removing...')
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Removing\.\.\.<\/button>/)
-  })
-})
-
-describe('Dashboard watchlist section', () => {
-  it('renders the Watchlist section while loading', () => {
-    const html = renderToStaticMarkup(<Dashboard navigate={() => undefined} />)
-
-    expect(html).toContain('Watchlist')
-    expect(html).toContain('Loading watchlist.')
   })
 })

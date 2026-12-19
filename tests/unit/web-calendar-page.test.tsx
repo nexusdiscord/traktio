@@ -67,6 +67,8 @@ describe('CalendarView', () => {
     expect(html).toContain('>Dashboard<')
     expect(html).toContain('href="/configure"')
     expect(html).toContain('>Settings<')
+    expect(html).toContain('href="/catalog"')
+    expect(html).toContain('>Catalog<')
     expect(html).toContain('Public dashboard')
     expect(html).toContain('December 2026')
     expect(html).toContain('aria-label="Previous month"')
@@ -158,10 +160,21 @@ describe('CalendarView', () => {
 })
 
 describe('Dashboard navigation', () => {
-  it('links to the calendar page from the dashboard header', () => {
+  it('links to the calendar, catalog, and settings pages from the dashboard header', () => {
     const html = renderToStaticMarkup(<Dashboard navigate={() => undefined} />)
 
     expect(html).toContain('href="/calendar"')
     expect(html).toContain('>Calendar<')
+    expect(html).toContain('href="/catalog"')
+    expect(html).toContain('>Catalog<')
+    expect(html).toContain('href="/configure"')
+    expect(html).toContain('>Settings<')
+  })
+
+  it('no longer renders the watchlist section on the dashboard', () => {
+    const html = renderToStaticMarkup(<Dashboard navigate={() => undefined} />)
+
+    expect(html).not.toContain('watchlist-grid')
+    expect(html).not.toContain('Loading watchlist.')
   })
 })
