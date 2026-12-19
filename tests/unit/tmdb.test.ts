@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
 import type { MetaInfo } from '../../src/metadata/types'
-import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchTitleImdbIdWithTmdb } from '../../src/metadata/tmdb'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb } from '../../src/metadata/tmdb'
 import { createMetadataFetcher } from '../../src/metadata/service'
 
 const originalFetch = globalThis.fetch
@@ -900,5 +900,133 @@ describe('TMDB title external id lookup', () => {
       path: '/3/movie/42/external_ids',
     }])
     expect(JSON.stringify(warnings)).not.toContain('TMDB-KEY-SENTINEL')
+  })
+})
+
+describe('TMDB multi search', () => {
+  it('requests multi search and maps movies, series, and people', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response({
+      page: 2,
+      total_pages: 5,
+      total_results: 87,
+      results: [
+        {
+          media_type: 'movie', id: 100, title: 'Movie One', release_date: '2021-05-01',
+          poster_path: '/movie.jpg', vote_average: 7.84,
+        },
+        {
+          media_type: 'tv', id: 101, name: 'Series Two', first_air_date: '2022-01-09',
+          poster_path: null, vote_average: 8.25,
+        },
+        {
+          media_type: 'person', id: 42, name: ' Ada Actor ',
+          profile_path: '/ada.jpg', known_for_department: 'Acting',
+        },
+        {
+          media_type: 'person', id: 43, name: 'Unknown Dept',
+          profile_path: null, known_for_department: '   ',
+        },
+        { media_type: 'collection', id: 500, name: 'Collection' },
+        { media_type: 'movie', id: 0, title: 'Bad id' },
+        { media_type: 'tv', id: 102, name: '' },
+        { media_type: 'person', id: 44, name: '' },
+        { media_type: 'movie', id: 103, title: 'No extras' },
+      ],
+    }))
+    stubGlobal('fetch', fetchMock)
+
+    const result = await fetchSearchWithTmdb('  Dune  ', 2, 'secret', new AbortController().signal)
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]))
+
+    expect(url.pathname).toBe('/3/search/multi')
+    expect(url.searchParams.get('query')).toBe('Dune')
+    expect(url.searchParams.get('page')).toBe('2')
+    expect(url.searchParams.get('include_adult')).toBe('false')
+    expect(url.searchParams.get('language')).toBe('en-US')
+    expect(url.searchParams.get('api_key')).toBe('secret')
+    expect(result).toEqual({
+      page: 2,
+      totalPages: 5,
+      totalResults: 87,
+      results: [
+        {
+          kind: 'title', type: 'movie', tmdbId: 100, title: 'Movie One',
+          year: '2021', posterUrl: 'https://image.tmdb.org/t/p/w500/movie.jpg', rating: 7.8,
+        },
+        {
+          kind: 'title', type: 'series', tmdbId: 101, title: 'Series Two',
+          year: '2022', posterUrl: null, rating: 8.3,
+        },
+        {
+          kind: 'person', tmdbId: 42, name: 'Ada Actor',
+          profileUrl: 'https://image.tmdb.org/t/p/w500/ada.jpg', department: 'Acting',
+        },
+        {
+          kind: 'person', tmdbId: 43, name: 'Unknown Dept',
+          profileUrl: null, department: null,
+        },
+        {
+          kind: 'title', type: 'movie', tmdbId: 103, title: 'No extras',
+          year: null, posterUrl: null, rating: null,
+        },
+      ],
+    })
+  })
+
+  it('returns page metadata for empty results', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({
+      page: 1,
+      total_pages: 0,
+      total_results: 0,
+      results: [],
+    })))
+
+    expect(await fetchSearchWithTmdb('nothing', 1, 'key', new AbortController().signal)).toEqual({
+      page: 1,
+      totalPages: 0,
+      totalResults: 0,
+      results: [],
+    })
+  })
+
+  it('returns null for invalid inputs without calling TMDB', async () => {
+    const fetchMock = vi.fn()
+    stubGlobal('fetch', fetchMock)
+    const aborted = new AbortController()
+    aborted.abort()
+
+    expect(await fetchSearchWithTmdb('   ', 1, 'key', new AbortController().signal)).toBeNull()
+    expect(await fetchSearchWithTmdb('dune', 0, 'key', new AbortController().signal)).toBeNull()
+    expect(await fetchSearchWithTmdb('dune', 1.5, 'key', new AbortController().signal)).toBeNull()
+    expect(await fetchSearchWithTmdb('dune', 1, '   ', new AbortController().signal)).toBeNull()
+    expect(await fetchSearchWithTmdb('dune', 1, 'key', aborted.signal)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('returns null for malformed responses and upstream failures', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ results: 'invalid' })))
+    expect(await fetchSearchWithTmdb('dune', 1, 'key', new AbortController().signal)).toBeNull()
+
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ status_message: 'bad key' }, 401)))
+    expect(await fetchSearchWithTmdb('dune', 1, 'key', new AbortController().signal)).toBeNull()
+  })
+
+  it('logs failures without leaking the TMDB API key', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ status_message: 'bad key' }, 401)))
+    const warnings: unknown[] = []
+    const logger = {
+      info: vi.fn(),
+      warn: (_message: string, fields?: Record<string, unknown>) => warnings.push(fields),
+      error: vi.fn(),
+    }
+
+    const result = await fetchSearchWithTmdb(
+      'Dune', 1, 'TMDB-KEY-SENTINEL', new AbortController().signal, logger,
+    )
+
+    expect(result).toBeNull()
+    expect(warnings).toEqual([{ metaId: 'search:Dune', status: 401, path: '/3/search/multi' }])
+    expect(JSON.stringify(warnings)).not.toContain('TMDB-KEY-SENTINEL')
+    expect(JSON.stringify(warnings)).not.toContain('api_key')
   })
 })

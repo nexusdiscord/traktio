@@ -16,6 +16,7 @@ import {
 } from '../calendar'
 import { formatSeriesStatus } from '../dashboard'
 import { EpisodeList } from '../components/EpisodeList'
+import { HeaderSearch } from '../components/HeaderSearch'
 
 interface CalendarProps {
   navigate: (path: string) => void
@@ -44,6 +45,7 @@ function CalendarHeader({ publicDashboard, onNavigate }: CalendarHeaderProps) {
       </a>
       <div className="dashboard-actions">
         {publicDashboard && <span className="profile-chip">Public dashboard</span>}
+        <HeaderSearch navigate={onNavigate} />
         <a
           className="dashboard-settings-link"
           href="/"

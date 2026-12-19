@@ -11,6 +11,8 @@ import type {
   NextEpisode,
   PersonCredit,
   PersonInfo,
+  SearchResult,
+  SearchResults,
   SeriesStatus,
   TitleCredit,
 } from './types'
@@ -574,6 +576,90 @@ export async function fetchTitleImdbIdWithTmdb(
     if (!isRecord(details)) return null
     const imdbId = nonEmptyString(details.imdb_id)
     return imdbId && IMDB_ID.test(imdbId) ? imdbId : null
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+function searchResult(entry: unknown): SearchResult | null {
+  if (!isRecord(entry)) return null
+  const tmdbId = positiveInteger(entry.id)
+  if (tmdbId === null) return null
+  if (entry.media_type === 'movie' || entry.media_type === 'tv') {
+    const type: MediaType = entry.media_type === 'movie' ? 'movie' : 'series'
+    const title = nonEmptyString(type === 'movie' ? entry.title : entry.name)
+    if (!title) return null
+    const date = validAirDate(type === 'movie' ? entry.release_date : entry.first_air_date)
+    return {
+      kind: 'title',
+      type,
+      tmdbId,
+      title,
+      year: date ? date.slice(0, 4) : null,
+      posterUrl: imageUrl(entry.poster_path, 'w500'),
+      rating: rating(entry.vote_average),
+    }
+  }
+  if (entry.media_type === 'person') {
+    const name = nonEmptyString(entry.name)
+    if (!name) return null
+    return {
+      kind: 'person',
+      tmdbId,
+      name,
+      profileUrl: imageUrl(entry.profile_path, 'w500'),
+      department: nonEmptyString(entry.known_for_department),
+    }
+  }
+  return null
+}
+
+export async function fetchSearchWithTmdb(
+  query: string,
+  page: number,
+  apiKey: string,
+  signal: AbortSignal,
+  logger?: Logger,
+): Promise<SearchResults | null> {
+  const trimmedQuery = query.trim()
+  if (!trimmedQuery || trimmedQuery.length > 100
+    || !Number.isSafeInteger(page) || page < 1
+    || !apiKey.trim() || signal.aborted) return null
+
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(() => controller.abort(new Error('TMDB request timed out')), REQUEST_TIMEOUT_MS)
+
+  try {
+    const url = apiUrl('/search/multi', apiKey)
+    url.searchParams.set('query', trimmedQuery)
+    url.searchParams.set('page', String(page))
+    url.searchParams.set('include_adult', 'false')
+    const result = await fetchJson(url, controller.signal, `search:${trimmedQuery}`, logger)
+    const data = result.data
+    if (!isRecord(data) || !Array.isArray(data.results)) return null
+
+    const seen = new Set<string>()
+    const results: SearchResult[] = []
+    for (const entry of data.results) {
+      const mapped = searchResult(entry)
+      if (!mapped) continue
+      const key = mapped.kind === 'title'
+        ? `title:${mapped.type}:${mapped.tmdbId}`
+        : `person:${mapped.tmdbId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      results.push(mapped)
+    }
+    return {
+      page: integer(data.page, 1) ?? page,
+      totalPages: integer(data.total_pages, 0) ?? 0,
+      totalResults: integer(data.total_results, 0) ?? results.length,
+      results,
+    }
   } finally {
     clearTimeout(timeout)
     signal.removeEventListener('abort', abort)

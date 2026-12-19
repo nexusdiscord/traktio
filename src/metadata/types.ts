@@ -69,6 +69,33 @@ export interface PersonCredit extends TitleCredit {
   character: string | null
 }
 
+export interface SearchTitleResult {
+  kind: 'title'
+  type: MediaType
+  tmdbId: number
+  title: string
+  year: string | null
+  posterUrl: string | null
+  rating: number | null
+}
+
+export interface SearchPersonResult {
+  kind: 'person'
+  tmdbId: number
+  name: string
+  profileUrl: string | null
+  department: string | null
+}
+
+export type SearchResult = SearchTitleResult | SearchPersonResult
+
+export interface SearchResults {
+  page: number
+  totalPages: number
+  totalResults: number
+  results: SearchResult[]
+}
+
 export interface CompanyInfo {
   id: number
   name: string

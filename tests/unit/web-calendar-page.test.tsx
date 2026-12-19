@@ -69,6 +69,8 @@ describe('CalendarView', () => {
     expect(html).toContain('>Settings<')
     expect(html).toContain('href="/catalog"')
     expect(html).toContain('>Catalog<')
+    expect(html).toContain('role="search"')
+    expect(html).toContain('aria-label="Search movies, series, and actors"')
     expect(html).toContain('Public dashboard')
     expect(html).toContain('December 2026')
     expect(html).toContain('aria-label="Previous month"')
@@ -169,6 +171,8 @@ describe('Dashboard navigation', () => {
     expect(html).toContain('>Catalog<')
     expect(html).toContain('href="/configure"')
     expect(html).toContain('>Settings<')
+    expect(html).toContain('role="search"')
+    expect(html).toContain('aria-label="Search movies, series, and actors"')
   })
 
   it('no longer renders the watchlist section on the dashboard', () => {

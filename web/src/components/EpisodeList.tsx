@@ -516,8 +516,16 @@ export function TitleDetail({
   )
 }
 
-export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
-  const sourceKey = `${type}:${id}`
+export function DetailDialog({
+  initialView,
+  onClose,
+}: {
+  initialView: DialogView
+  onClose: () => void
+}) {
+  const sourceKey = initialView.kind === 'title'
+    ? `title:${initialView.type}:${initialView.id}`
+    : `${initialView.kind}:${initialView.id}`
   const [stackState, setStackState] = useState<{ sourceKey: string; views: DialogView[] }>({
     sourceKey,
     views: [],
@@ -545,7 +553,7 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose, views.length])
 
-  const stack: DialogView[] = [{ kind: 'title', type, id }, ...views]
+  const stack: DialogView[] = [initialView, ...views]
   const currentIndex = stack.length - 1
 
   return (
@@ -591,5 +599,14 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
         })}
       </section>
     </div>
+  )
+}
+
+export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
+  return (
+    <DetailDialog
+      initialView={{ kind: 'title', type, id }}
+      onClose={onClose}
+    />
   )
 }

@@ -20,7 +20,7 @@ import {
   setTraktAutoSyncEnabled,
 } from '../db/settings'
 import { averageEpisodeRating } from '../metadata/scores'
-import { fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchTitleImdbIdWithTmdb } from '../metadata/tmdb'
+import { fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb } from '../metadata/tmdb'
 import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
@@ -60,6 +60,10 @@ const autoSyncBodySchema = z.object({
 const historyQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   page: z.coerce.number().int().min(1).default(1),
+})
+const searchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(100),
+  page: z.coerce.number().int().min(1).max(500).default(1),
 })
 // Continue is a fixed-size shelf; Recent can page deeper.
 const CONTINUE_LIMIT_MAX = 50
@@ -339,6 +343,28 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }))
     const items = new Map(followed.map((entry) => [entry.metaId, getItem(deps.db, entry.metaId)]))
     return c.json(buildCalendarPayload(month, today, followed, items))
+  })
+
+  router.get('/search', gate, async (c) => {
+    const parsed = searchQuerySchema.safeParse(c.req.query())
+    if (!parsed.success) {
+      return c.json({ error: 'invalid search query' }, 400)
+    }
+    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    if (!apiKey) {
+      return c.json({ error: 'TMDB is not configured' }, 503)
+    }
+    const results = await fetchSearchWithTmdb(
+      parsed.data.q,
+      parsed.data.page,
+      apiKey,
+      c.req.raw.signal,
+      deps.logger,
+    )
+    if (!results) {
+      return c.json({ error: 'Unable to search TMDB' }, 502)
+    }
+    return c.json({ query: parsed.data.q, ...results })
   })
 
   router.get('/watchlist', gate, async (c) => {

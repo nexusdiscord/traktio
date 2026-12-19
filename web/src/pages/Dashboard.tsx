@@ -6,6 +6,7 @@ import {
 } from '../api'
 import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, paginationPages, recentActivityArtwork } from '../dashboard'
 import { EpisodeList } from '../components/EpisodeList'
+import { HeaderSearch } from '../components/HeaderSearch'
 import { MediaCard } from '../components/MediaCard'
 import { ProgressBar } from '../components/ProgressBar'
 
@@ -181,6 +182,7 @@ export function Dashboard({ navigate }: DashboardProps) {
         </a>
         <div className="dashboard-actions">
           {publicDashboard && <span className="profile-chip">Public dashboard</span>}
+          <HeaderSearch navigate={navigate} />
           <a className="dashboard-settings-link" href="/catalog" onClick={(event) => { event.preventDefault(); navigate('/catalog') }}>
             Catalog
           </a>

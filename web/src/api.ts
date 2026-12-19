@@ -228,6 +228,34 @@ export interface WatchlistResponse {
   items: WatchlistItem[]
 }
 
+export interface SearchTitleResult {
+  kind: 'title'
+  type: 'movie' | 'series'
+  tmdbId: number
+  title: string
+  year: string | null
+  posterUrl: string | null
+  rating: number | null
+}
+
+export interface SearchPersonResult {
+  kind: 'person'
+  tmdbId: number
+  name: string
+  profileUrl: string | null
+  department: string | null
+}
+
+export type SearchResult = SearchTitleResult | SearchPersonResult
+
+export interface SearchResponse {
+  query: string
+  page: number
+  totalPages: number
+  totalResults: number
+  results: SearchResult[]
+}
+
 export interface ItemDetails {
   overview: string | null
   genres: string[]
@@ -352,6 +380,10 @@ export const api = {
     return jsonRequest<CalendarResponse>(`/api/calendar${query}`)
   },
   getWatchlist: () => jsonRequest<WatchlistResponse>('/api/watchlist'),
+  search: (query: string, page = 1) => {
+    const params = new URLSearchParams({ q: query, page: String(page) })
+    return jsonRequest<SearchResponse>(`/api/search?${params.toString()}`)
+  },
   addToWatchlist: (type: 'movie' | 'series', id: string) =>
     jsonRequest<{ watchlisted: boolean }>(
       `/api/watchlist/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,

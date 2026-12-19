@@ -7,7 +7,7 @@ import type { AppEnv, Deps } from './deps'
 import { sqliteErrorFields } from './logger'
 import { createApiRouter } from './web/routes'
 
-const SPA_PATHS = new Set(['/', '/configure', '/dashboard', '/calendar', '/catalog'])
+const SPA_PATHS = new Set(['/', '/configure', '/dashboard', '/calendar', '/catalog', '/search'])
 
 function getErrorStatus(error: unknown): 400 | 413 | 500 {
   if (typeof error !== 'object' || error === null) return 500

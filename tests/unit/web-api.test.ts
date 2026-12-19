@@ -136,6 +136,22 @@ describe('web API client', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/history?filter=recent&page=2&limit=20')
   })
 
+  it('searches TMDB titles and actors with encoded query and page', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ query: 'Dune & Co', page: 2, totalPages: 3, totalResults: 42, results: [] }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const result = await api.search('Dune & Co', 2)
+
+    expect(result.totalResults).toBe(42)
+    expect(fetchMock).toHaveBeenCalledWith('/api/search?q=Dune+%26+Co&page=2', expect.objectContaining({
+      credentials: 'same-origin',
+    }))
+  })
+
   it('reads, saves, and removes TMDB API key settings', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
