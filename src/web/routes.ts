@@ -15,7 +15,7 @@ import {
   saveTmdbApiKey,
 } from '../db/settings'
 import { averageEpisodeRating } from '../metadata/scores'
-import { fetchPersonWithTmdb } from '../metadata/tmdb'
+import { fetchPersonWithTmdb, fetchTitleImdbIdWithTmdb } from '../metadata/tmdb'
 import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
@@ -569,6 +569,36 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       },
       episodes,
     })
+  })
+
+  router.get('/credits/:type/:tmdbId', gate, async (c) => {
+    const requestedType = c.req.param('type')
+    if (requestedType !== 'movie' && requestedType !== 'series') {
+      return c.json({ error: 'invalid media type' }, 400)
+    }
+    const rawId = c.req.param('tmdbId')
+    if (!/^[1-9]\d*$/.test(rawId)) {
+      return c.json({ error: 'invalid title id' }, 400)
+    }
+    const tmdbId = Number(rawId)
+    if (!Number.isSafeInteger(tmdbId)) {
+      return c.json({ error: 'invalid title id' }, 400)
+    }
+    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    if (!apiKey) {
+      return c.json({ error: 'TMDB is not configured' }, 503)
+    }
+    const imdbId = await fetchTitleImdbIdWithTmdb(
+      requestedType,
+      tmdbId,
+      apiKey,
+      c.req.raw.signal,
+      deps.logger,
+    )
+    if (!imdbId) {
+      return c.json({ error: 'title not found' }, 404)
+    }
+    return c.json({ title: { type: requestedType, id: imdbId } })
   })
 
   router.get('/people/:id', gate, async (c) => {
