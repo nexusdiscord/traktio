@@ -16,6 +16,18 @@ interface EpisodeListProps {
   onClose: () => void
 }
 
+export type DialogView =
+  | { kind: 'title'; type: 'movie' | 'series'; id: string }
+  | { kind: 'person'; id: number; name: string }
+
+export function pushView(views: DialogView[], view: DialogView): DialogView[] {
+  return [...views, view]
+}
+
+export function popView(views: DialogView[]): DialogView[] {
+  return views.slice(0, -1)
+}
+
 export function EpisodeRow({ episode }: { episode: ItemResponse['episodes'][number] }) {
   const percent = episode.progress !== undefined
     ? Math.round(episode.progress * 100)
@@ -112,12 +124,21 @@ export function CastMemberCard({ member, onSelect }: {
   return <article className="detail-cast-member">{content}</article>
 }
 
-export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
+export function TitleDetail({
+  type,
+  id,
+  onBack,
+  onSelectCast,
+}: {
+  type: 'movie' | 'series'
+  id: string
+  onBack?: () => void
+  onSelectCast?: (tmdbId: number, name: string) => void
+}) {
   const [data, setData] = useState<ItemResponse | null>(null)
   const [error, setError] = useState('')
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null)
   const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
-  const [selectedPerson, setSelectedPerson] = useState<{ id: number; name: string } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -131,18 +152,7 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
 
   useEffect(() => {
     setVisibleCastCount(CAST_PAGE_SIZE)
-    setSelectedPerson(null)
   }, [type, id])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      if (selectedPerson) setSelectedPerson(null)
-      else onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, selectedPerson])
 
   const details = data?.item.details ?? null
   const statusLabel = type === 'series' ? formatSeriesStatus(details?.status) : null
@@ -155,184 +165,243 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
     ?? null
 
   return (
+    <>
+      {onBack && (
+        <button className="detail-back" type="button" onClick={onBack}>
+          ← Back
+        </button>
+      )}
+      {data ? (
+        <>
+          <div className="detail-hero">
+            <div className="detail-poster">
+              <span aria-hidden="true">{data.item.name.slice(0, 1).toUpperCase()}</span>
+              {data.item.poster && (
+                <img
+                  src={data.item.poster}
+                  alt={`${data.item.name} cover`}
+                  onError={(event) => { event.currentTarget.hidden = true }}
+                />
+              )}
+            </div>
+            <div className="detail-head">
+              <span className="card-kicker">{type === 'series' ? 'SERIES DETAILS' : 'MOVIE DETAILS'}</span>
+              <div className="dialog-title-line">
+                <h2>{data.item.name}</h2>
+                {data.item.releaseInfo && <span className="dialog-year">{data.item.releaseInfo}</span>}
+              </div>
+              {type === 'series' && details?.status && statusLabel && (
+                <div className="dialog-status-line">
+                  <span className={`series-status-badge is-${details.status}`}>{statusLabel}</span>
+                </div>
+              )}
+              <ScoreList scores={data.item.scores} fallbackRating={data.item.rating} />
+              {details?.overview && <p className="detail-overview">{details.overview}</p>}
+              {details && (details.genres.length > 0 || details.runtime !== null || details.releaseDate !== null || details.directors.length > 0) && (
+                <dl className="detail-facts">
+                  {details.genres.length > 0 && (
+                    <div>
+                      <dt>Genres</dt>
+                      <dd>{details.genres.join(', ')}</dd>
+                    </div>
+                  )}
+                  {details.runtime !== null && (
+                    <div>
+                      <dt>Runtime</dt>
+                      <dd>{details.runtime} min</dd>
+                    </div>
+                  )}
+                  {details.releaseDate !== null && (
+                    <div>
+                      <dt>Released</dt>
+                      <dd>{details.releaseDate}</dd>
+                    </div>
+                  )}
+                  {details.directors.length > 0 && (
+                    <div>
+                      <dt>{type === 'series' ? 'Created by' : 'Directed by'}</dt>
+                      <dd>{details.directors.join(', ')}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+            </div>
+          </div>
+          {details && (
+            <>
+              {details.cast.length > 0 && (
+                <section className="detail-section">
+                  <h3>Cast</h3>
+                  <div className="detail-cast">
+                    {visibleCast.map((member, index) => (
+                      <CastMemberCard
+                        key={`${member.name}-${index}`}
+                        member={member}
+                        onSelect={(personId, name) => onSelectCast?.(personId, name)}
+                      />
+                    ))}
+                  </div>
+                  {hasMoreCast && (
+                    <button
+                      className="load-more-button"
+                      type="button"
+                      onClick={() => setVisibleCastCount((count) => count + CAST_PAGE_SIZE)}
+                    >
+                      Load more
+                    </button>
+                  )}
+                </section>
+              )}
+              {(details.productionCompanies.length > 0 || details.productionCountries.length > 0) && (
+                <section className="detail-section">
+                  <h3>Studio &amp; production</h3>
+                  {details.productionCompanies.length > 0 && (
+                    <div className="detail-production-group">
+                      <span className="detail-label">Production companies</span>
+                      <ScrollRail className="detail-companies" label="Production companies">
+                        {details.productionCompanies.map((company, index) => (
+                          <span
+                            className="detail-company"
+                            key={`${company.name}-${index}`}
+                            title={company.name}
+                            aria-label={company.name}
+                          >
+                            {company.logoUrl
+                              ? <img src={company.logoUrl} alt={company.name} loading="lazy" />
+                              : <span className="detail-company-name">{company.name}</span>}
+                          </span>
+                        ))}
+                      </ScrollRail>
+                    </div>
+                  )}
+                  {details.productionCountries.length > 0 && (
+                    <div className="detail-production-group">
+                      <span className="detail-label">Production countries</span>
+                      <p>{details.productionCountries.join(', ')}</p>
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
+          )}
+          {type === 'series' && seasons.length > 0 && activeSeason ? (
+            <section className="detail-section detail-episodes">
+              <h3>Episodes</h3>
+              <div className="season-tabs" role="tablist" aria-label="Seasons">
+                {seasons.map((group, index) => {
+                  const active = group.key === activeSeason.key
+                  return (
+                    <button
+                      className={`season-tab${active ? ' is-active' : ''}`}
+                      id={`season-tab-${group.key}`}
+                      key={group.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-controls="season-episodes"
+                      tabIndex={active ? 0 : -1}
+                      onClick={() => setSelectedSeason(group.key)}
+                      onKeyDown={(event) => {
+                        const offset = event.key === 'ArrowRight'
+                          ? 1
+                          : event.key === 'ArrowLeft' ? -1 : 0
+                        if (offset === 0) return
+                        event.preventDefault()
+                        const next = seasons[(index + offset + seasons.length) % seasons.length]
+                        setSelectedSeason(next.key)
+                        document.getElementById(`season-tab-${next.key}`)?.focus()
+                      }}
+                    >
+                      {group.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <SeasonEpisodesPanel
+                seasonLabel={activeSeason.label}
+                labelledBy={`season-tab-${activeSeason.key}`}
+                episodes={activeSeason.episodes}
+              />
+            </section>
+          ) : type === 'series' ? (
+            <p className="empty-inline">
+              {data.item.state
+                ? data.item.state === 'watched'
+                  ? 'This series is marked as watched. Episode progress will appear when metadata is available.'
+                  : 'This series is marked as unwatched.'
+                : 'No episode details are available for this title.'}
+            </p>
+          ) : !details ? (
+            <p className="empty-inline">No additional details are available for this title.</p>
+          ) : null}
+        </>
+      ) : error ? (
+        <p className="form-error" role="alert">{error}</p>
+      ) : (
+        <div className="centered-state dialog-loading"><div className="spinner" /><p>Loading details…</p></div>
+      )}
+    </>
+  )
+}
+
+export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
+  const sourceKey = `${type}:${id}`
+  const [stackState, setStackState] = useState<{ sourceKey: string; views: DialogView[] }>({
+    sourceKey,
+    views: [],
+  })
+  const views = stackState.sourceKey === sourceKey ? stackState.views : []
+
+  const updateViews = (update: (current: DialogView[]) => DialogView[]) => {
+    setStackState((state) => {
+      const current = state.sourceKey === sourceKey ? state.views : []
+      return { sourceKey, views: update(current) }
+    })
+  }
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (views.length > 0) updateViews(popView)
+      else onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose, views.length])
+
+  const stack: DialogView[] = [{ kind: 'title', type, id }, ...views]
+  const currentIndex = stack.length - 1
+
+  return (
     <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <section className="episode-dialog" role="dialog" aria-modal="true" aria-label="Title details">
         <button className="dialog-close" aria-label="Close" onClick={onClose}>×</button>
-        {selectedPerson ? (
-          <CastDetail
-            personId={selectedPerson.id}
-            fallbackName={selectedPerson.name}
-            onBack={() => setSelectedPerson(null)}
-          />
-        ) : data ? (
-          <>
-            <div className="detail-hero">
-              <div className="detail-poster">
-                <span aria-hidden="true">{data.item.name.slice(0, 1).toUpperCase()}</span>
-                {data.item.poster && (
-                  <img
-                    src={data.item.poster}
-                    alt={`${data.item.name} cover`}
-                    onError={(event) => { event.currentTarget.hidden = true }}
-                  />
-                )}
-              </div>
-              <div className="detail-head">
-                <span className="card-kicker">{type === 'series' ? 'SERIES DETAILS' : 'MOVIE DETAILS'}</span>
-                <div className="dialog-title-line">
-                  <h2>{data.item.name}</h2>
-                  {data.item.releaseInfo && <span className="dialog-year">{data.item.releaseInfo}</span>}
-                </div>
-                {type === 'series' && details?.status && statusLabel && (
-                  <div className="dialog-status-line">
-                    <span className={`series-status-badge is-${details.status}`}>{statusLabel}</span>
-                  </div>
-                )}
-                <ScoreList scores={data.item.scores} fallbackRating={data.item.rating} />
-                {details?.overview && <p className="detail-overview">{details.overview}</p>}
-                {details && (details.genres.length > 0 || details.runtime !== null || details.releaseDate !== null || details.directors.length > 0) && (
-                  <dl className="detail-facts">
-                    {details.genres.length > 0 && (
-                      <div>
-                        <dt>Genres</dt>
-                        <dd>{details.genres.join(', ')}</dd>
-                      </div>
-                    )}
-                    {details.runtime !== null && (
-                      <div>
-                        <dt>Runtime</dt>
-                        <dd>{details.runtime} min</dd>
-                      </div>
-                    )}
-                    {details.releaseDate !== null && (
-                      <div>
-                        <dt>Released</dt>
-                        <dd>{details.releaseDate}</dd>
-                      </div>
-                    )}
-                    {details.directors.length > 0 && (
-                      <div>
-                        <dt>{type === 'series' ? 'Created by' : 'Directed by'}</dt>
-                        <dd>{details.directors.join(', ')}</dd>
-                      </div>
-                    )}
-                  </dl>
-                )}
-              </div>
-            </div>
-            {details && (
-              <>
-                {details.cast.length > 0 && (
-                  <section className="detail-section">
-                    <h3>Cast</h3>
-                    <div className="detail-cast">
-                      {visibleCast.map((member, index) => (
-                        <CastMemberCard
-                          key={`${member.name}-${index}`}
-                          member={member}
-                          onSelect={(personId, name) => setSelectedPerson({ id: personId, name })}
-                        />
-                      ))}
-                    </div>
-                    {hasMoreCast && (
-                      <button
-                        className="load-more-button"
-                        type="button"
-                        onClick={() => setVisibleCastCount((count) => count + CAST_PAGE_SIZE)}
-                      >
-                        Load more
-                      </button>
-                    )}
-                  </section>
-                )}
-                {(details.productionCompanies.length > 0 || details.productionCountries.length > 0) && (
-                  <section className="detail-section">
-                    <h3>Studio &amp; production</h3>
-                    {details.productionCompanies.length > 0 && (
-                      <div className="detail-production-group">
-                        <span className="detail-label">Production companies</span>
-                        <ScrollRail className="detail-companies" label="Production companies">
-                          {details.productionCompanies.map((company, index) => (
-                            <span
-                              className="detail-company"
-                              key={`${company.name}-${index}`}
-                              title={company.name}
-                              aria-label={company.name}
-                            >
-                              {company.logoUrl
-                                ? <img src={company.logoUrl} alt={company.name} loading="lazy" />
-                                : <span className="detail-company-name">{company.name}</span>}
-                            </span>
-                          ))}
-                        </ScrollRail>
-                      </div>
-                    )}
-                    {details.productionCountries.length > 0 && (
-                      <div className="detail-production-group">
-                        <span className="detail-label">Production countries</span>
-                        <p>{details.productionCountries.join(', ')}</p>
-                      </div>
-                    )}
-                  </section>
-                )}
-              </>
-            )}
-            {type === 'series' && seasons.length > 0 && activeSeason ? (
-              <section className="detail-section detail-episodes">
-                <h3>Episodes</h3>
-                <div className="season-tabs" role="tablist" aria-label="Seasons">
-                  {seasons.map((group, index) => {
-                    const active = group.key === activeSeason.key
-                    return (
-                      <button
-                        className={`season-tab${active ? ' is-active' : ''}`}
-                        id={`season-tab-${group.key}`}
-                        key={group.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        aria-controls="season-episodes"
-                        tabIndex={active ? 0 : -1}
-                        onClick={() => setSelectedSeason(group.key)}
-                        onKeyDown={(event) => {
-                          const offset = event.key === 'ArrowRight'
-                            ? 1
-                            : event.key === 'ArrowLeft' ? -1 : 0
-                          if (offset === 0) return
-                          event.preventDefault()
-                          const next = seasons[(index + offset + seasons.length) % seasons.length]
-                          setSelectedSeason(next.key)
-                          document.getElementById(`season-tab-${next.key}`)?.focus()
-                        }}
-                      >
-                        {group.label}
-                      </button>
-                    )
-                  })}
-                </div>
-                <SeasonEpisodesPanel
-                  seasonLabel={activeSeason.label}
-                  labelledBy={`season-tab-${activeSeason.key}`}
-                  episodes={activeSeason.episodes}
+        {stack.map((view, index) => {
+          const key = view.kind === 'title'
+            ? `title:${view.type}:${view.id}:${index}`
+            : `person:${view.id}:${index}`
+          return (
+            <div className="dialog-view" hidden={index !== currentIndex} key={key}>
+              {view.kind === 'person' ? (
+                <CastDetail
+                  personId={view.id}
+                  fallbackName={view.name}
+                  onBack={() => updateViews(popView)}
+                  onOpenTitle={(nextType, nextId) =>
+                    updateViews((current) => pushView(current, { kind: 'title', type: nextType, id: nextId }))}
                 />
-              </section>
-            ) : type === 'series' ? (
-              <p className="empty-inline">
-                {data.item.state
-                  ? data.item.state === 'watched'
-                    ? 'This series is marked as watched. Episode progress will appear when metadata is available.'
-                    : 'This series is marked as unwatched.'
-                  : 'No episode details are available for this title.'}
-              </p>
-            ) : !details ? (
-              <p className="empty-inline">No additional details are available for this title.</p>
-            ) : null}
-          </>
-        ) : error ? (
-          <p className="form-error" role="alert">{error}</p>
-        ) : (
-          <div className="centered-state dialog-loading"><div className="spinner" /><p>Loading details…</p></div>
-        )}
+              ) : (
+                <TitleDetail
+                  type={view.type}
+                  id={view.id}
+                  onBack={index > 0 ? () => updateViews(popView) : undefined}
+                  onSelectCast={(tmdbId, name) =>
+                    updateViews((current) => pushView(current, { kind: 'person', id: tmdbId, name }))}
+                />
+              )}
+            </div>
+          )
+        })}
       </section>
     </div>
   )
