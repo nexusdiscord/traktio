@@ -722,7 +722,7 @@ describe('watch history API', () => {
       runtime: 128,
       releaseDate: '2026-03-04',
       directors: ['Jane Director'],
-      cast: [{ name: 'Lead Actor', character: 'Hero', profileUrl: 'https://image.tmdb.org/t/p/w185/lead.jpg' }],
+      cast: [{ tmdbId: 501, name: 'Lead Actor', character: 'Hero', profileUrl: 'https://image.tmdb.org/t/p/w185/lead.jpg' }],
       productionCompanies: [{ name: 'Example Studio', logoUrl: null }],
       productionCountries: ['France'],
     }
