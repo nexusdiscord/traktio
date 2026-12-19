@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  calendarCells,
+  currentMonth,
+  formatMonthLabel,
+  formatNextEpisodeLabel,
+  groupEpisodesByDate,
+  shiftMonth,
+} from '../../web/src/calendar'
+import type { CalendarEpisode } from '../../web/src/api'
+
+const episode = (date: string, metaId: string): CalendarEpisode => ({
+  date,
+  metaId,
+  seriesName: metaId,
+  poster: null,
+  season: 1,
+  episode: 1,
+  title: 'Pilot',
+  stillUrl: null,
+})
+
+describe('calendar helpers', () => {
+  it('derives the current month and shifts across year boundaries', () => {
+    expect(currentMonth('2026-12-19')).toBe('2026-12')
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01')
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12')
+    expect(shiftMonth('2026-12', -1)).toBe('2026-11')
+  })
+
+  it('formats month labels', () => {
+    expect(formatMonthLabel('2026-12')).toBe('December 2026')
+    expect(formatMonthLabel('2027-01')).toBe('January 2027')
+  })
+
+  it('builds a Sunday-first month grid padded to full weeks', () => {
+    const cells = calendarCells('2026-12')
+
+    expect(cells.slice(0, 5)).toEqual([null, null, '2026-12-01', '2026-12-02', '2026-12-03'])
+    expect(cells.length % 7).toBe(0)
+    expect(cells.length).toBe(35)
+    expect(cells.filter(Boolean)).toHaveLength(31)
+    expect(cells[32]).toBe('2026-12-31')
+    expect(cells.slice(33)).toEqual([null, null])
+  })
+
+  it('starts on Sunday without leading blanks when the month begins on Sunday', () => {
+    const cells = calendarCells('2026-11')
+
+    expect(cells[0]).toBe('2026-11-01')
+    expect(cells.length).toBe(35)
+  })
+
+  it('groups episodes by date', () => {
+    const grouped = groupEpisodesByDate([
+      episode('2026-12-01', 'a'),
+      episode('2026-12-01', 'b'),
+      episode('2026-12-05', 'c'),
+    ])
+
+    expect(Object.keys(grouped)).toEqual(['2026-12-01', '2026-12-05'])
+    expect(grouped['2026-12-01']?.map((entry) => entry.metaId)).toEqual(['a', 'b'])
+  })
+
+  it('formats next episode labels using the air countdown when upcoming', () => {
+    expect(formatNextEpisodeLabel(null, '2026-12-19')).toBeNull()
+    expect(formatNextEpisodeLabel({
+      season: 1,
+      episode: 5,
+      title: 'Episode title',
+      airDate: '2026-12-20',
+      stillUrl: null,
+    }, '2026-12-19')).toBe('Next S1E5 · Airs in 1 day')
+    expect(formatNextEpisodeLabel({
+      season: 2,
+      episode: 1,
+      title: null,
+      airDate: '2026-12-10',
+      stillUrl: null,
+    }, '2026-12-19')).toBe('Next S2E1 · Dec 10')
+  })
+})

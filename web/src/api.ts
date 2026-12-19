@@ -185,6 +185,34 @@ export type SeriesStatus =
   | 'discontinued'
   | 'post_production'
 
+export interface CalendarSeries {
+  metaId: string
+  name: string
+  poster: string | null
+  background: string | null
+  status: SeriesStatus | null
+  nextEpisode: NextEpisode | null
+  watchedEpisodes: number
+}
+
+export interface CalendarEpisode {
+  date: string
+  metaId: string
+  seriesName: string
+  poster: string | null
+  season: number
+  episode: number
+  title: string | null
+  stillUrl: string | null
+}
+
+export interface CalendarResponse {
+  today: string
+  month: string
+  series: CalendarSeries[]
+  episodes: CalendarEpisode[]
+}
+
 export interface ItemDetails {
   overview: string | null
   genres: string[]
@@ -296,6 +324,10 @@ export const api = {
     if (page !== undefined) params.set('page', String(page))
     if (limit !== undefined) params.set('limit', String(limit))
     return jsonRequest<HistoryResponse>(`/api/history?${params.toString()}`)
+  },
+  getCalendar: (month?: string) => {
+    const query = month ? `?month=${encodeURIComponent(month)}` : ''
+    return jsonRequest<CalendarResponse>(`/api/calendar${query}`)
   },
   getItem: (type: 'movie' | 'series', id: string) =>
     jsonRequest<ItemResponse>(`/api/items/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),

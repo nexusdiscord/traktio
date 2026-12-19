@@ -176,6 +176,9 @@ export function Dashboard({ navigate }: DashboardProps) {
         </a>
         <div className="dashboard-actions">
           {publicDashboard && <span className="profile-chip">Public dashboard</span>}
+          <a className="dashboard-settings-link" href="/calendar" onClick={(event) => { event.preventDefault(); navigate('/calendar') }}>
+            Calendar
+          </a>
           <a className="dashboard-settings-link" href="/configure" onClick={(event) => { event.preventDefault(); navigate('/configure') }}>
             Settings
           </a>

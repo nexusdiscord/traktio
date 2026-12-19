@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Configure } from './pages/Configure'
+import { Calendar } from './pages/Calendar'
 import { Dashboard } from './pages/Dashboard'
 
 const CONFIGURE_PATH = '/configure'
+const CALENDAR_PATH = '/calendar'
 
 export default function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname)
@@ -24,6 +26,9 @@ export default function App() {
   // The dashboard is the home page; /configure stays for addon setup.
   if (pathname === CONFIGURE_PATH) {
     return <Configure navigate={navigate} />
+  }
+  if (pathname === CALENDAR_PATH) {
+    return <Calendar navigate={navigate} />
   }
   return <Dashboard navigate={navigate} />
 }

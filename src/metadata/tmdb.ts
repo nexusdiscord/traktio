@@ -342,6 +342,7 @@ export async function enrichSeriesWithTmdb(
           const entrySeason = integer(entry.season_number)
           const episode = integer(entry.episode_number, 1)
           if (entrySeason === null || episode === null) continue
+          const airDate = validAirDate(entry.air_date)
           const stillUrl = imageUrl(entry.still_path)
           const episodeRating = rating(entry.vote_average)
           const overview = nonEmptyString(entry.overview)
@@ -350,6 +351,7 @@ export async function enrichSeriesWithTmdb(
             title: typeof entry.name === 'string' ? entry.name : `Episode ${episode}`,
             season: entrySeason,
             episode,
+            ...(airDate ? { airDate } : {}),
             ...(stillUrl ? { stillUrl } : {}),
             ...(episodeRating !== null ? { rating: episodeRating } : {}),
             ...(overview ? { overview } : {}),
@@ -373,11 +375,13 @@ export async function enrichSeriesWithTmdb(
         videos.push(tmdbVideo)
       } else {
         const existing = videos[existingIndex]
-        if ((!existing.stillUrl && tmdbVideo.stillUrl)
+        if ((!existing.airDate && tmdbVideo.airDate)
+          || (!existing.stillUrl && tmdbVideo.stillUrl)
           || (existing.rating == null && tmdbVideo.rating != null)
           || (!existing.overview && tmdbVideo.overview)) {
           videos[existingIndex] = {
             ...existing,
+            ...(!existing.airDate && tmdbVideo.airDate ? { airDate: tmdbVideo.airDate } : {}),
             ...(!existing.stillUrl && tmdbVideo.stillUrl ? { stillUrl: tmdbVideo.stillUrl } : {}),
             ...(existing.rating == null && tmdbVideo.rating != null ? { rating: tmdbVideo.rating } : {}),
             ...(!existing.overview && tmdbVideo.overview ? { overview: tmdbVideo.overview } : {}),

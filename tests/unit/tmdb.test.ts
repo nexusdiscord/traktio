@@ -44,6 +44,7 @@ describe('TMDB series enrichment', () => {
       .mockResolvedValueOnce(response({ episodes: [{
         season_number: 2,
         episode_number: 5,
+        air_date: '2026-12-01',
         still_path: '/episode.jpg',
       }] }))
     stubGlobal('fetch', fetchMock)
@@ -62,6 +63,7 @@ describe('TMDB series enrichment', () => {
     })
     expect(enriched.videos).toEqual([{
       ...meta.videos![0],
+      airDate: '2026-12-01',
       stillUrl: 'https://image.tmdb.org/t/p/w780/episode.jpg',
     }])
     expect(enriched.videos?.[0].id).toBe(meta.videos?.[0].id)
@@ -108,17 +110,24 @@ describe('TMDB series enrichment', () => {
       .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
       .mockResolvedValueOnce(response({}))
       .mockResolvedValueOnce(response({ episodes: [
-        { season_number: 2, episode_number: 5, name: 'The Original Episode', overview: '  TMDB replacement.  ' },
-        { season_number: 2, episode_number: 6, name: 'Second', overview: 'Second overview.' },
-        { season_number: 2, episode_number: 7, name: 'Blank', overview: '   ' },
+        {
+          season_number: 2, episode_number: 5, name: 'The Original Episode',
+          overview: '  TMDB replacement.  ', air_date: '2026-12-01',
+        },
+        {
+          season_number: 2, episode_number: 6, name: 'Second',
+          overview: 'Second overview.', air_date: '2026-12-08',
+        },
+        { season_number: 2, episode_number: 7, name: 'Blank', overview: '   ', air_date: 'soon' },
       ] })))
 
     const enriched = await enrichSeriesWithTmdb(withOverview, 'key', new AbortController().signal)
 
-    expect(enriched.videos?.[0]).toMatchObject({ overview: 'Existing overview.' })
-    expect(enriched.videos?.[1]).toMatchObject({ overview: 'Second overview.' })
+    expect(enriched.videos?.[0]).toMatchObject({ overview: 'Existing overview.', airDate: '2026-12-01' })
+    expect(enriched.videos?.[1]).toMatchObject({ overview: 'Second overview.', airDate: '2026-12-08' })
     expect(enriched.videos?.[2]).toMatchObject({ title: 'Blank' })
     expect(enriched.videos?.[2]).not.toHaveProperty('overview')
+    expect(enriched.videos?.[2]).not.toHaveProperty('airDate')
   })
 
   it('keeps Cinemeta metadata when TMDB has no series match', async () => {

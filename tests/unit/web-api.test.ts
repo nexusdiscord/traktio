@@ -185,4 +185,20 @@ describe('web API client', () => {
     })
     expect(fetchMock.mock.calls[2][1]).toMatchObject({ method: 'DELETE', credentials: 'same-origin' })
   })
+
+  it('loads the calendar for the current or selected month', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ today: '2026-12-19', month: '2026-12', series: [], episodes: [] }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.getCalendar()
+    await api.getCalendar('2026-11')
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/calendar')
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/calendar?month=2026-11')
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ credentials: 'same-origin' })
+  })
 })

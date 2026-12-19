@@ -7,6 +7,7 @@ export interface MetaVideo {
   title: string
   season: number | null
   episode: number | null
+  airDate?: string | null
   stillUrl?: string | null
   rating?: number | null
   overview?: string | null

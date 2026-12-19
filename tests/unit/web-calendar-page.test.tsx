@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { CalendarResponse } from '../../web/src/api'
+import { Calendar, CalendarView } from '../../web/src/pages/Calendar'
+import { Dashboard } from '../../web/src/pages/Dashboard'
+
+function fixture(overrides: Partial<CalendarResponse> = {}): CalendarResponse {
+  return {
+    today: '2026-12-19',
+    month: '2026-12',
+    series: [
+      {
+        metaId: 'tt-a',
+        name: 'Lanterns',
+        poster: 'https://image/lanterns.jpg',
+        background: null,
+        status: 'ongoing',
+        nextEpisode: {
+          season: 1,
+          episode: 5,
+          title: 'The Return',
+          airDate: '2026-12-20',
+          stillUrl: 'https://image/next.jpg',
+        },
+        watchedEpisodes: 4,
+      },
+      {
+        metaId: 'tt-b',
+        name: 'Severance',
+        poster: null,
+        background: null,
+        status: 'ended',
+        nextEpisode: null,
+        watchedEpisodes: 9,
+      },
+    ],
+    episodes: [
+      {
+        date: '2026-12-20',
+        metaId: 'tt-a',
+        seriesName: 'Lanterns',
+        poster: 'https://image/lanterns.jpg',
+        season: 1,
+        episode: 5,
+        title: 'The Return',
+        stillUrl: 'https://image/next.jpg',
+      },
+    ],
+    ...overrides,
+  }
+}
+
+describe('CalendarView', () => {
+  it('renders header navigation, month controls, grid, episodes, and followed series', () => {
+    const html = renderToStaticMarkup(
+      <CalendarView
+        data={fixture()}
+        publicDashboard
+        onNavigate={() => undefined}
+        onShiftMonth={() => undefined}
+        onToday={() => undefined}
+        onSelectSeries={() => undefined}
+      />,
+    )
+
+    expect(html).toContain('href="/"')
+    expect(html).toContain('>Dashboard<')
+    expect(html).toContain('href="/configure"')
+    expect(html).toContain('>Settings<')
+    expect(html).toContain('Public dashboard')
+    expect(html).toContain('December 2026')
+    expect(html).toContain('aria-label="Previous month"')
+    expect(html).toContain('aria-label="Next month"')
+    expect(html).toContain('>Today<')
+    expect(html).toContain('>Sun<')
+    expect(html).toContain('>Sat<')
+    expect(html).toContain('calendar-day is-today')
+    expect(html).toContain('aria-current="date"')
+    expect(html).toContain('calendar-day is-past')
+    expect(html).toContain('View details for Lanterns S1E5')
+    expect(html).toContain('https://image/next.jpg')
+    expect(html).toContain('S1E5')
+    expect(html).toContain('· The Return')
+    expect(html).toContain('Following')
+    expect(html).toContain('View details for Lanterns')
+    expect(html).toContain('Ongoing')
+    expect(html).toContain('Next S1E5 · Airs in 1 day')
+    expect(html).toContain('4 episodes watched')
+    expect(html).toContain('Severance')
+    expect(html).toContain('Ended')
+    expect(html).toContain('9 episodes watched')
+  })
+
+  it('renders empty states when no series are followed or no episodes air', () => {
+    const html = renderToStaticMarkup(
+      <CalendarView data={fixture({ series: [], episodes: [] })} />,
+    )
+
+    expect(html).toContain('No followed series yet')
+    expect(html).toContain('No episodes air in December 2026.')
+    expect(html).toContain('0 series')
+  })
+
+  it('disables Today when already viewing the current month', () => {
+    const html = renderToStaticMarkup(<CalendarView data={fixture()} />)
+
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Today<\/button>/)
+  })
+
+  it('renders a loading state before the calendar data arrives', () => {
+    const html = renderToStaticMarkup(<Calendar navigate={() => undefined} />)
+
+    expect(html).toContain('Loading calendar…')
+    expect(html).toContain('href="/configure"')
+  })
+})
+
+describe('Dashboard navigation', () => {
+  it('links to the calendar page from the dashboard header', () => {
+    const html = renderToStaticMarkup(<Dashboard navigate={() => undefined} />)
+
+    expect(html).toContain('href="/calendar"')
+    expect(html).toContain('>Calendar<')
+  })
+})

@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db/tokens'
 import { clearMdblistChecks, clearTmdbChecks, getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
+import { listFollowedSeries } from '../db/calendar'
+import { buildCalendarPayload } from '../domain/calendar'
 import { getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
 import {
   getEffectiveMdblistApiKey,
@@ -294,6 +296,26 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
 
     setGateCookie(c, gateDeps)
     return c.json({ unlocked: true })
+  })
+
+  router.get('/calendar', gate, async (c) => {
+    const today = dayInTimeZone(deps.clock().toISOString(), deps.config.tz)
+    const rawMonth = c.req.query('month')
+    const month = rawMonth === undefined || rawMonth === '' ? today.slice(0, 7) : rawMonth
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      return c.json({ error: 'invalid month' }, 400)
+    }
+    const tokenId = getPrimaryTrackingId(deps.db)
+    const followed = listFollowedSeries(deps.db, tokenId)
+    let index = 0
+    await Promise.all(Array.from({ length: Math.min(4, followed.length) }, async () => {
+      while (index < followed.length) {
+        const entry = followed[index++]
+        if (entry) await deps.metadata.ensure('series', entry.metaId)
+      }
+    }))
+    const items = new Map(followed.map((entry) => [entry.metaId, getItem(deps.db, entry.metaId)]))
+    return c.json(buildCalendarPayload(month, today, followed, items))
   })
 
   router.get('/history', gate, async (c) => {
