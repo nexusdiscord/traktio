@@ -134,6 +134,15 @@ export interface PersonResponse {
   person: PersonInfo
 }
 
+export interface ResolvedTitle {
+  type: 'movie' | 'series'
+  id: string
+}
+
+export interface ResolveTitleResponse {
+  title: ResolvedTitle
+}
+
 export interface ItemProductionCompany {
   name: string
   logoUrl: string | null
@@ -264,4 +273,6 @@ export const api = {
     jsonRequest<ItemResponse>(`/api/items/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
   getPerson: (id: number) =>
     jsonRequest<PersonResponse>(`/api/people/${id}`),
+  resolveCredit: (type: 'movie' | 'series', tmdbId: number) =>
+    jsonRequest<ResolveTitleResponse>(`/api/credits/${type}/${tmdbId}`),
 }

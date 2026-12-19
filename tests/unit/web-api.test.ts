@@ -92,6 +92,22 @@ describe('web API client', () => {
     }))
   })
 
+  it('resolves a TMDB credit to a title ID', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ title: { type: 'series', id: 'tt1234567' } }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const result = await api.resolveCredit('series', 42)
+
+    expect(result).toEqual({ title: { type: 'series', id: 'tt1234567' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/credits/series/42', expect.objectContaining({
+      credentials: 'same-origin',
+    }))
+  })
+
   it('includes paging parameters for Watch history pages', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
