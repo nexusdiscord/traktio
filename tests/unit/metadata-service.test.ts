@@ -98,7 +98,7 @@ describe('metadata service', () => {
         genres: ['Comedy'],
         runtime: 22,
         releaseDate: '2007-09-24',
-        directors: ['Chuck Lorre'],
+        directors: [{ tmdbId: 1, name: 'Chuck Lorre', profileUrl: null }],
         cast: [],
         productionCompanies: [],
         productionCountries: [],

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type ItemCastMember, type ItemResponse } from '../api'
+import { api, type ItemCastMember, type ItemPerson, type ItemResponse } from '../api'
 import { defaultSeasonKey, formatSeriesStatus, groupEpisodesBySeason, progressPercent } from '../dashboard'
 import { CastDetail } from './CastDetail'
 import { ProgressBar } from './ProgressBar'
@@ -126,6 +126,56 @@ export function CastMemberCard({ member, onSelect }: {
   return <article className="detail-cast-member">{content}</article>
 }
 
+export function DirectorList({
+  directors,
+  onSelect,
+}: {
+  directors: Array<ItemPerson | string>
+  onSelect?: (tmdbId: number, name: string) => void
+}) {
+  return (
+    <div className="detail-directors">
+      {directors.map((director, index) => {
+        const person: ItemPerson = typeof director === 'string'
+          ? { tmdbId: null, name: director, profileUrl: null }
+          : director
+        const tmdbId = person.tmdbId
+        const content = (
+          <>
+            <span className="detail-director-photo" aria-hidden="true">
+              <span>{person.name.slice(0, 1).toUpperCase()}</span>
+              {person.profileUrl && (
+                <img
+                  src={person.profileUrl}
+                  alt=""
+                  loading="lazy"
+                  onError={(event) => { event.currentTarget.hidden = true }}
+                />
+              )}
+            </span>
+            <span className="detail-director-name">{person.name}</span>
+          </>
+        )
+        const key = `${person.name}-${index}`
+        if (typeof tmdbId === 'number' && Number.isSafeInteger(tmdbId) && tmdbId > 0) {
+          return (
+            <button
+              className="detail-director is-clickable"
+              type="button"
+              key={key}
+              aria-label={`View cast detail for ${person.name}`}
+              onClick={() => onSelect?.(tmdbId, person.name)}
+            >
+              {content}
+            </button>
+          )
+        }
+        return <span className="detail-director" key={key}>{content}</span>
+      })}
+    </div>
+  )
+}
+
 export function TitleDetail({
   type,
   id,
@@ -226,7 +276,7 @@ export function TitleDetail({
                   {details.directors.length > 0 && (
                     <div>
                       <dt>{type === 'series' ? 'Created by' : 'Directed by'}</dt>
-                      <dd>{details.directors.join(', ')}</dd>
+                      <dd><DirectorList directors={details.directors} onSelect={onSelectCast} /></dd>
                     </div>
                   )}
                 </dl>

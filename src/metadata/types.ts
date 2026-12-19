@@ -21,11 +21,14 @@ export interface NextEpisode {
   stillUrl: string | null
 }
 
-export interface MetaCastMember {
+export interface MetaPerson {
   tmdbId: number | null
   name: string
-  character: string | null
   profileUrl: string | null
+}
+
+export interface MetaCastMember extends MetaPerson {
+  character: string | null
 }
 
 export type SeriesStatus =
@@ -76,7 +79,7 @@ export interface MetaDetails {
   genres: string[]
   runtime: number | null
   releaseDate: string | null
-  directors: string[]
+  directors: MetaPerson[]
   cast: MetaCastMember[]
   productionCompanies: MetaProductionCompany[]
   productionCountries: string[]

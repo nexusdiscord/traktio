@@ -103,11 +103,14 @@ export interface NextEpisode {
   stillUrl: string | null
 }
 
-export interface ItemCastMember {
+export interface ItemPerson {
   tmdbId: number | null
   name: string
-  character: string | null
   profileUrl: string | null
+}
+
+export interface ItemCastMember extends ItemPerson {
+  character: string | null
 }
 
 export interface PersonCredit {
@@ -162,7 +165,7 @@ export interface ItemDetails {
   genres: string[]
   runtime: number | null
   releaseDate: string | null
-  directors: string[]
+  directors: ItemPerson[]
   cast: ItemCastMember[]
   productionCompanies: ItemProductionCompany[]
   productionCountries: string[]

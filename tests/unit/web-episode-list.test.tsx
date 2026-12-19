@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { ItemCastMember, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, EpisodeList, EpisodeRow, SeasonEpisodesPanel, TitleDetail, popView, pushView, type DialogView } from '../../web/src/components/EpisodeList'
+import type { ItemCastMember, ItemPerson, ItemResponse } from '../../web/src/api'
+import { CastMemberCard, DirectorList, EpisodeList, EpisodeRow, SeasonEpisodesPanel, TitleDetail, popView, pushView, type DialogView } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -68,6 +68,43 @@ describe('CastMemberCard', () => {
     expect(html).toContain('<article')
     expect(html).not.toContain('<button')
     expect(html).toContain('Jim Parsons')
+  })
+})
+
+describe('DirectorList', () => {
+  const director: ItemPerson = {
+    tmdbId: 601,
+    name: 'Jane Director',
+    profileUrl: 'https://image/jane.jpg',
+  }
+
+  it('renders clickable directors with a profile photo', () => {
+    const html = renderToStaticMarkup(<DirectorList directors={[director]} onSelect={() => undefined} />)
+
+    expect(html).toContain('<button')
+    expect(html).toContain('detail-director is-clickable')
+    expect(html).toContain('aria-label="View cast detail for Jane Director"')
+    expect(html).toContain('https://image/jane.jpg')
+    expect(html).toContain('Jane Director')
+  })
+
+  it('renders non-clickable directors when no TMDB id is available', () => {
+    const html = renderToStaticMarkup(
+      <DirectorList directors={[{ ...director, tmdbId: null, profileUrl: null }]} />,
+    )
+
+    expect(html).toContain('<span class="detail-director"')
+    expect(html).not.toContain('<button')
+    expect(html).toContain('>J<')
+    expect(html).toContain('Jane Director')
+  })
+
+  it('renders legacy cached director names as non-clickable entries', () => {
+    const html = renderToStaticMarkup(<DirectorList directors={['Legacy Director'] as unknown as ItemPerson[]} />)
+
+    expect(html).toContain('<span class="detail-director"')
+    expect(html).not.toContain('<button')
+    expect(html).toContain('Legacy Director')
   })
 })
 

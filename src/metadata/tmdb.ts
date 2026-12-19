@@ -4,6 +4,7 @@ import type {
   MetaCastMember,
   MetaDetails,
   MetaInfo,
+  MetaPerson,
   MetaProductionCompany,
   MetaVideo,
   NextEpisode,
@@ -104,16 +105,45 @@ function productionCompanies(value: unknown): MetaProductionCompany[] {
   return result
 }
 
-function movieDirectors(credits: unknown): string[] {
+function personEntry(entry: unknown): MetaPerson | null {
+  if (typeof entry === 'string') {
+    const name = entry.trim()
+    return name ? { tmdbId: null, name, profileUrl: null } : null
+  }
+  if (!isRecord(entry)) return null
+  const name = nonEmptyString(entry.name)
+  if (!name) return null
+  return {
+    tmdbId: positiveInteger(entry.id),
+    name,
+    profileUrl: imageUrl(entry.profile_path, 'w185'),
+  }
+}
+
+function personList(value: unknown, max = 10): MetaPerson[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const result: MetaPerson[] = []
+  for (const entry of value) {
+    const person = personEntry(entry)
+    if (!person || seen.has(person.name)) continue
+    seen.add(person.name)
+    result.push(person)
+    if (result.length >= max) break
+  }
+  return result
+}
+
+function movieDirectors(credits: unknown): MetaPerson[] {
   if (!isRecord(credits) || !Array.isArray(credits.crew)) return []
   const seen = new Set<string>()
-  const result: string[] = []
+  const result: MetaPerson[] = []
   for (const entry of credits.crew) {
     if (!isRecord(entry) || entry.job !== 'Director') continue
-    const name = nonEmptyString(entry.name)
-    if (!name || seen.has(name)) continue
-    seen.add(name)
-    result.push(name)
+    const person = personEntry(entry)
+    if (!person || seen.has(person.name)) continue
+    seen.add(person.name)
+    result.push(person)
     if (result.length >= 10) break
   }
   return result
@@ -144,7 +174,7 @@ function mapMetaDetails(details: Record<string, unknown>, type: MediaType): Meta
     genres: stringNames(details.genres),
     runtime,
     releaseDate: validAirDate(type === 'movie' ? details.release_date : details.first_air_date),
-    directors: type === 'movie' ? movieDirectors(credits) : stringNames(details.created_by),
+    directors: type === 'movie' ? movieDirectors(credits) : personList(details.created_by),
     cast: castMembers(credits),
     productionCompanies: productionCompanies(details.production_companies),
     productionCountries: stringNames(details.production_countries),
