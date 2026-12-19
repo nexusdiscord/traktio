@@ -54,6 +54,18 @@ describe('CastDetailView', () => {
     expect(html).toContain('>Movie<')
     expect(html).toContain('class="rating-badge"')
     expect(html).toContain('Filmography')
+
+    const posterStart = html.indexOf('cast-credit-poster')
+    const copyStart = html.indexOf('cast-credit-copy', posterStart)
+    const cardEnd = html.indexOf('</article>', copyStart)
+    const posterMarkup = html.slice(posterStart, copyStart)
+    const copyMarkup = html.slice(copyStart, cardEnd)
+    expect(posterMarkup).toContain('cast-credit-type is-series')
+    expect(posterMarkup).toContain('>Series<')
+    expect(posterMarkup).toContain('class="rating-badge"')
+    expect(posterMarkup).toContain('TMDB rating for New Show')
+    expect(copyMarkup).not.toContain('cast-credit-type')
+    expect(copyMarkup).not.toContain('rating-badge')
   })
 
   it('omits absent profile fields and shows an empty filmography message', () => {

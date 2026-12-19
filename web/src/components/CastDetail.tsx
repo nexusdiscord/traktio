@@ -41,19 +41,19 @@ function CreditCard({
             onError={(event) => { event.currentTarget.hidden = true }}
           />
         )}
+        <span className={`cast-credit-type is-${credit.mediaType}`}>
+          {credit.mediaType === 'series' ? 'Series' : 'Movie'}
+        </span>
+        <RatingBadge rating={credit.rating} description={`TMDB rating for ${credit.title}`} />
       </div>
       <div className="cast-credit-copy">
         <div className="cast-credit-title-line">
           <strong title={credit.title}>{credit.title}</strong>
-          <span className={`cast-credit-type is-${credit.mediaType}`}>
-            {credit.mediaType === 'series' ? 'Series' : 'Movie'}
-          </span>
         </div>
         <div className="cast-credit-meta">
           {credit.year && <span>{credit.year}</span>}
           {credit.character && <span>{credit.character}</span>}
         </div>
-        <RatingBadge rating={credit.rating} description={`TMDB rating for ${credit.title}`} />
       </div>
     </>
   )
