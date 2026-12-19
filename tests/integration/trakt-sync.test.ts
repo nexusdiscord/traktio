@@ -2,6 +2,7 @@ import request from '../helpers/http'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
 import { saveTraktAccount } from '../../src/db/trakt'
+import { setTraktAutoSyncEnabled } from '../../src/db/settings'
 import type { TraktApiClient } from '../../src/trakt/types'
 import { createTestContext } from '../helpers/context'
 
@@ -81,5 +82,42 @@ describe('Trakt OAuth and sync routes', () => {
     expect(disconnected.body).toEqual({ connected: false })
     expect(calls).toContain('revoke:access')
     expect((await agent.get('/api/trakt/status')).body.connected).toBe(false)
+  })
+
+  it('exposes and updates the auto sync setting behind the gate', async () => {
+    const { agent, deps } = await setup()
+
+    expect((await agent.get('/api/trakt/status')).body.autoSyncEnabled).toBe(true)
+
+    const disabled = await agent.put('/api/trakt/auto-sync').send({ enabled: false })
+    expect(disabled.status).toBe(200)
+    expect(disabled.body).toEqual({ autoSyncEnabled: false })
+    expect((await agent.get('/api/trakt/status')).body.autoSyncEnabled).toBe(false)
+
+    expect((await agent.put('/api/trakt/auto-sync').send({})).status).toBe(400)
+    expect((await agent.put('/api/trakt/auto-sync').send({ enabled: 'no' })).status).toBe(400)
+    expect((await agent.put('/api/trakt/auto-sync').send({ enabled: true, extra: 1 })).status).toBe(400)
+    expect((await agent.get('/api/trakt/status')).body.autoSyncEnabled).toBe(false)
+
+    deps.config.publicDashboard = false
+    const privateApp = createApp(deps)
+    const privateAgent = request.agent(privateApp)
+    expect((await privateAgent.put('/api/trakt/auto-sync').send({ enabled: true })).status).toBe(403)
+  })
+
+  it('skips the callback background sync when auto sync is disabled but still syncs manually', async () => {
+    const { db, agent, calls } = await setup()
+    setTraktAutoSyncEnabled(db, false)
+
+    const start = await agent.get('/api/trakt/connect')
+    const state = new URL(start.headers.location).searchParams.get('state')!
+    const callback = await agent.get(`/api/trakt/callback?state=${state}&code=approved`)
+    expect(callback.status).toBe(302)
+    expect(calls).not.toContain('sync')
+
+    const synced = await agent.post('/api/trakt/sync')
+    expect(synced.status).toBe(200)
+    expect(synced.body.result).toEqual({ imported: 1, updated: 2, unchanged: 3, skipped: 4 })
+    expect(calls).toContain('sync')
   })
 })

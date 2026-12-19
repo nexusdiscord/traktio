@@ -88,3 +88,24 @@ export function saveMdblistApiKey(db: Database, apiKey: string, now = new Date()
 export function removeStoredMdblistApiKey(db: Database): void {
   db.query('UPDATE app_settings SET mdblist_api_key = NULL WHERE singleton_id = 1').run()
 }
+
+export function isTraktAutoSyncEnabled(db: Database): boolean {
+  const row = db.query('SELECT trakt_auto_sync FROM app_settings WHERE singleton_id = 1').get() as
+    | { trakt_auto_sync: number }
+    | undefined
+  return row ? row.trakt_auto_sync !== 0 : true
+}
+
+export function setTraktAutoSyncEnabled(
+  db: Database,
+  enabled: boolean,
+  now = new Date().toISOString(),
+): void {
+  db.query(`
+    INSERT INTO app_settings (singleton_id, trakt_auto_sync, updated_at)
+    VALUES (1, ?, ?)
+    ON CONFLICT(singleton_id) DO UPDATE SET
+      trakt_auto_sync = excluded.trakt_auto_sync,
+      updated_at = excluded.updated_at
+  `).run(enabled ? 1 : 0, now)
+}

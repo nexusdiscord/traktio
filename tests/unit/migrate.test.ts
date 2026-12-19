@@ -35,7 +35,7 @@ describe('migrate', () => {
     expect(itemColumns.find((column) => column.name === 'details_json')).toMatchObject({ notnull: 0 })
     expect(itemColumns.find((column) => column.name === 'scores_json')).toMatchObject({ notnull: 0 })
     expect(itemColumns.find((column) => column.name === 'mdblist_checked_at')).toMatchObject({ notnull: 0 })
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(13)
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(14)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {
@@ -289,6 +289,49 @@ describe('migrate', () => {
       { meta_id: 'tt-movie', tmdb_checked_at: '2026-12-01T00:00:00.000Z' },
       { meta_id: 'tt-series', tmdb_checked_at: null },
     ])
+  })
+
+  it('adds the Trakt auto sync column with default enabled while preserving settings', async () => {
+    db = openDatabase(':memory:')
+    const priorMigrations = tempDir()
+    for (const filename of [
+      '001_init.sql',
+      '002_tmdb_metadata.sql',
+      '003_trakt_sync.sql',
+      '004_refresh_episode_artwork.sql',
+      '005_tmdb_ratings.sql',
+      '006_tmdb_details.sql',
+      '007_tmdb_series_status.sql',
+      '008_mdblist_ratings.sql',
+      '009_episode_overviews.sql',
+      '010_cast_person_ids.sql',
+      '011_director_profiles.sql',
+      '012_company_ids.sql',
+      '013_episode_air_dates.sql',
+    ]) {
+      copyFileSync(
+        path.join(import.meta.dir, '../../src/db/migrations', filename),
+        path.join(priorMigrations, filename),
+      )
+    }
+    await migrate(db, priorMigrations)
+    db.query(`INSERT INTO app_settings (singleton_id, tmdb_api_key, mdblist_api_key, updated_at)
+      VALUES (1, ?, ?, ?)`).run('stored-tmdb', 'stored-mdblist', '2026-12-17T00:00:00.000Z')
+
+    await migrate(db)
+
+    expect(db.query('SELECT tmdb_api_key, mdblist_api_key, trakt_auto_sync FROM app_settings').get()).toEqual({
+      tmdb_api_key: 'stored-tmdb',
+      mdblist_api_key: 'stored-mdblist',
+      trakt_auto_sync: 1,
+    })
+    const columns = db.query('PRAGMA table_info(app_settings)').all() as Array<{
+      name: string; notnull: number; dflt_value: string | null
+    }>
+    expect(columns.find((column) => column.name === 'trakt_auto_sync')).toMatchObject({
+      notnull: 1,
+      dflt_value: '1',
+    })
   })
 
   it('adds score storage and resets metadata checks when adding MDBList ratings', async () => {

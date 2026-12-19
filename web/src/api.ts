@@ -33,6 +33,7 @@ export interface SessionResponse {
 export interface TraktStatusResponse {
   available: boolean
   callbackUrl: string
+  autoSyncEnabled: boolean
   connected: boolean
   username: string | null
   lastAttemptAt: string | null
@@ -308,6 +309,11 @@ export const api = {
     jsonRequest<MdblistSettingsResponse>('/api/settings/mdblist', { method: 'DELETE' }),
   getTraktStatus: () => jsonRequest<TraktStatusResponse>('/api/trakt/status'),
   syncTrakt: () => jsonRequest<{ result: TraktSyncResult }>('/api/trakt/sync', { method: 'POST' }),
+  setTraktAutoSync: (enabled: boolean) =>
+    jsonRequest<{ autoSyncEnabled: boolean }>('/api/trakt/auto-sync', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
   disconnectTrakt: () => jsonRequest<{ connected: boolean }>('/api/trakt/disconnect', { method: 'POST' }),
   generateInstallUrl: (password: string) =>
     jsonRequest<InstallResponse>('/api/install', {

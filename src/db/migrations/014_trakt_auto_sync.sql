@@ -1,0 +1,1 @@
+ALTER TABLE app_settings ADD COLUMN trakt_auto_sync INTEGER NOT NULL DEFAULT 1;

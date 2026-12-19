@@ -11,10 +11,12 @@ import {
   getEffectiveTmdbApiKey,
   getMdblistKeyStatus,
   getTmdbKeyStatus,
+  isTraktAutoSyncEnabled,
   removeStoredMdblistApiKey,
   removeStoredTmdbApiKey,
   saveMdblistApiKey,
   saveTmdbApiKey,
+  setTraktAutoSyncEnabled,
 } from '../db/settings'
 import { averageEpisodeRating } from '../metadata/scores'
 import { fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchTitleImdbIdWithTmdb } from '../metadata/tmdb'
@@ -50,6 +52,9 @@ const passwordBodySchema = z.object({
 }).strict()
 const apiKeyBodySchema = z.object({
   apiKey: z.string().trim().min(1).max(256),
+}).strict()
+const autoSyncBodySchema = z.object({
+  enabled: z.boolean(),
 }).strict()
 const historyQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -171,8 +176,18 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
   router.get('/trakt/status', gate, (c) => c.json({
     available: deps.traktClient !== undefined,
     callbackUrl: `${deps.config.baseUrl}/api/trakt/callback`,
+    autoSyncEnabled: isTraktAutoSyncEnabled(deps.db),
     ...getTraktAccountStatus(deps.db),
   }))
+
+  router.put('/trakt/auto-sync', gate, async (c) => {
+    const parsedBody = autoSyncBodySchema.safeParse(await getJsonBody(c))
+    if (!parsedBody.success) {
+      return c.json({ error: 'invalid request' }, 400)
+    }
+    setTraktAutoSyncEnabled(deps.db, parsedBody.data.enabled)
+    return c.json({ autoSyncEnabled: isTraktAutoSyncEnabled(deps.db) })
+  })
 
   router.get('/trakt/connect', gate, (c) => {
     if (!deps.traktClient) return c.json({ error: 'Trakt Client ID is not configured.' }, 503)
@@ -217,7 +232,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         refreshToken: tokens.refresh_token,
         expiresAt: new Date(tokens.created_at * 1000 + tokens.expires_in * 1000).toISOString(),
       })
-      if (deps.traktSync) {
+      if (deps.traktSync && isTraktAutoSyncEnabled(deps.db)) {
         void deps.traktSync.syncNow().catch(() => undefined)
       }
       return c.redirect('/configure?trakt=connected', 302)

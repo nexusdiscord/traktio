@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, UnauthorizedError, type MdblistSettingsResponse, type TmdbSettingsResponse, type TraktStatusResponse } from '../api'
+import { TraktAutoSyncToggle } from '../components/TraktAutoSyncToggle'
 
 interface ConfigureProps {
   navigate: (path: string) => void
@@ -19,6 +20,7 @@ export function Configure({ navigate }: ConfigureProps) {
   const [traktBusy, setTraktBusy] = useState(false)
   const [traktMessage, setTraktMessage] = useState('')
   const [traktError, setTraktError] = useState('')
+  const [autoSyncBusy, setAutoSyncBusy] = useState(false)
   const [tmdbStatus, setTmdbStatus] = useState<TmdbSettingsResponse | null>(null)
   const [tmdbKey, setTmdbKey] = useState('')
   const [tmdbBusy, setTmdbBusy] = useState(false)
@@ -33,7 +35,7 @@ export function Configure({ navigate }: ConfigureProps) {
   useEffect(() => {
     let active = true
     const callbackResult = new URLSearchParams(window.location.search).get('trakt')
-    if (callbackResult === 'connected') setTraktMessage('Trakt account connected. The first sync will run shortly.')
+    if (callbackResult === 'connected') setTraktMessage('Trakt account connected.')
     else if (callbackResult === 'denied') setTraktError('Trakt authorization was cancelled.')
     else if (callbackResult === 'state-error') setTraktError('The Trakt authorization session expired. Please connect again.')
     else if (callbackResult === 'error') setTraktError('Could not connect your Trakt account. Please try again.')
@@ -128,6 +130,23 @@ export function Configure({ navigate }: ConfigureProps) {
       setTraktError(err instanceof Error ? err.message : 'Trakt sync failed.')
     } finally {
       setTraktBusy(false)
+    }
+  }
+
+  async function setAutoSync(enabled: boolean) {
+    setAutoSyncBusy(true)
+    setTraktError('')
+    setTraktMessage('')
+    try {
+      const result = await api.setTraktAutoSync(enabled)
+      setTraktStatus((status) => status ? { ...status, autoSyncEnabled: result.autoSyncEnabled } : status)
+      setTraktMessage(result.autoSyncEnabled
+        ? 'Auto sync enabled. Trakt will sync automatically every 6 hours.'
+        : 'Auto sync disabled. Use Sync now to sync manually.')
+    } catch (err) {
+      setTraktError(err instanceof Error ? err.message : 'Unable to update auto sync.')
+    } finally {
+      setAutoSyncBusy(false)
     }
   }
 
@@ -333,6 +352,13 @@ export function Configure({ navigate }: ConfigureProps) {
                   <p><a className="text-link" href="https://developer.trakt.tv/docs/create-an-app" target="_blank" rel="noreferrer">Create a Trakt API app</a></p>
                   <input aria-label="Trakt OAuth callback URL" value={traktStatus.callbackUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
                 </div>
+              )}
+              {traktStatus.connected && (
+                <TraktAutoSyncToggle
+                  enabled={traktStatus.autoSyncEnabled}
+                  disabled={autoSyncBusy || traktBusy}
+                  onChange={setAutoSync}
+                />
               )}
               {traktStatus.lastError && <p className="form-error" role="status">Last sync failed: {traktStatus.lastError}</p>}
               <div className="trakt-actions">

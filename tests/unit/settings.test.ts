@@ -9,10 +9,12 @@ import {
   getStoredMdblistApiKey,
   getStoredTmdbApiKey,
   getTmdbKeyStatus,
+  isTraktAutoSyncEnabled,
   removeStoredMdblistApiKey,
   removeStoredTmdbApiKey,
   saveMdblistApiKey,
   saveTmdbApiKey,
+  setTraktAutoSyncEnabled,
 } from '../../src/db/settings'
 
 let db: Database
@@ -81,5 +83,37 @@ describe('MDBList API key settings', () => {
     expect(getStoredMdblistApiKey(db)).toBeNull()
     expect(getMdblistKeyStatus(db, 'env-key')).toEqual({ configured: true, source: 'environment' })
     expect(getMdblistKeyStatus(db)).toEqual({ configured: false, source: null })
+  })
+})
+
+describe('Trakt auto sync setting', () => {
+  it('defaults to enabled without an app settings row', () => {
+    expect(isTraktAutoSyncEnabled(db)).toBe(true)
+  })
+
+  it('persists disabling and enabling while preserving stored keys', () => {
+    saveTmdbApiKey(db, 'tmdb-key', '2026-12-17T00:00:00.000Z')
+    saveMdblistApiKey(db, 'mdblist-key', '2026-12-17T00:00:00.000Z')
+
+    setTraktAutoSyncEnabled(db, false, '2026-12-19T00:00:00.000Z')
+    expect(isTraktAutoSyncEnabled(db)).toBe(false)
+    expect(getStoredTmdbApiKey(db)).toBe('tmdb-key')
+    expect(getStoredMdblistApiKey(db)).toBe('mdblist-key')
+
+    setTraktAutoSyncEnabled(db, true, '2026-12-19T01:00:00.000Z')
+    expect(isTraktAutoSyncEnabled(db)).toBe(true)
+    expect(getStoredTmdbApiKey(db)).toBe('tmdb-key')
+    expect(getStoredMdblistApiKey(db)).toBe('mdblist-key')
+  })
+
+  it('creates the settings row when toggled before any key is saved', () => {
+    setTraktAutoSyncEnabled(db, false, '2026-12-19T00:00:00.000Z')
+
+    expect(isTraktAutoSyncEnabled(db)).toBe(false)
+    expect(db.query('SELECT tmdb_api_key, mdblist_api_key, updated_at FROM app_settings').get()).toEqual({
+      tmdb_api_key: null,
+      mdblist_api_key: null,
+      updated_at: '2026-12-19T00:00:00.000Z',
+    })
   })
 })

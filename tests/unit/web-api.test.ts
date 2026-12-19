@@ -201,4 +201,22 @@ describe('web API client', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('/api/calendar?month=2026-11')
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ credentials: 'same-origin' })
   })
+
+  it('updates the Trakt auto sync setting', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ autoSyncEnabled: false }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const result = await api.setTraktAutoSync(false)
+
+    expect(result).toEqual({ autoSyncEnabled: false })
+    expect(fetchMock).toHaveBeenCalledWith('/api/trakt/auto-sync', expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ enabled: false }),
+      credentials: 'same-origin',
+    }))
+  })
 })

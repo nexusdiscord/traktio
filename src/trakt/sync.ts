@@ -273,13 +273,17 @@ export class TraktSyncService {
   }
 }
 
-export function startTraktSyncScheduler(service: TraktSyncService, logger: Logger): { stop: () => void } {
-  const interval = setInterval(() => {
+export function startTraktSyncScheduler(
+  service: TraktSyncService,
+  logger: Logger,
+  isAutoSyncEnabled: () => boolean = () => true,
+): { stop: () => void } {
+  const runIfEnabled = () => {
+    if (!isAutoSyncEnabled()) return
     void service.syncNow().catch(() => undefined)
-  }, 6 * 60 * 60 * 1000)
-  const initial = setTimeout(() => {
-    void service.syncNow().catch(() => undefined)
-  }, 5_000)
+  }
+  const interval = setInterval(runIfEnabled, 6 * 60 * 60 * 1000)
+  const initial = setTimeout(runIfEnabled, 5_000)
   logger.info('Trakt sync scheduler started', { intervalHours: 6 })
   return {
     stop: () => {

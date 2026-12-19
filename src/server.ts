@@ -4,7 +4,7 @@ import { createApp } from './app'
 import { loadConfig, type AppConfig } from './config'
 import { openDatabase } from './db'
 import { migrate } from './db/migrate'
-import { getEffectiveMdblistApiKey, getEffectiveTmdbApiKey } from './db/settings'
+import { getEffectiveMdblistApiKey, getEffectiveTmdbApiKey, isTraktAutoSyncEnabled } from './db/settings'
 import { createMonotonicClock } from './domain/clock'
 import { createLogger } from './logger'
 import { createMetadataFetcher, createMetadataService } from './metadata/service'
@@ -85,7 +85,9 @@ export async function startServer() {
   })
 
   const retention = startEventRetention(db, logger)
-  const traktScheduler = traktSync ? startTraktSyncScheduler(traktSync, logger) : null
+  const traktScheduler = traktSync
+    ? startTraktSyncScheduler(traktSync, logger, () => isTraktAutoSyncEnabled(db))
+    : null
   let closed = false
   const shutdown = async () => {
     if (closed) return
