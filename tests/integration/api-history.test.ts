@@ -405,6 +405,39 @@ describe('watch history API', () => {
     expect(res.body.episodes[0]).toMatchObject({ state: 'in_progress', positionMs: 0 })
   })
 
+  it('includes episode overviews in item details and null for progress-only episodes', async () => {
+    const { db, agent, newToken } = await setup()
+    const identity = newToken()
+    upsertItem(db, {
+      metaId: 'tt-overviews',
+      type: 'series',
+      name: 'Overview Series',
+      poster: null,
+      background: null,
+      releaseInfo: null,
+      videos: [
+        { id: 'tt-overviews:1:1', title: 'Pilot', season: 1, episode: 1, overview: 'Pilot synopsis.' },
+        { id: 'tt-overviews:1:2', title: 'Second', season: 1, episode: 2 },
+      ],
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(identity.tokenId, 'tt-overviews:1:3', 'tt-overviews', {
+      type: 'series',
+      season: 1,
+      episode: 3,
+      episodeTitle: 'Extra',
+    }))
+
+    const res = await agent.get('/api/items/series/tt-overviews')
+
+    expect(res.status).toBe(200)
+    expect(res.body.episodes.map((episode: any) => [episode.episode, episode.overview])).toEqual([
+      [1, 'Pilot synopsis.'],
+      [2, null],
+      [3, null],
+    ])
+  })
+
   it('detail item tanpa metadata tetap 200 dengan name = id', async () => {
     const { agent } = await setup()
 

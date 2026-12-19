@@ -164,6 +164,7 @@ export interface ItemResponse {
     season: number | null
     episode: number | null
     title: string | null
+    overview?: string | null
     stillUrl?: string | null
     rating: number | null
     positionMs: number
