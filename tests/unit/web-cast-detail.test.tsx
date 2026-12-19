@@ -98,6 +98,44 @@ describe('CastDetailView', () => {
     const withoutHandler = renderToStaticMarkup(<CastDetailView person={person} />)
     expect(withoutHandler).not.toContain('Load more')
   })
+
+  it('renders clickable credit buttons when a select handler is provided', () => {
+    const html = renderToStaticMarkup(
+      <CastDetailView person={makePerson()} onSelectCredit={() => undefined} />,
+    )
+
+    expect(html).toContain('<button')
+    expect(html).toContain('cast-credit-card is-clickable')
+    expect(html).toContain('aria-label="View details for New Show"')
+    expect(html).toContain('aria-label="View details for Old Movie"')
+
+    const plain = renderToStaticMarkup(<CastDetailView person={makePerson()} />)
+    expect(plain).toContain('<article')
+    expect(plain).not.toContain('<button')
+  })
+
+  it('disables the card being resolved and renders a resolve error', () => {
+    const resolving = renderToStaticMarkup(
+      <CastDetailView
+        person={makePerson()}
+        onSelectCredit={() => undefined}
+        resolvingCreditKey="series:101"
+      />,
+    )
+    const disabledButtons = resolving.match(/<button[^>]*disabled[^>]*>/g) ?? []
+    expect(disabledButtons).toHaveLength(1)
+    expect(disabledButtons[0]).toContain('aria-label="View details for New Show"')
+
+    const failed = renderToStaticMarkup(
+      <CastDetailView
+        person={makePerson()}
+        onSelectCredit={() => undefined}
+        creditError="Unable to open title details."
+      />,
+    )
+    expect(failed).toContain('role="alert"')
+    expect(failed).toContain('Unable to open title details.')
+  })
 })
 
 describe('CastDetail', () => {

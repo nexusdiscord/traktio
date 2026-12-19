@@ -8,17 +8,29 @@ interface CastDetailProps {
   personId: number
   fallbackName?: string
   onBack: () => void
+  onOpenTitle?: (type: 'movie' | 'series', id: string) => void
 }
 
 interface CastDetailViewProps {
   person: PersonInfo
   visibleCreditCount?: number
   onLoadMore?: () => void
+  onSelectCredit?: (credit: PersonCredit) => void
+  resolvingCreditKey?: string | null
+  creditError?: string
 }
 
-function CreditCard({ credit }: { credit: PersonCredit }) {
-  return (
-    <article className="cast-credit-card">
+function CreditCard({
+  credit,
+  onSelect,
+  disabled,
+}: {
+  credit: PersonCredit
+  onSelect?: () => void
+  disabled?: boolean
+}) {
+  const content = (
+    <>
       <div className="cast-credit-poster">
         <span aria-hidden="true">{credit.title.slice(0, 1).toUpperCase()}</span>
         {credit.posterUrl && (
@@ -43,14 +55,33 @@ function CreditCard({ credit }: { credit: PersonCredit }) {
         </div>
         <RatingBadge rating={credit.rating} description={`TMDB rating for ${credit.title}`} />
       </div>
-    </article>
+    </>
   )
+
+  if (onSelect) {
+    return (
+      <button
+        className="cast-credit-card is-clickable"
+        type="button"
+        aria-label={`View details for ${credit.title}`}
+        disabled={disabled}
+        onClick={onSelect}
+      >
+        {content}
+      </button>
+    )
+  }
+
+  return <article className="cast-credit-card">{content}</article>
 }
 
 export function CastDetailView({
   person,
   visibleCreditCount = CREDIT_PAGE_SIZE,
   onLoadMore,
+  onSelectCredit,
+  resolvingCreditKey,
+  creditError,
 }: CastDetailViewProps) {
   const visibleCredits = person.credits.slice(0, visibleCreditCount)
   const hasMoreCredits = person.credits.length > visibleCreditCount
@@ -87,10 +118,19 @@ export function CastDetailView({
         ) : (
           <>
             <div className="cast-credit-grid">
-              {visibleCredits.map((credit) => (
-                <CreditCard credit={credit} key={`${credit.mediaType}:${credit.tmdbId}`} />
-              ))}
+              {visibleCredits.map((credit) => {
+                const key = `${credit.mediaType}:${credit.tmdbId}`
+                return (
+                  <CreditCard
+                    credit={credit}
+                    key={key}
+                    onSelect={onSelectCredit ? () => onSelectCredit(credit) : undefined}
+                    disabled={resolvingCreditKey === key}
+                  />
+                )
+              })}
             </div>
+            {creditError && <p className="form-error cast-credit-error" role="alert">{creditError}</p>}
             {hasMoreCredits && onLoadMore && (
               <button className="load-more-button" type="button" onClick={onLoadMore}>
                 Load more
@@ -103,16 +143,20 @@ export function CastDetailView({
   )
 }
 
-export function CastDetail({ personId, fallbackName, onBack }: CastDetailProps) {
+export function CastDetail({ personId, fallbackName, onBack, onOpenTitle }: CastDetailProps) {
   const [data, setData] = useState<PersonInfo | null>(null)
   const [error, setError] = useState('')
   const [visibleCreditCount, setVisibleCreditCount] = useState(CREDIT_PAGE_SIZE)
+  const [resolvingCreditKey, setResolvingCreditKey] = useState<string | null>(null)
+  const [creditError, setCreditError] = useState('')
 
   useEffect(() => {
     let active = true
     setData(null)
     setError('')
     setVisibleCreditCount(CREDIT_PAGE_SIZE)
+    setResolvingCreditKey(null)
+    setCreditError('')
     api.getPerson(personId)
       .then((result) => { if (active) setData(result.person) })
       .catch((err: unknown) => {
@@ -120,6 +164,23 @@ export function CastDetail({ personId, fallbackName, onBack }: CastDetailProps) 
       })
     return () => { active = false }
   }, [personId])
+
+  const openCredit = (credit: PersonCredit) => {
+    if (!onOpenTitle || resolvingCreditKey !== null) return
+    const key = `${credit.mediaType}:${credit.tmdbId}`
+    setResolvingCreditKey(key)
+    setCreditError('')
+    api.resolveCredit(credit.mediaType, credit.tmdbId)
+      .then((result) => {
+        onOpenTitle(result.title.type, result.title.id)
+      })
+      .catch((err: unknown) => {
+        setCreditError(err instanceof Error ? err.message : 'Unable to open title details.')
+      })
+      .finally(() => {
+        setResolvingCreditKey(null)
+      })
+  }
 
   return (
     <div className="cast-detail-panel">
@@ -131,6 +192,9 @@ export function CastDetail({ personId, fallbackName, onBack }: CastDetailProps) 
           person={data}
           visibleCreditCount={visibleCreditCount}
           onLoadMore={() => setVisibleCreditCount((count) => count + CREDIT_PAGE_SIZE)}
+          onSelectCredit={onOpenTitle ? openCredit : undefined}
+          resolvingCreditKey={resolvingCreditKey}
+          creditError={creditError}
         />
       ) : error ? (
         <p className="form-error" role="alert">{error}</p>
