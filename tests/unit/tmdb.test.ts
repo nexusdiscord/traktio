@@ -96,6 +96,31 @@ describe('TMDB series enrichment', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
+  it('maps trimmed episode overviews and fills missing cached overviews', async () => {
+    const withOverview: MetaInfo = {
+      ...meta,
+      videos: [
+        { ...meta.videos![0], overview: 'Existing overview.' },
+        { id: 'tt0898266:2:6', title: 'Second', season: 2, episode: 6 },
+      ],
+    }
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+      .mockResolvedValueOnce(response({}))
+      .mockResolvedValueOnce(response({ episodes: [
+        { season_number: 2, episode_number: 5, name: 'The Original Episode', overview: '  TMDB replacement.  ' },
+        { season_number: 2, episode_number: 6, name: 'Second', overview: 'Second overview.' },
+        { season_number: 2, episode_number: 7, name: 'Blank', overview: '   ' },
+      ] })))
+
+    const enriched = await enrichSeriesWithTmdb(withOverview, 'key', new AbortController().signal)
+
+    expect(enriched.videos?.[0]).toMatchObject({ overview: 'Existing overview.' })
+    expect(enriched.videos?.[1]).toMatchObject({ overview: 'Second overview.' })
+    expect(enriched.videos?.[2]).toMatchObject({ title: 'Blank' })
+    expect(enriched.videos?.[2]).not.toHaveProperty('overview')
+  })
+
   it('keeps Cinemeta metadata when TMDB has no series match', async () => {
     stubGlobal('fetch', vi.fn().mockResolvedValue(response({ tv_results: [] })))
 

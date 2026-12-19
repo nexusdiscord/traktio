@@ -62,11 +62,13 @@ function preserveCachedEnrichment(fetched: MetaInfo, cached: CachedMeta | null):
     const cachedVideo = cachedById.get(video.id)
     if ((video.stillUrl || !cachedVideo?.stillUrl)
       && (video.rating != null || cachedVideo?.rating == null)
+      && (video.overview || !cachedVideo?.overview)
       && (video.imdbRating != null || cachedVideo?.imdbRating == null)) return video
     return {
       ...video,
       ...(!video.stillUrl && cachedVideo?.stillUrl ? { stillUrl: cachedVideo.stillUrl } : {}),
       ...(video.rating == null && cachedVideo?.rating != null ? { rating: cachedVideo.rating } : {}),
+      ...(video.overview == null && cachedVideo?.overview ? { overview: cachedVideo.overview } : {}),
       ...(video.imdbRating == null && cachedVideo?.imdbRating != null ? { imdbRating: cachedVideo.imdbRating } : {}),
     }
   }) ?? fetched.videos

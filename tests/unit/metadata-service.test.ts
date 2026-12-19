@@ -84,6 +84,7 @@ describe('metadata service', () => {
         episode: 1,
         stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg',
         rating: 7.5,
+        overview: 'Cached episode synopsis.',
       }],
       nextEpisode: {
         season: 1,
@@ -110,7 +111,7 @@ describe('metadata service', () => {
     expect(await service.ensure('series', 'tt0898266')).toEqual({
       ...fresh,
       rating: 8.2,
-      videos: [{ ...fresh.videos![0], stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg', rating: 7.5 }],
+      videos: [{ ...fresh.videos![0], stillUrl: 'https://image.tmdb.org/t/p/w780/pilot.jpg', rating: 7.5, overview: 'Cached episode synopsis.' }],
       nextEpisode: old.nextEpisode,
       details: old.details,
     })
