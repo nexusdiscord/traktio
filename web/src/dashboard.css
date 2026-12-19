@@ -429,7 +429,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 }
 
 .title-detail { position: relative; isolation: isolate; }
-.title-detail-art { position: absolute; inset: 0 0 auto; z-index: -1; height: 300px; overflow: hidden; border-radius: 3px; pointer-events: none; opacity: .3; }
+.title-detail-art { position: absolute; inset: calc(-1 * clamp(20px, 4vw, 38px)) calc(-1 * clamp(20px, 4vw, 38px)) auto; z-index: -1; height: 320px; overflow: hidden; border-radius: 3px 3px 0 0; pointer-events: none; opacity: .3; }
 .title-detail-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
-.title-detail-art::after { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(24, 24, 24, .1), #181818 92%); content: ''; }
+.title-detail-art::after { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(24, 24, 24, .06) 30%, #181818 96%); content: ''; }
 .title-detail-body { position: relative; }
