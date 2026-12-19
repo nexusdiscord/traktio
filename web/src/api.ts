@@ -104,9 +104,34 @@ export interface NextEpisode {
 }
 
 export interface ItemCastMember {
+  tmdbId: number | null
   name: string
   character: string | null
   profileUrl: string | null
+}
+
+export interface PersonCredit {
+  tmdbId: number
+  mediaType: 'movie' | 'series'
+  title: string
+  year: string | null
+  character: string | null
+  posterUrl: string | null
+  rating: number | null
+}
+
+export interface PersonInfo {
+  id: number
+  name: string
+  profileUrl: string | null
+  biography: string | null
+  birthday: string | null
+  placeOfBirth: string | null
+  credits: PersonCredit[]
+}
+
+export interface PersonResponse {
+  person: PersonInfo
 }
 
 export interface ItemProductionCompany {
@@ -237,4 +262,6 @@ export const api = {
   },
   getItem: (type: 'movie' | 'series', id: string) =>
     jsonRequest<ItemResponse>(`/api/items/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
+  getPerson: (id: number) =>
+    jsonRequest<PersonResponse>(`/api/people/${id}`),
 }

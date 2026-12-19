@@ -77,6 +77,21 @@ describe('web API client', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('/api/items/series/kitsu%3A4646')
   })
 
+  it('loads a person profile and credits by TMDB id', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ person: { id: 42 } }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.getPerson(42)
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/people/42', expect.objectContaining({
+      credentials: 'same-origin',
+    }))
+  })
+
   it('includes paging parameters for Watch history pages', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
