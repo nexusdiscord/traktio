@@ -205,7 +205,7 @@ describe('dashboard presentation helpers', () => {
     expect(continueEmptyState(false, 0, 5)).toBe('nothing-to-continue')
   })
 
-  it('mengelompokkan episode ke tab season berurutan', () => {
+  it('mengelompokkan episode ke tab season dengan Season 1 pertama dan Specials terakhir', () => {
     const groups = groupEpisodesBySeason([
       { id: 's2e1', season: 2, episode: 1 },
       { id: 's1e2', season: 1, episode: 2 },
@@ -219,11 +219,16 @@ describe('dashboard presentation helpers', () => {
       group.label,
       group.episodes.map((episode) => episode.id),
     ])).toEqual([
-      ['season:0', 'Specials', ['special']],
       ['season:1', 'Season 1', ['s1e1', 's1e2']],
       ['season:2', 'Season 2', ['s2e1']],
       ['unknown', 'Other', ['other']],
+      ['season:0', 'Specials', ['special']],
     ])
+
+    expect(groupEpisodesBySeason([
+      { id: 'special', season: 0, episode: 1 },
+      { id: 's2e1', season: 2, episode: 1 },
+    ]).map((group) => group.key)).toEqual(['season:2', 'season:0'])
   })
 
   it('memilih tab season dari progress terbaru atau season pertama', () => {

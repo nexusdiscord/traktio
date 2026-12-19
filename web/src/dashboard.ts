@@ -220,10 +220,16 @@ export function groupEpisodesBySeason<T extends SeasonEpisode>(episodes: T[]): S
     }
     group.episodes.push(episode)
   }
-  const seasonOrder = (season: number | null) => season ?? Number.POSITIVE_INFINITY
+  const seasonRank = (season: number | null) => season === null ? 1 : season === 0 ? 2 : 0
+  const compareSeasons = (a: number | null, b: number | null) => {
+    const rankDiff = seasonRank(a) - seasonRank(b)
+    if (rankDiff !== 0) return rankDiff
+    if (a === null || b === null) return 0
+    return a - b
+  }
   const episodeOrder = (episode: number | null | undefined) => episode ?? Number.POSITIVE_INFINITY
   return Array.from(groups.values())
-    .sort((a, b) => seasonOrder(a.season) - seasonOrder(b.season))
+    .sort((a, b) => compareSeasons(a.season, b.season))
     .map((group) => ({
       ...group,
       episodes: [...group.episodes].sort((a, b) => episodeOrder(a.episode) - episodeOrder(b.episode)),
