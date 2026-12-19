@@ -264,6 +264,34 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .detail-cast-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .detail-cast-member strong { display: block; min-width: 0; overflow: hidden; color: #f0f0f0; font-size: 11px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .detail-cast-member small { display: block; min-width: 0; overflow: hidden; color: #999; font-size: 10px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.detail-cast-member.is-clickable { width: 100%; padding: 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.detail-cast-member.is-clickable:hover { border-color: rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); }
+.detail-cast-member.is-clickable:hover strong { color: #fff; }
+.detail-cast-member.is-clickable:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.cast-detail-panel { margin-top: 10px; }
+.cast-detail-back { margin-bottom: 18px; padding: 7px 12px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 4px; background: transparent; color: #ddd; font: 600 11px Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+.cast-detail-back:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.cast-detail-back:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.cast-detail-header { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 24px; align-items: start; }
+.cast-detail-photo { position: relative; display: grid; width: 100%; aspect-ratio: 2 / 3; place-items: center; overflow: hidden; border-radius: 3px; background: #242424; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); color: #777; font-size: 32px; font-weight: 700; }
+.cast-detail-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cast-detail-head { min-width: 0; }
+.cast-detail-head h2 { margin: 9px 0 0; line-height: 1.1; }
+.cast-detail-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; color: #aaa; font-size: 11px; line-height: 1.5; }
+.cast-detail-bio { max-width: 72ch; margin: 14px 0 0; color: #ccc; font-size: 13px; line-height: 1.6; white-space: pre-line; }
+.cast-detail-credits { margin-top: 26px; }
+.cast-credit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 16px 12px; }
+.cast-credit-card { min-width: 0; }
+.cast-credit-poster { position: relative; display: grid; width: 100%; aspect-ratio: 2 / 3; place-items: center; overflow: hidden; border-radius: 3px; background: #242424; color: #777; font-size: 24px; font-weight: 700; }
+.cast-credit-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cast-credit-copy { display: grid; gap: 4px; min-width: 0; margin-top: 8px; }
+.cast-credit-title-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cast-credit-title-line strong { min-width: 0; overflow: hidden; color: #f0f0f0; font-size: 12px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.cast-credit-type { flex: 0 0 auto; padding: 1px 4px; border: 1px solid currentColor; border-radius: 2px; font-size: 8px; font-weight: 700; letter-spacing: .5px; line-height: 1.2; text-transform: uppercase; }
+.cast-credit-type.is-movie { color: var(--mint-strong, #82d6b2); }
+.cast-credit-type.is-series { color: var(--orange, #ffb481); }
+.cast-credit-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; color: #999; font-size: 10px; line-height: 1.35; }
+.cast-credit-card .rating-badge { font-size: 9px; }
 .detail-production-group + .detail-production-group { margin-top: 12px; }
 .detail-label { display: block; margin-bottom: 6px; color: #888; font-size: 10px; }
 .detail-companies { display: flex; flex-wrap: nowrap; gap: 10px; padding-right: 34px; }
@@ -314,4 +342,6 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   .episode-title-line strong { font-size: 12px; }
   .detail-facts dt { flex-basis: 78px; }
   .detail-cast { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 9px 12px; }
+  .cast-detail-header { grid-template-columns: 88px minmax(0, 1fr); gap: 16px; }
+  .cast-credit-grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 12px 10px; }
 }
