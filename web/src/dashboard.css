@@ -280,8 +280,8 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .cast-detail-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; color: #aaa; font-size: 11px; line-height: 1.5; }
 .cast-detail-bio { max-width: 72ch; margin: 14px 0 0; color: #ccc; font-size: 13px; line-height: 1.6; white-space: pre-line; }
 .cast-detail-credits { margin-top: 26px; }
-.cast-credit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 16px 12px; }
-.cast-credit-card { min-width: 0; }
+.cast-credit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); align-items: start; gap: 16px 12px; }
+.cast-credit-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; min-width: 0; }
 .cast-credit-card.is-clickable { width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .cast-credit-card.is-clickable:hover .cast-credit-title-line strong { color: #fff; }
 .cast-credit-card.is-clickable:hover .cast-credit-poster { box-shadow: 0 0 0 1px rgba(255, 255, 255, .25); }
