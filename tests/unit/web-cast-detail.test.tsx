@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { PersonInfo } from '../../web/src/api'
+import { CastDetail, CastDetailView, CREDIT_PAGE_SIZE } from '../../web/src/components/CastDetail'
+
+function makePerson(overrides: Partial<PersonInfo> = {}): PersonInfo {
+  return {
+    id: 42,
+    name: 'Ada Actor',
+    profileUrl: 'https://image.tmdb.org/t/p/w500/ada.jpg',
+    biography: 'Born to act.',
+    birthday: '1980-05-06',
+    placeOfBirth: 'Bandung, Indonesia',
+    credits: [
+      {
+        tmdbId: 101,
+        mediaType: 'series',
+        title: 'New Show',
+        year: '2022',
+        character: 'Detective',
+        posterUrl: 'https://image.tmdb.org/t/p/w500/new.jpg',
+        rating: 8.3,
+      },
+      {
+        tmdbId: 100,
+        mediaType: 'movie',
+        title: 'Old Movie',
+        year: '2010',
+        character: 'Lead',
+        posterUrl: null,
+        rating: null,
+      },
+    ],
+    ...overrides,
+  }
+}
+
+describe('CastDetailView', () => {
+  it('renders the profile, facts, biography, and credit cards', () => {
+    const html = renderToStaticMarkup(<CastDetailView person={makePerson()} />)
+
+    expect(html).toContain('class="cast-detail"')
+    expect(html).toContain('Ada Actor')
+    expect(html).toContain('https://image.tmdb.org/t/p/w500/ada.jpg')
+    expect(html).toContain('Born 1980-05-06')
+    expect(html).toContain('Bandung, Indonesia')
+    expect(html).toContain('Born to act.')
+    expect(html).toContain('New Show')
+    expect(html).toContain('Detective')
+    expect(html).toContain('2022')
+    expect(html).toContain('https://image.tmdb.org/t/p/w500/new.jpg')
+    expect(html).toContain('>Series<')
+    expect(html).toContain('Old Movie')
+    expect(html).toContain('>Movie<')
+    expect(html).toContain('class="rating-badge"')
+    expect(html).toContain('Filmography')
+  })
+
+  it('omits absent profile fields and shows an empty filmography message', () => {
+    const html = renderToStaticMarkup(
+      <CastDetailView
+        person={makePerson({ biography: null, birthday: null, placeOfBirth: null, credits: [] })}
+      />,
+    )
+
+    expect(html).not.toContain('cast-detail-meta')
+    expect(html).not.toContain('cast-detail-bio')
+    expect(html).toContain('No acting credits are available for this person.')
+    expect(html).not.toContain('cast-credit-card')
+  })
+
+  it('loads credits progressively in pages of twelve', () => {
+    const credits = Array.from({ length: CREDIT_PAGE_SIZE + 1 }, (_, index) => ({
+      tmdbId: index + 1,
+      mediaType: 'movie' as const,
+      title: `Title ${index + 1}`,
+      year: null,
+      character: null,
+      posterUrl: null,
+      rating: null,
+    }))
+    const person = makePerson({ credits })
+    const onLoadMore = () => undefined
+
+    const firstPage = renderToStaticMarkup(
+      <CastDetailView person={person} onLoadMore={onLoadMore} />,
+    )
+    expect(firstPage).toContain('Title 12')
+    expect(firstPage).not.toContain('Title 13')
+    expect(firstPage).toContain('Load more')
+
+    const allCredits = renderToStaticMarkup(
+      <CastDetailView person={person} visibleCreditCount={13} onLoadMore={onLoadMore} />,
+    )
+    expect(allCredits).toContain('Title 13')
+    expect(allCredits).not.toContain('Load more')
+
+    const withoutHandler = renderToStaticMarkup(<CastDetailView person={person} />)
+    expect(withoutHandler).not.toContain('Load more')
+  })
+})
+
+describe('CastDetail', () => {
+  it('renders a back button and loading state before the person loads', () => {
+    const html = renderToStaticMarkup(<CastDetail personId={42} onBack={() => undefined} />)
+
+    expect(html).toContain('← Back')
+    expect(html).toContain('Loading cast details')
+  })
+})
