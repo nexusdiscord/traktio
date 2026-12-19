@@ -246,11 +246,13 @@ describe('TMDB series enrichment', () => {
         credits: {
           cast: [
             {
+              id: 999,
               name: ' Jim Parsons ',
               character: ' Sheldon Cooper ',
               profile_path: '/actor.jpg',
             },
-            { name: 'No Photo', character: '', profile_path: null },
+            { id: 0, name: 'No Photo', character: '', profile_path: null },
+            { name: 'Bad Id', character: '', profile_path: null },
             { name: '', character: 'Ignored' },
           ],
         },
@@ -268,11 +270,13 @@ describe('TMDB series enrichment', () => {
       directors: ['Chuck Lorre'],
       cast: [
         {
+          tmdbId: 999,
           name: 'Jim Parsons',
           character: 'Sheldon Cooper',
           profileUrl: 'https://image.tmdb.org/t/p/w185/actor.jpg',
         },
-        { name: 'No Photo', character: null, profileUrl: null },
+        { tmdbId: null, name: 'No Photo', character: null, profileUrl: null },
+        { tmdbId: null, name: 'Bad Id', character: null, profileUrl: null },
       ],
       productionCompanies: [
         {
@@ -384,7 +388,7 @@ describe('TMDB movie artwork enrichment', () => {
             { name: 'Jane Director', job: 'Director' },
             { name: 'Other Person', job: 'Editor' },
           ],
-          cast: [{ name: 'Lead Actor', character: 'Hero', profile_path: '/lead.jpg' }],
+          cast: [{ id: 501, name: 'Lead Actor', character: 'Hero', profile_path: '/lead.jpg' }],
         },
       }))
     stubGlobal('fetch', fetchMock)
@@ -401,7 +405,7 @@ describe('TMDB movie artwork enrichment', () => {
       runtime: 128,
       releaseDate: '2026-03-04',
       directors: ['Jane Director'],
-      cast: [{ name: 'Lead Actor', character: 'Hero', profileUrl: 'https://image.tmdb.org/t/p/w185/lead.jpg' }],
+      cast: [{ tmdbId: 501, name: 'Lead Actor', character: 'Hero', profileUrl: 'https://image.tmdb.org/t/p/w185/lead.jpg' }],
       productionCompanies: [{ name: 'Example Studio', logoUrl: null }],
       productionCountries: ['France'],
     })

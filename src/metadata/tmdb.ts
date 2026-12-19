@@ -79,6 +79,7 @@ function castMembers(credits: unknown): MetaCastMember[] {
     const name = nonEmptyString(entry.name)
     if (!name) continue
     result.push({
+      tmdbId: positiveInteger(entry.id),
       name,
       character: nonEmptyString(entry.character),
       profileUrl: imageUrl(entry.profile_path, 'w185'),

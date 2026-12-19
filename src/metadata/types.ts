@@ -22,6 +22,7 @@ export interface NextEpisode {
 }
 
 export interface MetaCastMember {
+  tmdbId: number | null
   name: string
   character: string | null
   profileUrl: string | null
