@@ -95,8 +95,8 @@ export function CastMemberCard({ member, onSelect }: {
     </>
   )
 
-  if (member.tmdbId !== null) {
-    const tmdbId = member.tmdbId
+  const tmdbId = member.tmdbId
+  if (typeof tmdbId === 'number' && Number.isSafeInteger(tmdbId) && tmdbId > 0) {
     return (
       <button
         className="detail-cast-member is-clickable"

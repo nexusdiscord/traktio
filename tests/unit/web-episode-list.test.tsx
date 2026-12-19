@@ -60,6 +60,15 @@ describe('CastMemberCard', () => {
     expect(html).toContain('Jim Parsons')
     expect(html).toContain('Sheldon Cooper')
   })
+
+  it('renders a non-clickable card for legacy cached cast entries without tmdbId', () => {
+    const { tmdbId: _tmdbId, ...legacy } = member
+    const html = renderToStaticMarkup(<CastMemberCard member={legacy as ItemCastMember} />)
+
+    expect(html).toContain('<article')
+    expect(html).not.toContain('<button')
+    expect(html).toContain('Jim Parsons')
+  })
 })
 
 describe('SeasonEpisodesPanel', () => {
