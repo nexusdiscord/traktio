@@ -52,10 +52,29 @@ describe('SeasonRatingChart', () => {
           makeEpisode({ episode: 1, rating: null }),
           makeEpisode({ episode: 2, rating: undefined }),
           makeEpisode({ episode: 3, rating: 0 }),
+          makeEpisode({ episode: 4, rating: 11 }),
+          makeEpisode({ episode: 5, rating: Number.NaN }),
         ]}
       />,
     )
 
     expect(html).toBe('')
+  })
+
+  it('renders responsive flex bars with percentage heights and full-width layout', () => {
+    const html = renderToStaticMarkup(
+      <SeasonRatingChart
+        seasonLabel="Season 1"
+        episodes={[
+          makeEpisode({ videoId: 'tt-show:1:1', episode: 1, rating: 8.4 }),
+          makeEpisode({ videoId: 'tt-show:1:2', episode: 2, rating: 10 }),
+        ]}
+      />,
+    )
+
+    expect(html).not.toContain('<svg')
+    expect(html).toContain('class="season-rating-chart"')
+    expect(html).toContain('style="height:84%"')
+    expect(html).toContain('style="height:100%"')
   })
 })

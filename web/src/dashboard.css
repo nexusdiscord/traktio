@@ -218,12 +218,17 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 .episode-title-line strong { min-width: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .episode-overview { max-width: 72ch; margin: 0 0 8px; color: #bbb; font-size: 12px; line-height: 1.55; }
-.season-rating-chart { margin: 14px 0 4px; overflow-x: auto; }
-.season-rating-chart svg { display: block; max-width: none; }
-.season-rating-grid { stroke: rgba(255, 255, 255, .12); stroke-width: 1; }
-.season-rating-axis, .season-rating-label { fill: #999; font: 9px Inter, ui-sans-serif, system-ui, sans-serif; }
-.season-rating-bar { fill: var(--mint-strong); }
-.season-rating-value { fill: #ddd; font: 600 9px Inter, ui-sans-serif, system-ui, sans-serif; }
+.season-rating-chart { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 4px; width: 100%; margin: 14px 0 4px; }
+.season-rating-axis { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; padding: 16px 0 22px; color: #999; font-size: 9px; line-height: 1; }
+.season-rating-body { position: relative; min-width: 0; }
+.season-rating-grid { position: absolute; top: 16px; right: 0; bottom: 22px; left: 0; pointer-events: none; }
+.season-rating-grid span { position: absolute; right: 0; left: 0; border-top: 1px solid rgba(255, 255, 255, .12); }
+.season-rating-bars { display: flex; align-items: stretch; gap: clamp(2px, 1vw, 8px); height: 150px; padding-top: 16px; }
+.season-rating-column { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; min-width: 0; height: 100%; }
+.season-rating-bar-area { display: flex; flex: 1; align-items: flex-end; justify-content: center; width: 100%; min-height: 0; }
+.season-rating-bar { position: relative; width: clamp(4px, 60%, 32px); min-height: 2px; border-radius: 2px 2px 0 0; background: var(--mint-strong); }
+.season-rating-value { position: absolute; bottom: 100%; left: 50%; color: #ddd; font-size: 9px; font-weight: 600; line-height: 1; white-space: nowrap; transform: translate(-50%, -2px); }
+.season-rating-label { display: block; height: 22px; padding-top: 8px; color: #999; font-size: 9px; line-height: 1; white-space: nowrap; }
 .episode-copy small:not(.episode-number) { color: #aaa; font-size: 11px; }
 
 .detail-hero { display: grid; grid-template-columns: 142px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 10px; }
