@@ -107,29 +107,36 @@ function FollowingCard({ series, today, onSelect }: FollowingCardProps) {
 
 interface CalendarEpisodeEntryProps {
   episode: CalendarEpisode
+  tooltipAlign?: 'start' | 'center' | 'end'
   onSelect?: (metaId: string) => void
 }
 
-function CalendarEpisodeEntry({ episode, onSelect }: CalendarEpisodeEntryProps) {
+function CalendarEpisodeEntry({
+  episode,
+  tooltipAlign = 'center',
+  onSelect,
+}: CalendarEpisodeEntryProps) {
   const artwork = episode.stillUrl || episode.poster
+  const episodeLabel = `S${episode.season}E${episode.episode}`
+  const tooltipLines = [
+    `${episodeLabel}${episode.title ? ` · ${episode.title}` : ''}`,
+    episode.date,
+  ]
   return (
     <button
-      className="calendar-episode"
+      className={`calendar-episode is-tooltip-${tooltipAlign}`}
       type="button"
       onClick={() => onSelect?.(episode.metaId)}
-      aria-label={`View details for ${episode.seriesName} S${episode.season}E${episode.episode}`}
+      aria-label={`View details for ${episode.seriesName} ${episodeLabel}`}
     >
       <span className="calendar-episode-art">
         {artwork
           ? <img src={artwork} alt="" loading="lazy" />
           : <span>{episode.seriesName.slice(0, 1).toUpperCase()}</span>}
       </span>
-      <span className="calendar-episode-copy">
+      <span className="calendar-episode-tooltip" role="tooltip">
         <strong>{episode.seriesName}</strong>
-        <small>
-          S{episode.season}E{episode.episode}
-          {episode.title ? ` · ${episode.title}` : ''}
-        </small>
+        {tooltipLines.map((line) => <span key={line}>{line}</span>)}
       </span>
     </button>
   )
@@ -234,6 +241,7 @@ export function CalendarView({
                         <CalendarEpisodeEntry
                           key={`${episode.metaId}:${episode.season}:${episode.episode}`}
                           episode={episode}
+                          tooltipAlign={index % 7 <= 1 ? 'start' : index % 7 >= 5 ? 'end' : 'center'}
                           onSelect={onSelectSeries}
                         />
                       ))}
