@@ -217,6 +217,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-number { color: #aaa; font-size: 10px; }
 .episode-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 .episode-title-line strong { min-width: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.episode-overview { max-width: 72ch; margin: 0 0 8px; color: #bbb; font-size: 12px; line-height: 1.55; }
 .episode-copy small:not(.episode-number) { color: #aaa; font-size: 11px; }
 
 .detail-hero { display: grid; grid-template-columns: 142px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 10px; }

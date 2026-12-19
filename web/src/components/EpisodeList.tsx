@@ -14,6 +14,37 @@ interface EpisodeListProps {
   onClose: () => void
 }
 
+export function EpisodeRow({ episode }: { episode: ItemResponse['episodes'][number] }) {
+  const percent = episode.progress !== undefined
+    ? Math.round(episode.progress * 100)
+    : progressPercent(episode.positionMs, episode.durationMs)
+  const episodeName = episode.title ?? `Episode ${episode.episode ?? ''}`
+  return (
+    <article className="episode-row">
+      <div className="episode-still">
+        {episode.stillUrl
+          ? <img
+              src={episode.stillUrl}
+              alt={`${episodeName} episode still`}
+              loading="lazy"
+              onError={(event) => { event.currentTarget.hidden = true }}
+            />
+          : <span aria-hidden="true">S{episode.season ?? '–'} E{episode.episode ?? '–'}</span>}
+      </div>
+      <div className="episode-copy">
+        <small className="episode-number">S{episode.season ?? '–'} · E{episode.episode ?? '–'}</small>
+        <div className="episode-title-line">
+          <strong>{episodeName}</strong>
+          <RatingBadge rating={episode.rating} description="Average episode rating" />
+        </div>
+        {episode.overview && <p className="episode-overview">{episode.overview}</p>}
+        <ProgressBar value={percent} label={`Progress for ${episode.title ?? episode.videoId}`} />
+        <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
+      </div>
+    </article>
+  )
+}
+
 export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
   const [data, setData] = useState<ItemResponse | null>(null)
   const [error, setError] = useState('')
@@ -218,35 +249,9 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                   role="tabpanel"
                   aria-labelledby={`season-tab-${activeSeason.key}`}
                 >
-                  {activeSeason.episodes.map((episode) => {
-                    const percent = episode.progress !== undefined
-                      ? Math.round(episode.progress * 100)
-                      : progressPercent(episode.positionMs, episode.durationMs)
-                    const episodeName = episode.title ?? `Episode ${episode.episode ?? ''}`
-                    return (
-                      <article className="episode-row" key={episode.videoId}>
-                        <div className="episode-still">
-                          {episode.stillUrl
-                            ? <img
-                                src={episode.stillUrl}
-                                alt={`${episodeName} episode still`}
-                                loading="lazy"
-                                onError={(event) => { event.currentTarget.hidden = true }}
-                              />
-                            : <span aria-hidden="true">S{episode.season ?? '–'} E{episode.episode ?? '–'}</span>}
-                        </div>
-                        <div className="episode-copy">
-                          <small className="episode-number">S{episode.season ?? '–'} · E{episode.episode ?? '–'}</small>
-                          <div className="episode-title-line">
-                            <strong>{episodeName}</strong>
-                            <RatingBadge rating={episode.rating} description="Average episode rating" />
-                          </div>
-                          <ProgressBar value={percent} label={`Progress for ${episode.title ?? episode.videoId}`} />
-                          <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
-                        </div>
-                      </article>
-                    )
-                  })}
+                  {activeSeason.episodes.map((episode) => (
+                    <EpisodeRow episode={episode} key={episode.videoId} />
+                  ))}
                 </div>
               </section>
             ) : type === 'series' ? (
