@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { api, type ItemCastMember, type ItemPerson, type ItemResponse } from '../api'
+import { api, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse } from '../api'
 import { defaultSeasonKey, formatSeriesStatus, groupEpisodesBySeason, progressPercent } from '../dashboard'
 import { CastDetail } from './CastDetail'
+import { CompanyDetail } from './CompanyDetail'
 import { ProgressBar } from './ProgressBar'
 import { RatingBadge } from './RatingBadge'
 import { ScoreList } from './ScoreList'
@@ -19,6 +20,7 @@ interface EpisodeListProps {
 export type DialogView =
   | { kind: 'title'; type: 'movie' | 'series'; id: string }
   | { kind: 'person'; id: number; name: string }
+  | { kind: 'company'; id: number; name: string }
 
 export function pushView(views: DialogView[], view: DialogView): DialogView[] {
   return [...views, view]
@@ -176,17 +178,52 @@ export function DirectorList({
   )
 }
 
+export function ProductionCompanyCard({
+  company,
+  onSelect,
+}: {
+  company: ItemProductionCompany
+  onSelect?: (tmdbId: number, name: string) => void
+}) {
+  const tmdbId = company.tmdbId
+  const content = company.logoUrl
+    ? <img src={company.logoUrl} alt={company.name} loading="lazy" />
+    : <span className="detail-company-name">{company.name}</span>
+
+  if (typeof tmdbId === 'number' && Number.isSafeInteger(tmdbId) && tmdbId > 0) {
+    return (
+      <button
+        className="detail-company is-clickable"
+        type="button"
+        title={company.name}
+        aria-label={`View studio details for ${company.name}`}
+        onClick={() => onSelect?.(tmdbId, company.name)}
+      >
+        {content}
+      </button>
+    )
+  }
+
+  return (
+    <span className="detail-company" title={company.name} aria-label={company.name}>
+      {content}
+    </span>
+  )
+}
+
 export function TitleDetail({
   type,
   id,
   onBack,
   onSelectCast,
+  onSelectCompany,
   idPrefix = 'root',
 }: {
   type: 'movie' | 'series'
   id: string
   onBack?: () => void
   onSelectCast?: (tmdbId: number, name: string) => void
+  onSelectCompany?: (tmdbId: number, name: string) => void
   idPrefix?: string
 }) {
   const [data, setData] = useState<ItemResponse | null>(null)
@@ -316,16 +353,11 @@ export function TitleDetail({
                       <span className="detail-label">Production companies</span>
                       <ScrollRail className="detail-companies" label="Production companies">
                         {details.productionCompanies.map((company, index) => (
-                          <span
-                            className="detail-company"
+                          <ProductionCompanyCard
                             key={`${company.name}-${index}`}
-                            title={company.name}
-                            aria-label={company.name}
-                          >
-                            {company.logoUrl
-                              ? <img src={company.logoUrl} alt={company.name} loading="lazy" />
-                              : <span className="detail-company-name">{company.name}</span>}
-                          </span>
+                            company={company}
+                            onSelect={onSelectCompany}
+                          />
                         ))}
                       </ScrollRail>
                     </div>
@@ -440,10 +472,18 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
         {stack.map((view, index) => {
           const key = view.kind === 'title'
             ? `title:${view.type}:${view.id}:${index}`
-            : `person:${view.id}:${index}`
+            : `${view.kind}:${view.id}:${index}`
           return (
             <div className="dialog-view" hidden={index !== currentIndex} key={key}>
-              {view.kind === 'person' ? (
+              {view.kind === 'company' ? (
+                <CompanyDetail
+                  companyId={view.id}
+                  fallbackName={view.name}
+                  onBack={() => updateViews(popView)}
+                  onOpenTitle={(nextType, nextId) =>
+                    updateViews((current) => pushView(current, { kind: 'title', type: nextType, id: nextId }))}
+                />
+              ) : view.kind === 'person' ? (
                 <CastDetail
                   personId={view.id}
                   fallbackName={view.name}
@@ -459,6 +499,8 @@ export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
                   onBack={index > 0 ? () => updateViews(popView) : undefined}
                   onSelectCast={(tmdbId, name) =>
                     updateViews((current) => pushView(current, { kind: 'person', id: tmdbId, name }))}
+                  onSelectCompany={(tmdbId, name) =>
+                    updateViews((current) => pushView(current, { kind: 'company', id: tmdbId, name }))}
                 />
               )}
             </div>

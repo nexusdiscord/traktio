@@ -41,6 +41,7 @@ export type SeriesStatus =
   | 'post_production'
 
 export interface MetaProductionCompany {
+  tmdbId: number | null
   name: string
   logoUrl: string | null
 }
@@ -54,14 +55,28 @@ export interface MetaScores {
   letterboxd?: number | null
 }
 
-export interface PersonCredit {
+export interface TitleCredit {
   tmdbId: number
   mediaType: MediaType
   title: string
   year: string | null
-  character: string | null
   posterUrl: string | null
   rating: number | null
+}
+
+export interface PersonCredit extends TitleCredit {
+  character: string | null
+}
+
+export interface CompanyInfo {
+  id: number
+  name: string
+  logoUrl: string | null
+  description: string | null
+  headquarters: string | null
+  originCountry: string | null
+  homepage: string | null
+  credits: TitleCredit[]
 }
 
 export interface PersonInfo {

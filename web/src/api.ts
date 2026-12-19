@@ -137,6 +137,30 @@ export interface PersonResponse {
   person: PersonInfo
 }
 
+export interface CompanyCredit {
+  tmdbId: number
+  mediaType: 'movie' | 'series'
+  title: string
+  year: string | null
+  posterUrl: string | null
+  rating: number | null
+}
+
+export interface CompanyInfo {
+  id: number
+  name: string
+  logoUrl: string | null
+  description: string | null
+  headquarters: string | null
+  originCountry: string | null
+  homepage: string | null
+  credits: CompanyCredit[]
+}
+
+export interface CompanyResponse {
+  company: CompanyInfo
+}
+
 export interface ResolvedTitle {
   type: 'movie' | 'series'
   id: string
@@ -147,6 +171,7 @@ export interface ResolveTitleResponse {
 }
 
 export interface ItemProductionCompany {
+  tmdbId: number | null
   name: string
   logoUrl: string | null
 }
@@ -276,6 +301,8 @@ export const api = {
     jsonRequest<ItemResponse>(`/api/items/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
   getPerson: (id: number) =>
     jsonRequest<PersonResponse>(`/api/people/${id}`),
+  getCompany: (id: number) =>
+    jsonRequest<CompanyResponse>(`/api/companies/${id}`),
   resolveCredit: (type: 'movie' | 'series', tmdbId: number) =>
     jsonRequest<ResolveTitleResponse>(`/api/credits/${type}/${tmdbId}`),
 }

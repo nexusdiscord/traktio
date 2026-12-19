@@ -1,5 +1,6 @@
 import type { Logger } from '../logger'
 import type {
+  CompanyInfo,
   MediaType,
   MetaCastMember,
   MetaDetails,
@@ -11,6 +12,7 @@ import type {
   PersonCredit,
   PersonInfo,
   SeriesStatus,
+  TitleCredit,
 } from './types'
 
 const IMDB_ID = /^tt\d+$/
@@ -58,6 +60,17 @@ function positiveInteger(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
+function httpUrl(value: unknown): string | null {
+  const text = nonEmptyString(value)
+  if (!text) return null
+  try {
+    const url = new URL(text)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? text : null
+  } catch {
+    return null
+  }
+}
+
 function stringNames(value: unknown, max = 10): string[] {
   if (!Array.isArray(value)) return []
   const seen = new Set<string>()
@@ -99,7 +112,11 @@ function productionCompanies(value: unknown): MetaProductionCompany[] {
     if (!isRecord(entry)) continue
     const name = nonEmptyString(entry.name)
     if (!name) continue
-    result.push({ name, logoUrl: imageUrl(entry.logo_path, 'w185') })
+    result.push({
+      tmdbId: positiveInteger(entry.id),
+      name,
+      logoUrl: imageUrl(entry.logo_path, 'w185'),
+    })
     if (result.length >= 10) break
   }
   return result
@@ -392,6 +409,44 @@ interface MappedCredit extends PersonCredit {
   _popularity: number
 }
 
+function mapCreditEntry(entry: unknown, mediaType: MediaType): MappedCredit | null {
+  if (!isRecord(entry)) return null
+  const tmdbId = positiveInteger(entry.id)
+  if (tmdbId === null) return null
+  const title = nonEmptyString(mediaType === 'movie' ? entry.title : entry.name)
+  if (!title) return null
+  const date = validAirDate(mediaType === 'movie' ? entry.release_date : entry.first_air_date)
+  return {
+    tmdbId,
+    mediaType,
+    title,
+    year: date ? date.slice(0, 4) : null,
+    character: nonEmptyString(entry.character),
+    posterUrl: imageUrl(entry.poster_path, 'w500'),
+    rating: rating(entry.vote_average),
+    _date: date,
+    _popularity: typeof entry.popularity === 'number' && Number.isFinite(entry.popularity) ? entry.popularity : 0,
+  }
+}
+
+function sortCreditEntries(result: MappedCredit[]): MappedCredit[] {
+  return result.sort((a, b) => {
+    if (a._date !== b._date) {
+      if (a._date === null) return 1
+      if (b._date === null) return -1
+      return b._date.localeCompare(a._date)
+    }
+    if (a._popularity !== b._popularity) return b._popularity - a._popularity
+    return a.title.localeCompare(b.title)
+  })
+}
+
+function toTitleCredit({
+  tmdbId, mediaType, title, year, posterUrl, rating: value,
+}: MappedCredit): TitleCredit {
+  return { tmdbId, mediaType, title, year, posterUrl, rating: value }
+}
+
 function personCredits(value: unknown): PersonCredit[] {
   if (!isRecord(value) || !Array.isArray(value.cast)) return []
   const seen = new Set<string>()
@@ -402,44 +457,88 @@ function personCredits(value: unknown): PersonCredit[] {
       ? 'movie'
       : entry.media_type === 'tv' ? 'series' : null
     if (!mediaType) continue
-    const tmdbId = positiveInteger(entry.id)
-    if (tmdbId === null) continue
-    const title = nonEmptyString(mediaType === 'movie' ? entry.title : entry.name)
-    if (!title) continue
-    const key = `${mediaType}:${tmdbId}`
+    const mapped = mapCreditEntry(entry, mediaType)
+    if (!mapped) continue
+    const key = `${mediaType}:${mapped.tmdbId}`
     if (seen.has(key)) continue
     seen.add(key)
-    const date = validAirDate(mediaType === 'movie' ? entry.release_date : entry.first_air_date)
-    result.push({
-      tmdbId,
-      mediaType,
-      title,
-      year: date ? date.slice(0, 4) : null,
-      character: nonEmptyString(entry.character),
-      posterUrl: imageUrl(entry.poster_path, 'w500'),
-      rating: rating(entry.vote_average),
-      _date: date,
-      _popularity: typeof entry.popularity === 'number' && Number.isFinite(entry.popularity) ? entry.popularity : 0,
-    })
+    result.push(mapped)
   }
-  result.sort((a, b) => {
-    if (a._date !== b._date) {
-      if (a._date === null) return 1
-      if (b._date === null) return -1
-      return b._date.localeCompare(a._date)
-    }
-    if (a._popularity !== b._popularity) return b._popularity - a._popularity
-    return a.title.localeCompare(b.title)
-  })
-  return result.map((entry) => ({
-    tmdbId: entry.tmdbId,
-    mediaType: entry.mediaType,
-    title: entry.title,
-    year: entry.year,
+  return sortCreditEntries(result).map((entry) => ({
+    ...toTitleCredit(entry),
     character: entry.character,
-    posterUrl: entry.posterUrl,
-    rating: entry.rating,
   }))
+}
+
+function companyCredits(movieResults: unknown, tvResults: unknown): TitleCredit[] {
+  const seen = new Set<string>()
+  const result: MappedCredit[] = []
+  const add = (value: unknown, mediaType: MediaType) => {
+    if (!Array.isArray(value)) return
+    for (const entry of value) {
+      const mapped = mapCreditEntry(entry, mediaType)
+      if (!mapped) continue
+      const key = `${mediaType}:${mapped.tmdbId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      result.push(mapped)
+    }
+  }
+  add(movieResults, 'movie')
+  add(tvResults, 'series')
+  return sortCreditEntries(result).map(toTitleCredit)
+}
+
+export async function fetchCompanyWithTmdb(
+  companyId: number,
+  apiKey: string,
+  signal: AbortSignal,
+  logger?: Logger,
+): Promise<CompanyInfo | null> {
+  if (!Number.isSafeInteger(companyId) || companyId <= 0 || !apiKey.trim() || signal.aborted) return null
+
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(() => controller.abort(new Error('TMDB request timed out')), REQUEST_TIMEOUT_MS)
+
+  try {
+    const movieUrl = apiUrl('/discover/movie', apiKey)
+    movieUrl.searchParams.set('with_companies', String(companyId))
+    movieUrl.searchParams.set('sort_by', 'primary_release_date.desc')
+    movieUrl.searchParams.set('include_adult', 'false')
+    const tvUrl = apiUrl('/discover/tv', apiKey)
+    tvUrl.searchParams.set('with_companies', String(companyId))
+    tvUrl.searchParams.set('sort_by', 'first_air_date.desc')
+    tvUrl.searchParams.set('include_adult', 'false')
+
+    const metaId = `company:${companyId}`
+    const [detailsResult, movieResult, tvResult] = await Promise.all([
+      fetchJson(apiUrl(`/company/${companyId}`, apiKey), controller.signal, metaId, logger),
+      fetchJson(movieUrl, controller.signal, metaId, logger),
+      fetchJson(tvUrl, controller.signal, metaId, logger),
+    ])
+    const details = detailsResult.data
+    if (!isRecord(details)) return null
+    const name = nonEmptyString(details.name)
+    if (!name) return null
+    const movieData = isRecord(movieResult.data) ? movieResult.data : null
+    const tvData = isRecord(tvResult.data) ? tvResult.data : null
+    return {
+      id: positiveInteger(details.id) ?? companyId,
+      name,
+      logoUrl: imageUrl(details.logo_path, 'w500'),
+      description: nonEmptyString(details.description),
+      headquarters: nonEmptyString(details.headquarters),
+      originCountry: nonEmptyString(details.origin_country),
+      homepage: httpUrl(details.homepage),
+      credits: companyCredits(movieData?.results, tvData?.results),
+    }
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
 }
 
 export async function fetchTitleImdbIdWithTmdb(

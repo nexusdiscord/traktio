@@ -15,7 +15,7 @@ import {
   saveTmdbApiKey,
 } from '../db/settings'
 import { averageEpisodeRating } from '../metadata/scores'
-import { fetchPersonWithTmdb, fetchTitleImdbIdWithTmdb } from '../metadata/tmdb'
+import { fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchTitleImdbIdWithTmdb } from '../metadata/tmdb'
 import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
@@ -619,6 +619,26 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       return c.json({ error: 'person not found' }, 404)
     }
     return c.json({ person })
+  })
+
+  router.get('/companies/:id', gate, async (c) => {
+    const rawId = c.req.param('id')
+    if (!/^[1-9]\d*$/.test(rawId)) {
+      return c.json({ error: 'invalid company id' }, 400)
+    }
+    const companyId = Number(rawId)
+    if (!Number.isSafeInteger(companyId)) {
+      return c.json({ error: 'invalid company id' }, 400)
+    }
+    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    if (!apiKey) {
+      return c.json({ error: 'TMDB is not configured' }, 503)
+    }
+    const company = await fetchCompanyWithTmdb(companyId, apiKey, c.req.raw.signal, deps.logger)
+    if (!company) {
+      return c.json({ error: 'company not found' }, 404)
+    }
+    return c.json({ company })
   })
 
   return router

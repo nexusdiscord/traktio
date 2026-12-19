@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { ItemCastMember, ItemPerson, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, DirectorList, EpisodeList, EpisodeRow, SeasonEpisodesPanel, TitleDetail, popView, pushView, type DialogView } from '../../web/src/components/EpisodeList'
+import type { ItemCastMember, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
+import { CastMemberCard, DirectorList, EpisodeList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, TitleDetail, popView, pushView, type DialogView } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -105,6 +105,47 @@ describe('DirectorList', () => {
     expect(html).toContain('<span class="detail-director"')
     expect(html).not.toContain('<button')
     expect(html).toContain('Legacy Director')
+  })
+})
+
+describe('ProductionCompanyCard', () => {
+  const company: ItemProductionCompany = {
+    tmdbId: 174,
+    name: 'Warner Bros. Pictures',
+    logoUrl: 'https://image/studio.png',
+  }
+
+  it('renders a clickable studio logo button when a TMDB id is available', () => {
+    const html = renderToStaticMarkup(
+      <ProductionCompanyCard company={company} onSelect={() => undefined} />,
+    )
+
+    expect(html).toContain('<button')
+    expect(html).toContain('detail-company is-clickable')
+    expect(html).toContain('aria-label="View studio details for Warner Bros. Pictures"')
+    expect(html).toContain('src="https://image/studio.png"')
+    expect(html).toContain('alt="Warner Bros. Pictures"')
+  })
+
+  it('renders a non-clickable company name when no TMDB id or logo is available', () => {
+    const html = renderToStaticMarkup(
+      <ProductionCompanyCard company={{ ...company, tmdbId: null, logoUrl: null }} />,
+    )
+
+    expect(html).toContain('<span')
+    expect(html).not.toContain('<button')
+    expect(html).toContain('detail-company-name')
+    expect(html).toContain('Warner Bros. Pictures')
+  })
+
+  it('renders a non-clickable company for legacy cached entries without tmdbId', () => {
+    const { tmdbId: _tmdbId, ...legacy } = company
+    const html = renderToStaticMarkup(
+      <ProductionCompanyCard company={legacy as ItemProductionCompany} />,
+    )
+
+    expect(html).not.toContain('<button')
+    expect(html).toContain('https://image/studio.png')
   })
 })
 

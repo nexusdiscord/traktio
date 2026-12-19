@@ -63,7 +63,7 @@ describe('items repository', () => {
         releaseDate: '2007-09-24',
         directors: [{ tmdbId: 1, name: 'Chuck Lorre', profileUrl: null }],
         cast: [{ tmdbId: 999, name: 'Jim Parsons', character: 'Sheldon Cooper', profileUrl: 'https://image.tmdb.org/t/p/w185/actor.jpg' }],
-        productionCompanies: [{ name: 'Warner Bros. Television', logoUrl: null }],
+        productionCompanies: [{ tmdbId: 1001, name: 'Warner Bros. Television', logoUrl: null }],
         productionCountries: ['United States of America'],
       },
     }

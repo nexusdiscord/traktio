@@ -92,6 +92,21 @@ describe('web API client', () => {
     }))
   })
 
+  it('loads a studio profile and productions by TMDB id', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ company: { id: 174 } }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.getCompany(174)
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/companies/174', expect.objectContaining({
+      credentials: 'same-origin',
+    }))
+  })
+
   it('resolves a TMDB credit to a title ID', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

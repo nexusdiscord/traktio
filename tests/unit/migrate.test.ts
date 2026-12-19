@@ -35,7 +35,7 @@ describe('migrate', () => {
     expect(itemColumns.find((column) => column.name === 'details_json')).toMatchObject({ notnull: 0 })
     expect(itemColumns.find((column) => column.name === 'scores_json')).toMatchObject({ notnull: 0 })
     expect(itemColumns.find((column) => column.name === 'mdblist_checked_at')).toMatchObject({ notnull: 0 })
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(11)
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(12)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {
@@ -188,6 +188,45 @@ describe('migrate', () => {
       '008_mdblist_ratings.sql',
       '009_episode_overviews.sql',
       '010_cast_person_ids.sql',
+    ]) {
+      copyFileSync(
+        path.join(import.meta.dir, '../../src/db/migrations', filename),
+        path.join(priorMigrations, filename),
+      )
+    }
+    await migrate(db, priorMigrations)
+    db.query(`INSERT INTO items (meta_id, type, name, videos_json, tmdb_checked_at, details_json, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+      'tt-details', 'movie', 'With Details', '[]', '2026-12-01T00:00:00.000Z', '{"overview":"Cached."}', '2026-12-01T00:00:00.000Z',
+    )
+    db.query(`INSERT INTO items (meta_id, type, name, videos_json, tmdb_checked_at, details_json, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+      'tt-plain', 'movie', 'Plain', '[]', '2026-12-01T00:00:00.000Z', null, '2026-12-01T00:00:00.000Z',
+    )
+
+    await migrate(db)
+
+    expect(db.query('SELECT meta_id, tmdb_checked_at FROM items ORDER BY meta_id').all()).toEqual([
+      { meta_id: 'tt-details', tmdb_checked_at: null },
+      { meta_id: 'tt-plain', tmdb_checked_at: '2026-12-01T00:00:00.000Z' },
+    ])
+  })
+
+  it('resets TMDB checks only for items with cached details when adding company ids', async () => {
+    db = openDatabase(':memory:')
+    const priorMigrations = tempDir()
+    for (const filename of [
+      '001_init.sql',
+      '002_tmdb_metadata.sql',
+      '003_trakt_sync.sql',
+      '004_refresh_episode_artwork.sql',
+      '005_tmdb_ratings.sql',
+      '006_tmdb_details.sql',
+      '007_tmdb_series_status.sql',
+      '008_mdblist_ratings.sql',
+      '009_episode_overviews.sql',
+      '010_cast_person_ids.sql',
+      '011_director_profiles.sql',
     ]) {
       copyFileSync(
         path.join(import.meta.dir, '../../src/db/migrations', filename),

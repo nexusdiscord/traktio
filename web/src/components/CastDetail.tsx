@@ -20,12 +20,22 @@ interface CastDetailViewProps {
   creditError?: string
 }
 
-function CreditCard({
+export interface CreditCardCredit {
+  tmdbId: number
+  mediaType: 'movie' | 'series'
+  title: string
+  year: string | null
+  character?: string | null
+  posterUrl: string | null
+  rating: number | null
+}
+
+export function CreditCard({
   credit,
   onSelect,
   disabled,
 }: {
-  credit: PersonCredit
+  credit: CreditCardCredit
   onSelect?: () => void
   disabled?: boolean
 }) {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
 import type { MetaInfo } from '../../src/metadata/types'
-import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchPersonWithTmdb, fetchTitleImdbIdWithTmdb } from '../../src/metadata/tmdb'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchTitleImdbIdWithTmdb } from '../../src/metadata/tmdb'
 import { createMetadataFetcher } from '../../src/metadata/service'
 
 const originalFetch = globalThis.fetch
@@ -246,7 +246,12 @@ describe('TMDB series enrichment', () => {
           { name: 'No Id Creator', profile_path: null },
           { name: '' },
         ],
-        production_companies: [{ name: 'Warner Bros. Television', logo_path: '/logo.png' }, { name: '' }],
+        production_companies: [
+          { id: 1001, name: 'Warner Bros. Television', logo_path: '/logo.png' },
+          { id: 1002, name: 'No Id Studio', logo_path: null },
+          { id: 0, name: 'Bad Id Studio' },
+          { name: '' },
+        ],
         production_countries: [{ name: 'United States of America' }],
         credits: {
           cast: [
@@ -292,9 +297,12 @@ describe('TMDB series enrichment', () => {
       ],
       productionCompanies: [
         {
+          tmdbId: 1001,
           name: 'Warner Bros. Television',
           logoUrl: 'https://image.tmdb.org/t/p/w185/logo.png',
         },
+        { tmdbId: 1002, name: 'No Id Studio', logoUrl: null },
+        { tmdbId: null, name: 'Bad Id Studio', logoUrl: null },
       ],
       productionCountries: ['United States of America'],
       status: 'ongoing',
@@ -393,7 +401,7 @@ describe('TMDB movie artwork enrichment', () => {
         poster_path: '/movie-poster.jpg',
         backdrop_path: '/movie-backdrop.jpg',
         vote_average: 7.25,
-        production_companies: [{ name: 'Example Studio', logo_path: null }],
+        production_companies: [{ id: 2001, name: 'Example Studio', logo_path: null }],
         production_countries: [{ name: 'France' }],
         credits: {
           crew: [
@@ -427,7 +435,7 @@ describe('TMDB movie artwork enrichment', () => {
         { tmdbId: null, name: 'No Photo Director', profileUrl: null },
       ],
       cast: [{ tmdbId: 501, name: 'Lead Actor', character: 'Hero', profileUrl: 'https://image.tmdb.org/t/p/w185/lead.jpg' }],
-      productionCompanies: [{ name: 'Example Studio', logoUrl: null }],
+      productionCompanies: [{ tmdbId: 2001, name: 'Example Studio', logoUrl: null }],
       productionCountries: ['France'],
     })
   })
@@ -667,6 +675,167 @@ describe('TMDB person lookup', () => {
       status: 401,
       path: '/3/person/42',
     }])
+    expect(JSON.stringify(warnings)).not.toContain('TMDB-KEY-SENTINEL')
+    expect(JSON.stringify(warnings)).not.toContain('api_key')
+  })
+})
+
+describe('TMDB company lookup', () => {
+  it('maps the studio profile and sorted movie/series productions', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({
+        id: 174,
+        name: ' Warner Bros. Pictures ',
+        logo_path: '/studio.png',
+        description: ' Studio overview. ',
+        headquarters: 'Burbank, California',
+        origin_country: 'US',
+        homepage: 'https://www.warnerbros.com',
+      }))
+      .mockResolvedValueOnce(response({ results: [
+        {
+          id: 200, title: 'Old Movie', release_date: '2010-07-15',
+          poster_path: '/old.jpg', vote_average: 8.54, popularity: 10,
+        },
+        {
+          id: 201, title: 'New Movie', release_date: '2024-03-01',
+          poster_path: null, vote_average: 7.84, popularity: 5,
+        },
+        { id: 201, title: 'Duplicate Movie', release_date: '2024-03-01' },
+        { id: 0, title: 'Bad Id' },
+        { id: 202, title: '' },
+      ] }))
+      .mockResolvedValueOnce(response({ results: [
+        {
+          id: 300, name: 'Series Show', first_air_date: '2022-02-02',
+          poster_path: '/series.jpg', vote_average: 8.25, popularity: 20,
+        },
+        {
+          id: 301, name: 'Undated Show', first_air_date: null,
+          poster_path: null, vote_average: 0, popularity: 50,
+        },
+        { id: 302, name: '', first_air_date: '2020-01-01' },
+      ] }))
+    stubGlobal('fetch', fetchMock)
+
+    const company = await fetchCompanyWithTmdb(174, 'secret', new AbortController().signal)
+    const detailsUrl = new URL(String(fetchMock.mock.calls[0]?.[0]))
+    const movieUrl = new URL(String(fetchMock.mock.calls[1]?.[0]))
+    const tvUrl = new URL(String(fetchMock.mock.calls[2]?.[0]))
+
+    expect(detailsUrl.pathname).toBe('/3/company/174')
+    expect(movieUrl.pathname).toBe('/3/discover/movie')
+    expect(movieUrl.searchParams.get('with_companies')).toBe('174')
+    expect(movieUrl.searchParams.get('sort_by')).toBe('primary_release_date.desc')
+    expect(movieUrl.searchParams.get('include_adult')).toBe('false')
+    expect(tvUrl.pathname).toBe('/3/discover/tv')
+    expect(tvUrl.searchParams.get('with_companies')).toBe('174')
+    expect(tvUrl.searchParams.get('sort_by')).toBe('first_air_date.desc')
+    expect(tvUrl.searchParams.get('include_adult')).toBe('false')
+    expect(company).toEqual({
+      id: 174,
+      name: 'Warner Bros. Pictures',
+      logoUrl: 'https://image.tmdb.org/t/p/w500/studio.png',
+      description: 'Studio overview.',
+      headquarters: 'Burbank, California',
+      originCountry: 'US',
+      homepage: 'https://www.warnerbros.com',
+      credits: [
+        {
+          tmdbId: 201,
+          mediaType: 'movie',
+          title: 'New Movie',
+          year: '2024',
+          posterUrl: null,
+          rating: 7.8,
+        },
+        {
+          tmdbId: 300,
+          mediaType: 'series',
+          title: 'Series Show',
+          year: '2022',
+          posterUrl: 'https://image.tmdb.org/t/p/w500/series.jpg',
+          rating: 8.3,
+        },
+        {
+          tmdbId: 200,
+          mediaType: 'movie',
+          title: 'Old Movie',
+          year: '2010',
+          posterUrl: 'https://image.tmdb.org/t/p/w500/old.jpg',
+          rating: 8.5,
+        },
+        {
+          tmdbId: 301,
+          mediaType: 'series',
+          title: 'Undated Show',
+          year: null,
+          posterUrl: null,
+          rating: null,
+        },
+      ],
+    })
+  })
+
+  it('returns null for invalid ids, missing names, and upstream failures', async () => {
+    const fetchMock = vi.fn()
+    stubGlobal('fetch', fetchMock)
+
+    expect(await fetchCompanyWithTmdb(0, 'key', new AbortController().signal)).toBeNull()
+    expect(await fetchCompanyWithTmdb(174, '   ', new AbortController().signal)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ status_message: 'not found' }, 404)))
+    expect(await fetchCompanyWithTmdb(174, 'key', new AbortController().signal)).toBeNull()
+
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ id: 174, name: '   ' })))
+    expect(await fetchCompanyWithTmdb(174, 'key', new AbortController().signal)).toBeNull()
+  })
+
+  it('rejects unsafe homepages and tolerates failed discover requests', async () => {
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({
+        id: 174,
+        name: 'Studio',
+        logo_path: null,
+        description: '',
+        headquarters: '',
+        origin_country: '',
+        homepage: 'javascript:alert(1)',
+      }))
+      .mockResolvedValueOnce(response({}, 500))
+      .mockResolvedValueOnce(response({})))
+    const company = await fetchCompanyWithTmdb(174, 'key', new AbortController().signal)
+
+    expect(company).toEqual({
+      id: 174,
+      name: 'Studio',
+      logoUrl: null,
+      description: null,
+      headquarters: null,
+      originCountry: null,
+      homepage: null,
+      credits: [],
+    })
+  })
+
+  it('logs failures without leaking the TMDB API key', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ status_message: 'bad key' }, 401)))
+    const warnings: unknown[] = []
+    const logger = {
+      info: vi.fn(),
+      warn: (_message: string, fields?: Record<string, unknown>) => warnings.push(fields),
+      error: vi.fn(),
+    }
+
+    const company = await fetchCompanyWithTmdb(174, 'TMDB-KEY-SENTINEL', new AbortController().signal, logger)
+
+    expect(company).toBeNull()
+    expect(warnings).toContainEqual({
+      metaId: 'company:174',
+      status: 401,
+      path: '/3/company/174',
+    })
     expect(JSON.stringify(warnings)).not.toContain('TMDB-KEY-SENTINEL')
     expect(JSON.stringify(warnings)).not.toContain('api_key')
   })
