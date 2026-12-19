@@ -78,7 +78,7 @@ describe('CalendarView', () => {
     expect(html).toContain('aria-current="date"')
     expect(html).toContain('calendar-day is-past')
     expect(html).toContain('View details for Lanterns S1E5')
-    expect(html).toContain('https://image/next.jpg')
+    expect(html).toContain('https://image/lanterns.jpg')
     expect(html).toContain('calendar-episode-art')
     expect(html).toContain('calendar-episode is-tooltip-start')
     expect(html).toContain('calendar-episode-tooltip')
@@ -105,6 +105,42 @@ describe('CalendarView', () => {
     expect(html).toContain('No followed series yet')
     expect(html).toContain('No episodes air in December 2026.')
     expect(html).toContain('0 series')
+  })
+
+  it('renders multiple same-day episodes as stacked portrait covers', () => {
+    const html = renderToStaticMarkup(
+      <CalendarView
+        data={fixture({
+          episodes: [
+            {
+              date: '2026-12-20',
+              metaId: 'tt-a',
+              seriesName: 'Lanterns',
+              poster: 'https://image/lanterns.jpg',
+              season: 1,
+              episode: 5,
+              title: 'The Return',
+              stillUrl: 'https://image/next.jpg',
+            },
+            {
+              date: '2026-12-20',
+              metaId: 'tt-b',
+              seriesName: 'Severance',
+              poster: null,
+              season: 2,
+              episode: 1,
+              title: 'Hello',
+              stillUrl: 'https://image/severance-still.jpg',
+            },
+          ],
+        })}
+      />,
+    )
+
+    expect((html.match(/class="calendar-episode /g) ?? []).length).toBe(2)
+    expect(html).toContain('https://image/lanterns.jpg')
+    expect(html).toContain('https://image/severance-still.jpg')
+    expect(html).toContain('View details for Severance S2E1')
   })
 
   it('disables Today when already viewing the current month', () => {

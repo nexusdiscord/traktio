@@ -116,7 +116,7 @@ function CalendarEpisodeEntry({
   tooltipAlign = 'center',
   onSelect,
 }: CalendarEpisodeEntryProps) {
-  const artwork = episode.stillUrl || episode.poster
+  const artwork = episode.poster || episode.stillUrl
   const episodeLabel = `S${episode.season}E${episode.episode}`
   const tooltipLines = [
     `${episodeLabel}${episode.title ? ` · ${episode.title}` : ''}`,
