@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { ItemResponse } from '../../web/src/api'
+import { SeasonRatingChart } from '../../web/src/components/SeasonRatingChart'
+
+function makeEpisode(overrides: Partial<ItemResponse['episodes'][number]>): ItemResponse['episodes'][number] {
+  return {
+    videoId: 'tt-show:1:1',
+    season: 1,
+    episode: 1,
+    title: 'Pilot',
+    overview: null,
+    stillUrl: null,
+    rating: null,
+    positionMs: 0,
+    durationMs: 0,
+    progress: 0,
+    state: 'in_progress',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+describe('SeasonRatingChart', () => {
+  it('renders a bar for each rated episode and labels unrated ones', () => {
+    const html = renderToStaticMarkup(
+      <SeasonRatingChart
+        seasonLabel="Season 1"
+        episodes={[
+          makeEpisode({ videoId: 'tt-show:1:1', episode: 1, title: 'Pilot & More', rating: 8.4 }),
+          makeEpisode({ videoId: 'tt-show:1:2', episode: 2, title: 'Second', rating: null }),
+          makeEpisode({ videoId: 'tt-show:1:3', episode: 3, title: 'Third', rating: 7.2 }),
+        ]}
+      />,
+    )
+
+    expect(html).toContain('aria-label="Episode ratings for Season 1"')
+    expect(html).toContain('>E1<')
+    expect(html).toContain('>E2<')
+    expect(html).toContain('>E3<')
+    expect(html).toContain('>8.4<')
+    expect(html).toContain('>7.2<')
+    expect(html).toContain('S1E1 · Pilot &amp; More · 8.4')
+    expect(html.match(/class="season-rating-bar"/g)).toHaveLength(2)
+  })
+
+  it('renders nothing when no episode has a valid rating', () => {
+    const html = renderToStaticMarkup(
+      <SeasonRatingChart
+        seasonLabel="Season 1"
+        episodes={[
+          makeEpisode({ episode: 1, rating: null }),
+          makeEpisode({ episode: 2, rating: undefined }),
+          makeEpisode({ episode: 3, rating: 0 }),
+        ]}
+      />,
+    )
+
+    expect(html).toBe('')
+  })
+})
