@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
 import type { MetaInfo } from '../../src/metadata/types'
-import { enrichMovieWithTmdb, enrichSeriesWithTmdb } from '../../src/metadata/tmdb'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchPersonWithTmdb } from '../../src/metadata/tmdb'
 import { createMetadataFetcher } from '../../src/metadata/service'
 
 const originalFetch = globalThis.fetch
@@ -511,5 +511,142 @@ describe('TMDB movie artwork enrichment', () => {
     const after = await fetcher('movie', 'tt1234567', new AbortController().signal)
     expect(after?.rating).toBe(8.5)
     expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('TMDB person lookup', () => {
+  it('maps the profile and sorted, deduped acting credits', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response({
+      id: 42,
+      name: '  Ada Actor  ',
+      profile_path: '/ada.jpg',
+      biography: '  Born to act.  ',
+      birthday: '1980-05-06',
+      place_of_birth: 'Bandung, Indonesia',
+      combined_credits: {
+        cast: [
+          {
+            id: 100, media_type: 'movie', title: 'Old Movie', character: 'Lead',
+            poster_path: '/old.jpg', release_date: '2010-01-01', vote_average: 7.84, popularity: 10,
+          },
+          {
+            id: 101, media_type: 'tv', name: 'New Show', character: 'Detective',
+            poster_path: '/new.jpg', first_air_date: '2022-02-02', vote_average: 8.25, popularity: 20,
+          },
+          {
+            id: 102, media_type: 'movie', title: 'Undated Popular', character: null,
+            poster_path: null, release_date: null, vote_average: 0, popularity: 50,
+          },
+          {
+            id: 101, media_type: 'tv', name: 'New Show Duplicate', character: 'Other',
+            poster_path: '/duplicate.jpg', first_air_date: '2022-02-02', popularity: 1,
+          },
+          { id: 103, media_type: 'person', name: 'Not a title' },
+          { id: 104, media_type: 'movie', title: '' },
+          { id: 0, media_type: 'movie', title: 'Bad Id' },
+          { id: 105, media_type: 'movie', title: 'Tie A', release_date: '2022-02-02', popularity: 5 },
+          { id: 106, media_type: 'movie', title: 'Tie B', release_date: '2022-02-02', popularity: 5 },
+        ],
+        crew: [{ id: 200, media_type: 'movie', title: 'Directed' }],
+      },
+    }))
+    stubGlobal('fetch', fetchMock)
+
+    const person = await fetchPersonWithTmdb(42, 'secret', new AbortController().signal)
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]))
+
+    expect(url.pathname).toBe('/3/person/42')
+    expect(url.searchParams.get('append_to_response')).toBe('combined_credits')
+    expect(person).toEqual({
+      id: 42,
+      name: 'Ada Actor',
+      profileUrl: 'https://image.tmdb.org/t/p/w500/ada.jpg',
+      biography: 'Born to act.',
+      birthday: '1980-05-06',
+      placeOfBirth: 'Bandung, Indonesia',
+      credits: [
+        {
+          tmdbId: 101,
+          mediaType: 'series',
+          title: 'New Show',
+          year: '2022',
+          character: 'Detective',
+          posterUrl: 'https://image.tmdb.org/t/p/w500/new.jpg',
+          rating: 8.3,
+        },
+        {
+          tmdbId: 105,
+          mediaType: 'movie',
+          title: 'Tie A',
+          year: '2022',
+          character: null,
+          posterUrl: null,
+          rating: null,
+        },
+        {
+          tmdbId: 106,
+          mediaType: 'movie',
+          title: 'Tie B',
+          year: '2022',
+          character: null,
+          posterUrl: null,
+          rating: null,
+        },
+        {
+          tmdbId: 100,
+          mediaType: 'movie',
+          title: 'Old Movie',
+          year: '2010',
+          character: 'Lead',
+          posterUrl: 'https://image.tmdb.org/t/p/w500/old.jpg',
+          rating: 7.8,
+        },
+        {
+          tmdbId: 102,
+          mediaType: 'movie',
+          title: 'Undated Popular',
+          year: null,
+          character: null,
+          posterUrl: null,
+          rating: null,
+        },
+      ],
+    })
+  })
+
+  it('returns null for invalid ids, missing names, and upstream failures', async () => {
+    const fetchMock = vi.fn()
+    stubGlobal('fetch', fetchMock)
+
+    expect(await fetchPersonWithTmdb(0, 'key', new AbortController().signal)).toBeNull()
+    expect(await fetchPersonWithTmdb(42, '   ', new AbortController().signal)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ status_message: 'not found' }, 404)))
+    expect(await fetchPersonWithTmdb(42, 'key', new AbortController().signal)).toBeNull()
+
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ id: 42, name: '   ' })))
+    expect(await fetchPersonWithTmdb(42, 'key', new AbortController().signal)).toBeNull()
+  })
+
+  it('logs failures without leaking the TMDB API key', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({ status_message: 'bad key' }, 401)))
+    const warnings: unknown[] = []
+    const logger = {
+      info: vi.fn(),
+      warn: (_message: string, fields?: Record<string, unknown>) => warnings.push(fields),
+      error: vi.fn(),
+    }
+
+    const person = await fetchPersonWithTmdb(42, 'TMDB-KEY-SENTINEL', new AbortController().signal, logger)
+
+    expect(person).toBeNull()
+    expect(warnings).toEqual([{
+      metaId: 'person:42',
+      status: 401,
+      path: '/3/person/42',
+    }])
+    expect(JSON.stringify(warnings)).not.toContain('TMDB-KEY-SENTINEL')
+    expect(JSON.stringify(warnings)).not.toContain('api_key')
   })
 })

@@ -51,6 +51,26 @@ export interface MetaScores {
   letterboxd?: number | null
 }
 
+export interface PersonCredit {
+  tmdbId: number
+  mediaType: MediaType
+  title: string
+  year: string | null
+  character: string | null
+  posterUrl: string | null
+  rating: number | null
+}
+
+export interface PersonInfo {
+  id: number
+  name: string
+  profileUrl: string | null
+  biography: string | null
+  birthday: string | null
+  placeOfBirth: string | null
+  credits: PersonCredit[]
+}
+
 export interface MetaDetails {
   overview: string | null
   genres: string[]

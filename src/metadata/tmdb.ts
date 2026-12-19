@@ -7,6 +7,8 @@ import type {
   MetaProductionCompany,
   MetaVideo,
   NextEpisode,
+  PersonCredit,
+  PersonInfo,
   SeriesStatus,
 } from './types'
 
@@ -348,6 +350,101 @@ export async function enrichSeriesWithTmdb(
       ...(seriesScores ? { scores: seriesScores } : {}),
       ...(seriesDetails !== null ? { details: seriesDetails } : {}),
       tmdbCheckedAt: new Date().toISOString(),
+    }
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+interface MappedCredit extends PersonCredit {
+  _date: string | null
+  _popularity: number
+}
+
+function personCredits(value: unknown): PersonCredit[] {
+  if (!isRecord(value) || !Array.isArray(value.cast)) return []
+  const seen = new Set<string>()
+  const result: MappedCredit[] = []
+  for (const entry of value.cast) {
+    if (!isRecord(entry)) continue
+    const mediaType: MediaType | null = entry.media_type === 'movie'
+      ? 'movie'
+      : entry.media_type === 'tv' ? 'series' : null
+    if (!mediaType) continue
+    const tmdbId = positiveInteger(entry.id)
+    if (tmdbId === null) continue
+    const title = nonEmptyString(mediaType === 'movie' ? entry.title : entry.name)
+    if (!title) continue
+    const key = `${mediaType}:${tmdbId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const date = validAirDate(mediaType === 'movie' ? entry.release_date : entry.first_air_date)
+    result.push({
+      tmdbId,
+      mediaType,
+      title,
+      year: date ? date.slice(0, 4) : null,
+      character: nonEmptyString(entry.character),
+      posterUrl: imageUrl(entry.poster_path, 'w500'),
+      rating: rating(entry.vote_average),
+      _date: date,
+      _popularity: typeof entry.popularity === 'number' && Number.isFinite(entry.popularity) ? entry.popularity : 0,
+    })
+  }
+  result.sort((a, b) => {
+    if (a._date !== b._date) {
+      if (a._date === null) return 1
+      if (b._date === null) return -1
+      return b._date.localeCompare(a._date)
+    }
+    if (a._popularity !== b._popularity) return b._popularity - a._popularity
+    return a.title.localeCompare(b.title)
+  })
+  return result.map((entry) => ({
+    tmdbId: entry.tmdbId,
+    mediaType: entry.mediaType,
+    title: entry.title,
+    year: entry.year,
+    character: entry.character,
+    posterUrl: entry.posterUrl,
+    rating: entry.rating,
+  }))
+}
+
+export async function fetchPersonWithTmdb(
+  personId: number,
+  apiKey: string,
+  signal: AbortSignal,
+  logger?: Logger,
+): Promise<PersonInfo | null> {
+  if (!Number.isSafeInteger(personId) || personId <= 0 || !apiKey.trim() || signal.aborted) return null
+
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(() => controller.abort(new Error('TMDB request timed out')), REQUEST_TIMEOUT_MS)
+
+  try {
+    const result = await fetchJson(
+      apiUrl(`/person/${personId}?append_to_response=combined_credits`, apiKey),
+      controller.signal,
+      `person:${personId}`,
+      logger,
+    )
+    const details = result.data
+    if (!isRecord(details)) return null
+    const name = nonEmptyString(details.name)
+    if (!name) return null
+    return {
+      id: positiveInteger(details.id) ?? personId,
+      name,
+      profileUrl: imageUrl(details.profile_path, 'w500'),
+      biography: nonEmptyString(details.biography),
+      birthday: validAirDate(details.birthday),
+      placeOfBirth: nonEmptyString(details.place_of_birth),
+      credits: personCredits(details.combined_credits),
     }
   } finally {
     clearTimeout(timeout)
