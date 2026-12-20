@@ -271,9 +271,9 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .detail-poster-column { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .detail-poster { position: relative; display: grid; width: 100%; aspect-ratio: 2 / 3; place-items: center; overflow: hidden; border-radius: 3px; background: #242424; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); color: #777; font-size: 34px; font-weight: 700; }
 .detail-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.watchlist-button { width: 100%; min-height: 34px; padding: 7px 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 3px; background: rgba(255, 255, 255, .06); color: #f0f0f0; font: 600 11px Geist, ui-sans-serif, system-ui, sans-serif; line-height: 1.2; cursor: pointer; }
-.watchlist-button:hover:not(:disabled) { border-color: rgba(255, 255, 255, .4); background: rgba(255, 255, 255, .12); color: #fff; }
-.watchlist-button.is-added { border-color: #f5f5f1; background: #f5f5f1; color: #111; }
+.watchlist-button { width: 100%; min-height: 34px; padding: 7px 12px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 4px; background: transparent; color: #ddd; font: 500 11px Geist, ui-sans-serif, system-ui, sans-serif; line-height: 1.2; cursor: pointer; }
+.watchlist-button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); color: #fff; }
+.watchlist-button.is-added { border-color: rgba(255, 255, 255, .45); color: #fff; }
 .watchlist-button.is-added:hover:not(:disabled) { border-color: #fff; background: #fff; color: #111; }
 .watchlist-button.is-watched { background: transparent; color: #aaa; }
 .watchlist-button:disabled { cursor: default; opacity: .55; }
@@ -610,3 +610,12 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-watched-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .detail-secondary-actions { display: grid; gap: 8px; margin-top: 0; }
 .detail-secondary-actions .load-more-button { width: 100%; margin-top: 0; }
+
+.watched-badge { width: var(--watched-badge-size, 19px); height: var(--watched-badge-size, 19px); }
+.watched-badge svg { width: calc(var(--watched-badge-size, 19px) * .58); height: calc(var(--watched-badge-size, 19px) * .58); }
+.recent-poster .watched-badge { --watched-badge-size: 13px; top: 3px; right: 3px; }
+.similar-grid .watched-badge { --watched-badge-size: 14px; top: 4px; right: 4px; }
+.cast-credit-grid .watched-badge { --watched-badge-size: 16px; top: 5px; right: 5px; }
+.episode-still { position: relative; }
+.episode-still .watched-badge { --watched-badge-size: 16px; top: 6px; right: 6px; }
+.search-results-grid .load-more-credit { display: grid; aspect-ratio: 2 / 3; margin-top: 0; place-items: center; border-style: dashed; }

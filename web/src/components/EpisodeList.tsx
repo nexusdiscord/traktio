@@ -78,6 +78,7 @@ export function EpisodeRow({
               onError={(event) => { event.currentTarget.hidden = true }}
             />
           : <span aria-hidden="true">S{episode.season ?? '–'} E{episode.episode ?? '–'}</span>}
+        {episode.state === 'watched' && <WatchedBadge />}
       </div>
       <div className="episode-copy">
         <small className="episode-number">S{episode.season ?? '–'} · E{episode.episode ?? '–'}</small>
@@ -272,18 +273,22 @@ export function DetailArtwork({ url }: { url: string }) {
   )
 }
 
+interface WatchlistButtonProps {
+  watchlisted: boolean
+  watched: boolean
+  busy?: boolean
+  disabled?: boolean
+  onToggle?: () => void
+}
+
 export function WatchlistButton({
   watchlisted,
   watched,
   busy = false,
+  disabled = false,
   onToggle,
-}: {
-  watchlisted: boolean
-  watched: boolean
-  busy?: boolean
-  onToggle?: () => void
-}) {
-  const label = watched ? 'Watched' : watchlisted ? 'In watchlist' : 'Add to watchlist'
+}: WatchlistButtonProps) {
+  const label = watched ? 'In watchlist' : watchlisted ? 'In watchlist' : 'Add to watchlist'
   const title = watched
     ? 'This title is already watched'
     : watchlisted ? 'Remove from watchlist' : 'Add to watchlist'
@@ -568,14 +573,12 @@ export function TitleDetail({
                 )}
                 {data.item.completed && <WatchedBadge />}
               </div>
-              {!data.item.watched && (
-                <WatchlistButton
-                  watchlisted={data.item.watchlisted}
-                  watched={false}
-                  busy={watchlistBusy}
-                  onToggle={() => void toggleWatchlist()}
-                />
-              )}
+              <WatchlistButton
+                watchlisted={data.item.watchlisted}
+                watched={data.item.watched}
+                busy={watchlistBusy}
+                onToggle={() => void toggleWatchlist()}
+              />
               <div className="detail-secondary-actions">
                 <WatchedButton
                   watched={data.item.watched}

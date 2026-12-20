@@ -209,7 +209,7 @@ describe('WatchlistButton', () => {
     const watched = renderToStaticMarkup(
       <WatchlistButton watchlisted={false} watched onToggle={() => undefined} />,
     )
-    expect(watched).toContain('Watched')
+    expect(watched).toContain('In watchlist')
     expect(watched).toContain('disabled')
 
     const busy = renderToStaticMarkup(
