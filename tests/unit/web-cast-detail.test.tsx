@@ -198,13 +198,23 @@ describe('CastDetail', () => {
     expect(html).not.toContain('Directed Movie')
   })
 
-  it('hides the tab bar when only one kind of credit exists', () => {
+  it('hides the tab bar when only one kind of credit exists and still shows the total', () => {
     const onlyDirected = renderToStaticMarkup(
       <CastDetailView person={makePerson({ credits: [directedCredit] })} />,
     )
 
     expect(onlyDirected).not.toContain('role="tablist"')
     expect(onlyDirected).toContain('Directed Movie')
+    expect(onlyDirected).toContain('credit-total')
+    expect(onlyDirected).toContain('>1<')
+
+    const onlyActing = renderToStaticMarkup(
+      <CastDetailView person={makePerson({ credits: [actedCredit] })} />,
+    )
+
+    expect(onlyActing).not.toContain('role="tablist"')
+    expect(onlyActing).toContain('Filmography')
+    expect(onlyActing).toContain('>1<')
   })
 
   it('renders a back button and loading state before the person loads', () => {

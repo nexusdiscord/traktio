@@ -199,7 +199,12 @@ export function CastDetailView({
                 )}
               </div>
             ) : (
-              <h3>{hasDirected ? 'Directed' : hasCreated ? 'Created' : 'Filmography'}</h3>
+              <h3>
+                {hasDirected ? 'Directed' : hasCreated ? 'Created' : 'Filmography'}{' '}
+                <span className="credit-total">
+                  {hasDirected ? directedCredits.length : hasCreated ? createdCredits.length : otherCredits.length}
+                </span>
+              </h3>
             )}
             {activeTab === 'directed' ? (
               <div className="cast-credit-grid">
