@@ -553,7 +553,7 @@ describe('TMDB movie artwork enrichment', () => {
 })
 
 describe('TMDB person lookup', () => {
-  it('maps the profile and sorted, deduped acting credits', async () => {
+  it('maps the profile and sorted, deduped acting and crew credits', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response({
       id: 42,
       name: '  Ada Actor  ',
@@ -585,7 +585,16 @@ describe('TMDB person lookup', () => {
           { id: 105, media_type: 'movie', title: 'Tie A', release_date: '2022-02-02', popularity: 5 },
           { id: 106, media_type: 'movie', title: 'Tie B', release_date: '2022-02-02', popularity: 5 },
         ],
-        crew: [{ id: 200, media_type: 'movie', title: 'Directed' }],
+        crew: [
+          {
+            id: 200, media_type: 'movie', title: 'Directed', job: 'Director',
+            release_date: '2015-06-01', popularity: 2,
+          },
+          {
+            id: 101, media_type: 'tv', name: 'New Show Duplicate Crew', job: 'Creator',
+            first_air_date: '2022-02-02', popularity: 99,
+          },
+        ],
       },
     }))
     stubGlobal('fetch', fetchMock)
@@ -627,6 +636,15 @@ describe('TMDB person lookup', () => {
           title: 'Tie B',
           year: '2022',
           character: null,
+          posterUrl: null,
+          rating: null,
+        },
+        {
+          tmdbId: 200,
+          mediaType: 'movie',
+          title: 'Directed',
+          year: '2015',
+          character: 'Director',
           posterUrl: null,
           rating: null,
         },

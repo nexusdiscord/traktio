@@ -454,22 +454,27 @@ function toTitleCredit({
 }
 
 function personCredits(value: unknown): PersonCredit[] {
-  if (!isRecord(value) || !Array.isArray(value.cast)) return []
+  if (!isRecord(value)) return []
   const seen = new Set<string>()
   const result: MappedCredit[] = []
-  for (const entry of value.cast) {
-    if (!isRecord(entry)) continue
-    const mediaType: MediaType | null = entry.media_type === 'movie'
-      ? 'movie'
-      : entry.media_type === 'tv' ? 'series' : null
-    if (!mediaType) continue
-    const mapped = mapCreditEntry(entry, mediaType)
-    if (!mapped) continue
-    const key = `${mediaType}:${mapped.tmdbId}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    result.push(mapped)
+  const add = (entries: unknown, role: (entry: Record<string, unknown>) => string | null) => {
+    if (!Array.isArray(entries)) return
+    for (const entry of entries) {
+      if (!isRecord(entry)) continue
+      const mediaType: MediaType | null = entry.media_type === 'movie'
+        ? 'movie'
+        : entry.media_type === 'tv' ? 'series' : null
+      if (!mediaType) continue
+      const mapped = mapCreditEntry(entry, mediaType)
+      if (!mapped) continue
+      const key = `${mediaType}:${mapped.tmdbId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      result.push({ ...mapped, character: mapped.character ?? role(entry) })
+    }
   }
+  add(value.cast, () => null)
+  add(value.crew, (entry) => nonEmptyString(entry.job))
   return sortCreditEntries(result).map((entry) => ({
     ...toTitleCredit(entry),
     character: entry.character,

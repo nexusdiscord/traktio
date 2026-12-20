@@ -124,7 +124,7 @@ export function CastDetailView({
       <section className="detail-section cast-detail-credits">
         <h3>Filmography</h3>
         {person.credits.length === 0 ? (
-          <p className="empty-inline">No acting credits are available for this person.</p>
+          <p className="empty-inline">No credits are available for this person.</p>
         ) : (
           <>
             <div className="cast-credit-grid">

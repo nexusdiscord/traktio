@@ -77,7 +77,7 @@ describe('CastDetailView', () => {
 
     expect(html).not.toContain('cast-detail-meta')
     expect(html).not.toContain('cast-detail-bio')
-    expect(html).toContain('No acting credits are available for this person.')
+    expect(html).toContain('No credits are available for this person.')
     expect(html).not.toContain('cast-credit-card')
   })
 
