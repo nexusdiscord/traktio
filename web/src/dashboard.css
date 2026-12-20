@@ -183,7 +183,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) minmax(95px, 140px);
   gap: 17px;
-  padding: 12px 0;
+  padding: 12px;
   border-bottom: 1px solid rgba(255, 255, 255, .1);
   background: transparent;
 }
