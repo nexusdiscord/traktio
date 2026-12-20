@@ -2,6 +2,8 @@ import type { ItemResponse } from '../api'
 import { formatRating } from '../dashboard'
 
 const AXIS_VALUES = [10, 5, 0]
+const DENSE_THRESHOLD = 20
+const LABEL_INTERVAL = 5
 
 export type RatingTone = 'bad' | 'low' | 'mid' | 'good'
 
@@ -10,6 +12,12 @@ export function ratingTone(rating: number): RatingTone {
   if (rating < 7) return 'low'
   if (rating < 8) return 'mid'
   return 'good'
+}
+
+/** On long seasons only every fifth episode, the first, and the last keep a label. */
+export function showEpisodeLabel(index: number, count: number): boolean {
+  if (count <= DENSE_THRESHOLD) return true
+  return index === 0 || index === count - 1 || (index + 1) % LABEL_INTERVAL === 0
 }
 
 interface SeasonRatingChartProps {
@@ -34,7 +42,7 @@ export function SeasonRatingChart({ seasonLabel, episodes }: SeasonRatingChartPr
             <span key={value} style={{ bottom: `${value * 10}%` }} />
           ))}
         </div>
-        <div className="season-rating-bars">
+        <div className={`season-rating-bars${episodes.length > DENSE_THRESHOLD ? ' is-dense' : ''}`}>
           {episodes.map((episode, index) => {
             const episodeNumber = episode.episode ?? index + 1
             const formatted = formatRating(episode.rating)
@@ -53,7 +61,9 @@ export function SeasonRatingChart({ seasonLabel, episodes }: SeasonRatingChartPr
                     </div>
                   )}
                 </div>
-                <span className="season-rating-label">{`E${episodeNumber}`}</span>
+                <span className="season-rating-label">
+                  {showEpisodeLabel(index, episodes.length) ? `E${episodeNumber}` : ''}
+                </span>
               </div>
             )
           })}

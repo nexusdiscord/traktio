@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemResponse } from '../../web/src/api'
-import { SeasonRatingChart, ratingTone } from '../../web/src/components/SeasonRatingChart'
+import { SeasonRatingChart, ratingTone, showEpisodeLabel } from '../../web/src/components/SeasonRatingChart'
 
 function makeEpisode(overrides: Partial<ItemResponse['episodes'][number]>): ItemResponse['episodes'][number] {
   return {
@@ -111,5 +111,46 @@ describe('SeasonRatingChart', () => {
     expect(ratingTone(7.9)).toBe('mid')
     expect(ratingTone(8)).toBe('good')
     expect(ratingTone(10)).toBe('good')
+  })
+
+  it('thins episode labels on dense seasons', () => {
+    const episodes = Array.from({ length: 24 }, (_, index) =>
+      makeEpisode({ videoId: `tt-show:1:${index + 1}`, episode: index + 1, rating: 8 }))
+    const html = renderToStaticMarkup(<SeasonRatingChart seasonLabel="Season 1" episodes={episodes} />)
+
+    expect(html).toContain('class="season-rating-bars is-dense"')
+    for (const label of ['E1', 'E5', 'E10', 'E15', 'E20', 'E24']) {
+      expect(html).toContain(`>${label}<`)
+    }
+    for (const label of ['E2', 'E3', 'E4', 'E6']) {
+      expect(html).not.toContain(`>${label}<`)
+    }
+  })
+
+  it('keeps every label on short seasons', () => {
+    const html = renderToStaticMarkup(
+      <SeasonRatingChart
+        seasonLabel="Season 1"
+        episodes={[
+          makeEpisode({ videoId: 'tt-show:1:1', episode: 1, rating: 8.4 }),
+          makeEpisode({ videoId: 'tt-show:1:2', episode: 2, rating: 7.2 }),
+          makeEpisode({ videoId: 'tt-show:1:3', episode: 3, rating: 6.1 }),
+        ]}
+      />,
+    )
+
+    expect(html).not.toContain('is-dense')
+    expect(html).toContain('>E1<')
+    expect(html).toContain('>E2<')
+    expect(html).toContain('>E3<')
+  })
+
+  it('decides which episode labels to show', () => {
+    expect(showEpisodeLabel(0, 3)).toBe(true)
+    expect(showEpisodeLabel(2, 3)).toBe(true)
+    expect(showEpisodeLabel(0, 24)).toBe(true)
+    expect(showEpisodeLabel(1, 24)).toBe(false)
+    expect(showEpisodeLabel(4, 24)).toBe(true)
+    expect(showEpisodeLabel(23, 24)).toBe(true)
   })
 })

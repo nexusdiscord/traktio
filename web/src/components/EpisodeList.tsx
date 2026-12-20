@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse } from '../api'
 import { defaultSeasonKey, formatSeriesStatus, groupEpisodesBySeason, progressPercent } from '../dashboard'
 import { CastDetail } from './CastDetail'
@@ -322,6 +322,14 @@ export function TitleDetail({
   const hasMoreCast = (details?.cast.length ?? 0) > visibleCastCount
   const seasons = groupEpisodesBySeason(data?.episodes ?? [])
   const activeSeason = seasons.find((group) => group.key === selectedSeason)
+  const seasonTabsRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const container = seasonTabsRef.current
+    const activeTab = container?.querySelector<HTMLElement>('.season-tab.is-active')
+    if (!container || !activeTab) return
+    container.scrollLeft = activeTab.offsetLeft - container.clientWidth / 2 + activeTab.offsetWidth / 2
+  }, [activeSeason?.key])
     ?? seasons.find((group) => group.key === defaultSeasonKey(seasons))
     ?? seasons[0]
     ?? null
@@ -457,7 +465,7 @@ export function TitleDetail({
           {type === 'series' && seasons.length > 0 && activeSeason ? (
             <section className="detail-section detail-episodes">
               <h3>Episodes</h3>
-              <div className="season-tabs" role="tablist" aria-label="Seasons">
+              <div className="season-tabs" role="tablist" aria-label="Seasons" ref={seasonTabsRef}>
                 {seasons.map((group, index) => {
                   const active = group.key === activeSeason.key
                   return (
