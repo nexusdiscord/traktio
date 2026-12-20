@@ -30,7 +30,6 @@ export function MainNav({ navigate, active, searchQuery }: MainNavProps) {
       >
         <span>traktio</span>
       </a>
-      <span className="main-nav-divider" aria-hidden="true" />
       {MAIN_NAV_ITEMS.map((item) => (
         <a
           className="main-nav-link"

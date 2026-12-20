@@ -39,6 +39,7 @@ describe('MainNav', () => {
     expect(nav).toContain('href="/"')
     expect(nav).toContain('traktio')
     expect(nav).not.toContain('brand-mark')
+    expect(nav).not.toContain('main-nav-divider')
     expect(nav).toMatch(/href="\/"[^>]*aria-current="page"/)
   })
 })
