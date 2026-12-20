@@ -583,3 +583,6 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .toast-close:hover { color: #fff; }
 .toast-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (max-width: 600px) { .toast { right: 16px; bottom: 16px; left: 16px; max-width: none; } }
+
+.dashboard-page .progress-track { background: rgba(255, 255, 255, .14); }
+.dashboard-page .progress-track span { background: rgba(255, 255, 255, .78); }
