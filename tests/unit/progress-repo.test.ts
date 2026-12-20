@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
 import {
+  dismissContinueItem,
   getProgress,
   listContinueWatching,
   listRecent,
@@ -79,6 +80,24 @@ describe('progress repository', () => {
     }))
 
     expect(listContinueWatching(db, 1).some((item) => item.metaId === 'tt9')).toBe(false)
+  })
+
+  it('menyembunyikan item yang di-dismiss sampai ada progress baru', () => {
+    const row = (updatedAt: string) => progress({
+      videoId: 'tt3:1:1',
+      metaId: 'tt3',
+      season: 1,
+      episode: 1,
+      updatedAt,
+    })
+    upsertProgress(db, row('2026-11-19T10:00:00.000Z'))
+    expect(listContinueWatching(db, 1).some((item) => item.metaId === 'tt3')).toBe(true)
+
+    dismissContinueItem(db, 1, 'tt3', '2026-11-19T11:00:00.000Z')
+    expect(listContinueWatching(db, 1).some((item) => item.metaId === 'tt3')).toBe(false)
+
+    upsertProgress(db, row('2026-11-19T12:00:00.000Z'))
+    expect(listContinueWatching(db, 1).some((item) => item.metaId === 'tt3')).toBe(true)
   })
 
   it('mengeluarkan item watched dari Lanjut Tonton', () => {

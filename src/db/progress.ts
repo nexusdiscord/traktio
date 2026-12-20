@@ -129,6 +129,20 @@ export function getProgress(
   return row ? toProgressRow(row) : null
 }
 
+/** Hides a title from Continue watching until newer progress arrives. */
+export function dismissContinueItem(
+  db: Database,
+  tokenId: number,
+  metaId: string,
+  now: string,
+): void {
+  db.query(`
+    INSERT INTO dismissed_continue (token_id, meta_id, dismissed_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(token_id, meta_id) DO UPDATE SET dismissed_at = excluded.dismissed_at
+  `).run(tokenId, metaId, now)
+}
+
 export function listContinueWatching(
   db: Database,
   tokenId: number,
@@ -152,6 +166,13 @@ export function listContinueWatching(
           WHERE meta_marks.token_id = progress.token_id
             AND meta_marks.meta_id = progress.meta_id
             AND progress.updated_at <= meta_marks.updated_at
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM dismissed_continue
+          WHERE dismissed_continue.token_id = progress.token_id
+            AND dismissed_continue.meta_id = progress.meta_id
+            AND dismissed_continue.dismissed_at >= progress.updated_at
         )
     ) WHERE rn = 1
     ORDER BY updated_at DESC

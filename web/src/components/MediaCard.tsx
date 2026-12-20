@@ -7,9 +7,10 @@ interface MediaCardProps {
   item: HistoryItem
   today: string
   onClick?: () => void
+  onDismiss?: () => void
 }
 
-export function MediaCard({ item, today, onClick }: MediaCardProps) {
+export function MediaCard({ item, today, onClick, onDismiss }: MediaCardProps) {
   const artwork = historyArtwork(item)
   const poster = historyPoster(item)
   const airing = item.nextEpisode
@@ -61,7 +62,21 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
   )
 
   if (onClick) {
-    return <button className="media-card" type="button" onClick={onClick} aria-label={`Show details for ${item.name}`}>{contents}</button>
+    return (
+      <div className="media-card-shell">
+        <button className="media-card" type="button" onClick={onClick} aria-label={`Show details for ${item.name}`}>{contents}</button>
+        {onDismiss && (
+          <button
+            className="media-card-dismiss"
+            type="button"
+            aria-label={`Remove ${item.name} from continue watching`}
+            onClick={onDismiss}
+          >
+            ×
+          </button>
+        )}
+      </div>
+    )
   }
   return <article className="media-card media-card-static">{contents}</article>
 }

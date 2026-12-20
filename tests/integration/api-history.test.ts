@@ -887,4 +887,28 @@ describe('watch history API', () => {
 
     expect(done.body.items[0].completed).toBe(true)
   })
+
+  it('menghapus item dari Lanjut Tonton dan muncul lagi setelah menonton ulang', async () => {
+    const { db, agent, newToken } = await setup()
+    const { tokenId } = newToken()
+    upsertProgress(db, row(tokenId, 'tt-d', 'tt-d', {
+      type: 'movie', positionMs: 1_200_000, durationMs: 6_000_000,
+    }))
+    expect((await agent.get('/api/history?filter=continue')).body.items.some((item: { metaId: string }) => item.metaId === 'tt-d')).toBe(true)
+
+    const res = await agent.delete('/api/history/continue/tt-d')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ dismissed: true })
+    expect((await agent.get('/api/history?filter=continue')).body.items.some((item: { metaId: string }) => item.metaId === 'tt-d')).toBe(false)
+
+    upsertProgress(db, row(tokenId, 'tt-d', 'tt-d', {
+      type: 'movie',
+      positionMs: 1_500_000,
+      durationMs: 6_000_000,
+      updatedAt: '2026-11-19T11:00:00.000Z',
+    }))
+
+    expect((await agent.get('/api/history?filter=continue')).body.items.some((item: { metaId: string }) => item.metaId === 'tt-d')).toBe(true)
+  })
 })

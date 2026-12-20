@@ -83,6 +83,15 @@ export function Dashboard({ navigate }: DashboardProps) {
     }
   }, [navigate])
 
+  async function dismissContinue(metaId: string) {
+    try {
+      await api.dismissContinue(metaId)
+      setContinueItems((items) => items.filter((entry) => entry.metaId !== metaId))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update continue watching.')
+    }
+  }
+
   async function unlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
@@ -205,6 +214,7 @@ export function Dashboard({ navigate }: DashboardProps) {
                 item={item}
                 today={today}
                 onClick={() => navigate(`/title/${item.type}/${encodeURIComponent(item.metaId)}`)}
+                onDismiss={() => void dismissContinue(item.metaId)}
               />
             ))}
           </div>

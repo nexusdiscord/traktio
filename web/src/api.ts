@@ -434,6 +434,10 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ following }),
     }),
+  dismissContinue: (metaId: string) =>
+    jsonRequest<{ dismissed: boolean }>(`/api/history/continue/${encodeURIComponent(metaId)}`, {
+      method: 'DELETE',
+    }),
   getPerson: (id: number) =>
     jsonRequest<PersonResponse>(`/api/people/${id}`),
   getCompany: (id: number) =>

@@ -105,8 +105,7 @@ describe('web API client', () => {
     }))
   })
 
-  it('follows a series for the calendar', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
+  it('follows a series for the calendar', async () => {    const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({ following: true }),
@@ -118,6 +117,21 @@ describe('web API client', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/items/series/tt1/follow', expect.objectContaining({
       method: 'PUT',
       body: JSON.stringify({ following: true }),
+    }))
+  })
+
+  it('dismisses a continue watching item', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ dismissed: true }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.dismissContinue('tt:1')
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/history/continue/tt%3A1', expect.objectContaining({
+      method: 'DELETE',
     }))
   })
 

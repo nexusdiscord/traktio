@@ -216,7 +216,8 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .recent-page-number.is-current { display: inline-grid; place-items: center; border-color: #fff; background: rgba(255, 255, 255, .16); color: #fff; }
 .recent-page-ellipsis { color: #777; padding: 0 1px; font-size: 11px; }
 .recent-page-jump { display: flex; align-items: center; gap: 6px; color: #999; font-size: 11px; }
-.recent-page-jump input { width: 58px; padding: 6px 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 4px; background: rgba(255, 255, 255, .05); color: #fff; font: 600 11px Geist, ui-sans-serif, system-ui, sans-serif; }
+.recent-page-jump input { width: 58px; height: 30px; min-height: 30px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 4px; background: rgba(255, 255, 255, .05); color: #fff; font: 600 11px Geist, ui-sans-serif, system-ui, sans-serif; }
+.recent-page-jump .recent-page-button { height: 30px; padding: 0 12px; }
 .site-footer { margin: 26px clamp(22px, 5vw, 76px) 0; padding: 18px 0; border-color: rgba(255,255,255,.12); color: #777; font-size: 11px; }
 .dashboard-error { margin: 12px clamp(22px, 5vw, 76px); color: #ff8c8c; }
 
@@ -619,3 +620,9 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-still { position: relative; }
 .episode-still .watched-badge { --watched-badge-size: 16px; top: 6px; right: 6px; }
 .search-results-grid .load-more-credit { display: grid; aspect-ratio: 2 / 3; margin-top: 0; place-items: center; border-style: dashed; }
+
+.media-card-shell { position: relative; flex: 0 0 clamp(220px, 23vw, 310px); min-width: 0; }
+.media-card-shell .media-card { width: 100%; flex: 0 0 auto; }
+.media-card-dismiss { position: absolute; z-index: 3; top: 6px; right: 6px; display: grid; width: 22px; height: 22px; padding: 0; place-items: center; border: 1px solid rgba(255, 255, 255, .25); border-radius: 50%; background: rgba(0, 0, 0, .72); color: #ddd; font-size: 14px; line-height: 1; cursor: pointer; }
+.media-card-dismiss:hover { background: rgba(0, 0, 0, .92); color: #fff; }
+.media-card-dismiss:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

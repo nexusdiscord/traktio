@@ -6,7 +6,7 @@ import { getMetaMarkRecord, listMetaMarks } from '../db/library'
 import { getSeriesFollow, listFollowedSeries, setSeriesFollow } from '../db/calendar'
 import { addToWatchlist, isInWatchlist, isItemWatched, isMetaCompleted, listWatchlistItems, removeFromWatchlist, removeWatchedFromWatchlist } from '../db/watchlist'
 import { buildCalendarPayload } from '../domain/calendar'
-import { getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
+import { dismissContinueItem, getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
 import {
   getEffectiveMdblistApiKey,
   getEffectiveTmdbApiKey,
@@ -473,6 +473,18 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!params) return c.json({ error: 'invalid media type' }, 400)
     removeFromWatchlist(deps.db, getPrimaryTrackingId(deps.db), params.id)
     return c.json({ watchlisted: false })
+  })
+
+  router.delete('/history/continue/:id', gate, (c) => {
+    const metaId = c.req.param('id').trim()
+    if (!metaId) return c.json({ error: 'invalid title id' }, 400)
+    dismissContinueItem(
+      deps.db,
+      getPrimaryTrackingId(deps.db),
+      metaId,
+      deps.clock().toISOString(),
+    )
+    return c.json({ dismissed: true })
   })
 
   router.get('/history', gate, async (c) => {
