@@ -16,7 +16,7 @@ import {
 } from '../calendar'
 import { formatSeriesStatus } from '../dashboard'
 import { EpisodeList } from '../components/EpisodeList'
-import { HeaderSearch } from '../components/HeaderSearch'
+import { MainNav } from '../components/MainNav'
 
 interface CalendarProps {
   navigate: (path: string) => void
@@ -44,41 +44,8 @@ function CalendarHeader({ publicDashboard, onNavigate }: CalendarHeaderProps) {
         <span className="brand-mark">t</span><span>traktio</span>
       </a>
       <div className="dashboard-actions">
+        <MainNav navigate={onNavigate} active="calendar" />
         {publicDashboard && <span className="profile-chip">Public dashboard</span>}
-        <HeaderSearch navigate={onNavigate} />
-        <a
-          className="dashboard-settings-link"
-          href="/"
-          onClick={(event) => {
-            if (!onNavigate) return
-            event.preventDefault()
-            onNavigate('/')
-          }}
-        >
-          Dashboard
-        </a>
-        <a
-          className="dashboard-settings-link"
-          href="/catalog"
-          onClick={(event) => {
-            if (!onNavigate) return
-            event.preventDefault()
-            onNavigate('/catalog')
-          }}
-        >
-          Catalog
-        </a>
-        <a
-          className="dashboard-settings-link"
-          href="/configure"
-          onClick={(event) => {
-            if (!onNavigate) return
-            event.preventDefault()
-            onNavigate('/configure')
-          }}
-        >
-          Settings
-        </a>
       </div>
     </header>
   )

@@ -7,7 +7,7 @@ import {
 } from '../api'
 import { CreditCard } from '../components/CastDetail'
 import { DetailDialog, type DialogView } from '../components/EpisodeList'
-import { HeaderSearch } from '../components/HeaderSearch'
+import { MainNav } from '../components/MainNav'
 
 interface SearchProps {
   navigate: (path: string) => void
@@ -63,41 +63,8 @@ function SearchHeader({
         <span className="brand-mark">t</span><span>traktio</span>
       </a>
       <div className="dashboard-actions">
+        <MainNav navigate={onNavigate} searchQuery={query} />
         {publicDashboard && <span className="profile-chip">Public dashboard</span>}
-        <HeaderSearch navigate={onNavigate} initialQuery={query} />
-        <a
-          className="dashboard-settings-link"
-          href="/catalog"
-          onClick={(event) => {
-            if (!onNavigate) return
-            event.preventDefault()
-            onNavigate('/catalog')
-          }}
-        >
-          Catalog
-        </a>
-        <a
-          className="dashboard-settings-link"
-          href="/calendar"
-          onClick={(event) => {
-            if (!onNavigate) return
-            event.preventDefault()
-            onNavigate('/calendar')
-          }}
-        >
-          Calendar
-        </a>
-        <a
-          className="dashboard-settings-link"
-          href="/configure"
-          onClick={(event) => {
-            if (!onNavigate) return
-            event.preventDefault()
-            onNavigate('/configure')
-          }}
-        >
-          Settings
-        </a>
       </div>
     </header>
   )

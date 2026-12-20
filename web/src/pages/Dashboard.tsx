@@ -6,7 +6,7 @@ import {
 } from '../api'
 import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, paginationPages, recentActivityArtwork } from '../dashboard'
 import { EpisodeList } from '../components/EpisodeList'
-import { HeaderSearch } from '../components/HeaderSearch'
+import { MainNav } from '../components/MainNav'
 import { MediaCard } from '../components/MediaCard'
 import { ProgressBar } from '../components/ProgressBar'
 
@@ -181,17 +181,8 @@ export function Dashboard({ navigate }: DashboardProps) {
           <span className="brand-mark">t</span><span>traktio</span>
         </a>
         <div className="dashboard-actions">
+          <MainNav navigate={navigate} active="dashboard" />
           {publicDashboard && <span className="profile-chip">Public dashboard</span>}
-          <HeaderSearch navigate={navigate} />
-          <a className="dashboard-settings-link" href="/catalog" onClick={(event) => { event.preventDefault(); navigate('/catalog') }}>
-            Catalog
-          </a>
-          <a className="dashboard-settings-link" href="/calendar" onClick={(event) => { event.preventDefault(); navigate('/calendar') }}>
-            Calendar
-          </a>
-          <a className="dashboard-settings-link" href="/configure" onClick={(event) => { event.preventDefault(); navigate('/configure') }}>
-            Settings
-          </a>
           <button
             className="text-button refresh-button"
             type="button"

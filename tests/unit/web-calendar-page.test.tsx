@@ -71,6 +71,8 @@ describe('CalendarView', () => {
     expect(html).toContain('>Catalog<')
     expect(html).toContain('role="search"')
     expect(html).toContain('aria-label="Search movies, series, and actors"')
+    expect(html).toContain('class="main-nav"')
+    expect(html).toMatch(/href="\/calendar"[^>]*aria-current="page"/)
     expect(html).toContain('Public dashboard')
     expect(html).toContain('December 2026')
     expect(html).toContain('aria-label="Previous month"')

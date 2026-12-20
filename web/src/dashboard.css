@@ -40,10 +40,8 @@
   transform: none;
 }
 
-.dashboard-actions { gap: clamp(12px, 2vw, 24px); }
+.dashboard-actions { gap: 14px; }
 .dashboard-page .profile-chip { padding: 0; border: 0; color: #ccc; font: 11px Inter, sans-serif; }
-.dashboard-page .dashboard-settings-link { color: #ddd; font-size: 12px; text-decoration: none; }
-.dashboard-page .dashboard-settings-link:hover { color: #fff; text-decoration: underline; }
 .dashboard-page .refresh-button { color: #ddd; font-size: 12px; }
 
 .dashboard-section {
@@ -384,7 +382,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   .dashboard-page .brand { font-size: 19px; }
   .dashboard-page .brand-mark { width: 25px; height: 25px; font-size: 17px; }
   .dashboard-actions { gap: 11px; }
-  .dashboard-page .dashboard-settings-link { font-size: 10px; }
+  .main-nav-link { font-size: 10px; }
   .dashboard-page .refresh-button { font-size: 10px; }
   .dashboard-section { padding: 0 17px 25px; }
   .dashboard-section:first-of-type { padding-top: 18px; }
@@ -471,13 +469,20 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .title-detail-body { position: relative; }
 
 .header-search { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.header-search-input { width: clamp(120px, 16vw, 200px); min-width: 0; height: 30px; padding: 0 9px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 3px; background: rgba(255, 255, 255, .05); color: #eee; font-size: 11px; }
+.header-search-input { width: clamp(110px, 14vw, 180px); min-width: 0; height: 28px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; background: rgba(255, 255, 255, .05); color: #eee; font-size: 11px; }
 .header-search-input::placeholder { color: #888; }
 .header-search-input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.header-search-button { height: 30px; padding: 0 9px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 3px; background: rgba(255, 255, 255, .09); color: #eee; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.header-search-button { height: 28px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; background: rgba(255, 255, 255, .09); color: #eee; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .header-search-button:hover:not(:disabled) { background: rgba(255, 255, 255, .17); color: #fff; }
 .header-search-button:disabled { opacity: .4; cursor: default; }
 .header-search-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.main-nav { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; background: rgba(255, 255, 255, .045); }
+.main-nav-link { padding: 6px 11px; border-radius: 999px; color: #cfcfcf; font-size: 12px; line-height: 1; text-decoration: none; white-space: nowrap; }
+.main-nav-link:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.main-nav-link[aria-current="page"] { background: rgba(255, 255, 255, .15); color: #fff; font-weight: 600; }
+.main-nav-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.main-nav .header-search { margin-left: 4px; }
 
 .search-section { padding-top: 22px; }
 .search-heading h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.9px; line-height: 1.05; }
@@ -499,7 +504,9 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 @media (max-width: 760px) {
   .dashboard-page .dashboard-topbar { flex-wrap: wrap; padding-block: 10px; row-gap: 10px; }
   .dashboard-page .dashboard-actions { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; gap: 10px 14px; }
-  .header-search { flex: 1 1 100%; order: -1; }
-  .header-search-input { flex: 1; width: auto; }
+  .main-nav { order: -1; flex: 1 1 100%; }
+  .main-nav .header-search { flex: 1; margin-left: 2px; }
+  .main-nav .header-search-input { flex: 1; width: auto; }
+  .main-nav-link { padding: 6px 8px; }
   .search-results-grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 12px 10px; }
 }

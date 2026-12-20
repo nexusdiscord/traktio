@@ -43,6 +43,8 @@ describe('CatalogView', () => {
     expect(html).toContain('Public dashboard')
     expect(html).toContain('role="search"')
     expect(html).toContain('aria-label="Search movies, series, and actors"')
+    expect(html).toContain('class="main-nav"')
+    expect(html).toMatch(/href="\/catalog"[^>]*aria-current="page"/)
     expect(html).toContain('<h1>Catalog</h1>')
     expect(html).toContain('2 titles')
     expect(html).toContain("Stremio Watchlist catalog")
