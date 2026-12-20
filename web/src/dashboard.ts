@@ -250,6 +250,17 @@ export function defaultSeasonKey<T extends SeasonEpisode>(groups: SeasonGroup<T>
   return selected?.key ?? groups[0]?.key ?? null
 }
 
+/** The explicitly selected season when it exists, otherwise the default one. */
+export function resolveActiveSeason<T extends SeasonEpisode>(
+  groups: SeasonGroup<T>[],
+  selectedKey: string | null,
+): SeasonGroup<T> | null {
+  return groups.find((group) => group.key === selectedKey)
+    ?? groups.find((group) => group.key === defaultSeasonKey(groups))
+    ?? groups[0]
+    ?? null
+}
+
 /**
  * "No watch history" and "nothing to continue" are different states: a user
  * can have watched things with nothing left mid-progress.

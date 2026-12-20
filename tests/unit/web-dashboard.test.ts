@@ -3,6 +3,7 @@ import {
   continueEmptyState,
   defaultSeasonKey,
   groupEpisodesBySeason,
+  resolveActiveSeason,
   historyArtwork,
   historyPoster,
   recentActivityArtwork,
@@ -243,5 +244,17 @@ describe('dashboard presentation helpers', () => {
       { season: 2, episode: 1, state: 'in_progress' as const, progress: 0 },
     ]))).toBe('season:2')
     expect(defaultSeasonKey([])).toBeNull()
+  })
+
+  it('resolveActiveSeason menghormati pilihan lalu fallback ke season default', () => {
+    const groups = groupEpisodesBySeason([
+      { season: 1, episode: 1 },
+      { season: 2, episode: 1, state: 'watched' as const, updatedAt: '2026-11-20T12:00:00.000Z' },
+    ])
+
+    expect(resolveActiveSeason(groups, 'season:1')?.key).toBe('season:1')
+    expect(resolveActiveSeason(groups, 'season:9')?.key).toBe('season:2')
+    expect(resolveActiveSeason(groups, null)?.key).toBe('season:2')
+    expect(resolveActiveSeason([], null)).toBeNull()
   })
 })

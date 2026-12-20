@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse } from '../api'
-import { defaultSeasonKey, formatSeriesStatus, groupEpisodesBySeason, progressPercent } from '../dashboard'
+import { formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
 import { CastDetail } from './CastDetail'
 import { CompanyDetail } from './CompanyDetail'
 import { ProgressBar } from './ProgressBar'
@@ -321,7 +321,7 @@ export function TitleDetail({
   const visibleCast = details?.cast.slice(0, visibleCastCount) ?? []
   const hasMoreCast = (details?.cast.length ?? 0) > visibleCastCount
   const seasons = groupEpisodesBySeason(data?.episodes ?? [])
-  const activeSeason = seasons.find((group) => group.key === selectedSeason)
+  const activeSeason = resolveActiveSeason(seasons, selectedSeason)
   const seasonTabsRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -330,9 +330,6 @@ export function TitleDetail({
     if (!container || !activeTab) return
     container.scrollLeft = activeTab.offsetLeft - container.clientWidth / 2 + activeTab.offsetWidth / 2
   }, [activeSeason?.key])
-    ?? seasons.find((group) => group.key === defaultSeasonKey(seasons))
-    ?? seasons[0]
-    ?? null
 
   return (
     <div className="title-detail">
