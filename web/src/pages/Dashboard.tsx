@@ -32,8 +32,6 @@ export function Dashboard({ navigate }: DashboardProps) {
   const [today, setToday] = useState('')
   const [selected, setSelected] = useState<SelectedTitle | null>(null)
   const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-  const [refreshRequest, setRefreshRequest] = useState(0)
   const [error, setError] = useState('')
   const recentSectionRef = useRef<HTMLElement>(null)
 
@@ -45,9 +43,8 @@ export function Dashboard({ navigate }: DashboardProps) {
 
   useEffect(() => {
     let active = true
-    const load = async (initial = false) => {
-      if (initial) setLoading(true)
-      else setRefreshing(true)
+    const load = async () => {
+      setLoading(true)
       try {
         const session = await api.getSession()
         if (session.passwordRequired && !session.unlocked) {
@@ -83,15 +80,14 @@ export function Dashboard({ navigate }: DashboardProps) {
       } finally {
         if (active) {
           setLoading(false)
-          setRefreshing(false)
         }
       }
     }
-    void load(refreshRequest === 0)
+    void load()
     return () => {
       active = false
     }
-  }, [navigate, refreshRequest])
+  }, [navigate])
 
   async function unlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -178,17 +174,6 @@ export function Dashboard({ navigate }: DashboardProps) {
     <main className="page-shell dashboard-page">
       <header className="topbar dashboard-topbar">
         <MainNav navigate={navigate} active="dashboard" />
-        <div className="dashboard-actions">
-          <button
-            className="text-button refresh-button"
-            type="button"
-            aria-label="Refresh all watch history"
-            onClick={() => setRefreshRequest((request) => request + 1)}
-            disabled={refreshing}
-          >
-            {refreshing ? 'Refreshing…' : 'Refresh'}
-          </button>
-        </div>
       </header>
 
       {error && <div className="dashboard-error" role="alert">{error}</div>}

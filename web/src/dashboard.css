@@ -46,7 +46,6 @@
 }
 
 .dashboard-page .dashboard-actions { grid-column: 3; justify-self: end; gap: 14px; }
-.dashboard-page .refresh-button { color: #ddd; font-size: 12px; }
 
 .dashboard-section {
   margin: 0;
@@ -386,7 +385,6 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   .dashboard-page .brand { font-size: 19px; }
   .dashboard-page .brand-mark { width: 25px; height: 25px; font-size: 17px; }
   .dashboard-actions { gap: 11px; }
-  .dashboard-page .refresh-button { font-size: 10px; }
   .dashboard-section { padding: 0 17px 25px; }
   .dashboard-section:first-of-type { padding-top: 18px; }
   .section-heading h2 { font-size: 19px; }
