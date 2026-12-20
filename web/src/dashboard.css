@@ -609,3 +609,5 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-watched-button:hover:not(:disabled) { border-color: rgba(255, 255, 255, .32); color: #fff; }
 .episode-watched-button:disabled { opacity: .5; cursor: default; }
 .episode-watched-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.detail-secondary-actions { display: grid; gap: 8px; margin-top: 8px; }
+.detail-secondary-actions .load-more-button { width: 100%; margin-top: 0; }

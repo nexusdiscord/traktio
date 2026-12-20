@@ -23,7 +23,7 @@ export function WatchedButton({
 }) {
   return (
     <button
-      className="text-button watched-button"
+      className="load-more-button watched-button"
       type="button"
       disabled={busy}
       onClick={() => onToggle?.()}
@@ -44,7 +44,7 @@ export function FollowButton({
 }) {
   return (
     <button
-      className="text-button follow-button"
+      className="load-more-button follow-button"
       type="button"
       disabled={busy}
       onClick={() => onToggle?.()}
@@ -513,7 +513,8 @@ export function TitleDetail({
     }
   }
 
-  async function openSimilar(title: SimilarTitle) {    if (!onOpenTitle || resolvingSimilarKey) return
+  async function openSimilar(title: SimilarTitle) {
+    if (!onOpenTitle || resolvingSimilarKey) return
     const key = `${title.mediaType}:${title.tmdbId}`
     setResolvingSimilarKey(key)
     setSimilarError('')
@@ -571,18 +572,20 @@ export function TitleDetail({
                 busy={watchlistBusy}
                 onToggle={() => void toggleWatchlist()}
               />
-              <WatchedButton
-                watched={data.item.watched}
-                busy={markBusy === 'title'}
-                onToggle={() => void toggleWatched(!data.item.watched)}
-              />
-              {type === 'series' && (
-                <FollowButton
-                  following={data.item.following ?? false}
-                  busy={followBusy}
-                  onToggle={() => void toggleFollow()}
+              <div className="detail-secondary-actions">
+                <WatchedButton
+                  watched={data.item.watched}
+                  busy={markBusy === 'title'}
+                  onToggle={() => void toggleWatched(!data.item.watched)}
                 />
-              )}
+                {type === 'series' && (
+                  <FollowButton
+                    following={data.item.following ?? false}
+                    busy={followBusy}
+                    onToggle={() => void toggleFollow()}
+                  />
+                )}
+              </div>
               {watchlistError && (
                 <p className="watchlist-error" role="alert">{watchlistError}</p>
               )}
