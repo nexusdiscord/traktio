@@ -102,4 +102,42 @@ describe('similar titles API', () => {
     expect(res.status).toBe(502)
     expect(res.body).toEqual({ error: 'Unable to load similar titles' })
   })
+
+  it('returns trailers for the requested title', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 42 }], tv_results: [] }))
+      .mockResolvedValueOnce(response({
+        results: [
+          { key: 'AAA', name: 'Official Trailer', site: 'YouTube', type: 'Trailer' },
+          { key: 'BBB', name: 'Clip', site: 'YouTube', type: 'Clip' },
+        ],
+      }))
+    stubGlobal('fetch', fetchMock)
+    const { agent } = await setup(true, 'key')
+
+    const res = await agent.get('/api/items/movie/tt1234567/trailers')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({
+      trailers: [{ key: 'AAA', name: 'Official Trailer', type: 'Trailer' }],
+    })
+  })
+
+  it('requires a session for trailers on a private dashboard', async () => {
+    const { app } = await setup(false, 'key')
+
+    const res = await request(app).get('/api/items/movie/tt1234567/trailers')
+
+    expect(res.status).toBe(403)
+  })
+
+  it('returns 502 for trailer failures', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ status_message: 'bad key' }, 401)))
+    const { agent } = await setup(true, 'key')
+
+    const res = await agent.get('/api/items/movie/tt1234567/trailers')
+
+    expect(res.status).toBe(502)
+    expect(res.body).toEqual({ error: 'Unable to load trailers' })
+  })
 })

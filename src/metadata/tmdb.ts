@@ -15,6 +15,7 @@ import type {
   SearchResults,
   SeriesStatus,
   TitleCredit,
+  TitleTrailer,
 } from './types'
 
 const IMDB_ID = /^tt\d+$/
@@ -651,6 +652,64 @@ export async function fetchTitleRecommendationsWithTmdb(
       if (titles.length === SIMILAR_LIMIT) break
     }
     return titles
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+const TRAILER_LIMIT = 6
+
+export async function fetchTitleTrailersWithTmdb(
+  mediaType: MediaType,
+  imdbId: string,
+  apiKey: string,
+  signal: AbortSignal,
+  logger?: Logger,
+): Promise<TitleTrailer[] | null> {
+  if ((mediaType !== 'movie' && mediaType !== 'series')
+    || !imdbId.trim()
+    || !apiKey.trim() || signal.aborted) return null
+
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(() => controller.abort(new Error('TMDB request timed out')), REQUEST_TIMEOUT_MS)
+
+  try {
+    const segment = mediaType === 'movie' ? 'movie' : 'tv'
+    const findUrl = apiUrl(`/find/${encodeURIComponent(imdbId)}`, apiKey)
+    findUrl.searchParams.set('external_source', 'imdb_id')
+    const found = await fetchJson(findUrl, controller.signal, imdbId, logger)
+    if (!isRecord(found.data)) return null
+
+    const matches = mediaType === 'movie' ? found.data.movie_results : found.data.tv_results
+    const first = Array.isArray(matches) ? matches[0] : null
+    const tmdbId = isRecord(first) ? positiveInteger(first.id) : null
+    if (tmdbId === null) return []
+
+    const result = await fetchJson(
+      apiUrl(`/${segment}/${tmdbId}/videos`, apiKey),
+      controller.signal,
+      `${mediaType}:${tmdbId}:videos`,
+      logger,
+    )
+    if (!isRecord(result.data) || !Array.isArray(result.data.results)) return null
+
+    const seen = new Set<string>()
+    const trailers: TitleTrailer[] = []
+    for (const entry of result.data.results) {
+      if (!isRecord(entry) || entry.site !== 'YouTube') continue
+      const type = nonEmptyString(entry.type)
+      if (type !== 'Trailer' && type !== 'Teaser') continue
+      const key = nonEmptyString(entry.key)
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      trailers.push({ key, name: nonEmptyString(entry.name) ?? type, type })
+      if (trailers.length === TRAILER_LIMIT) break
+    }
+    return trailers
   } finally {
     clearTimeout(timeout)
     signal.removeEventListener('abort', abort)

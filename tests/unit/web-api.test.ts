@@ -74,6 +74,21 @@ describe('web API client', () => {
     }))
   })
 
+  it('loads trailers for a title', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ trailers: [] }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.getTrailers('movie', 'tt1')
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/items/movie/tt1/trailers', expect.objectContaining({
+      credentials: 'same-origin',
+    }))
+  })
+
   it('logs out through the session endpoint', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

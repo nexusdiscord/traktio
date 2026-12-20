@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemCastMember, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, SimilarTitles, TitleDetail, WatchlistButton } from '../../web/src/components/EpisodeList'
+import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, SimilarTitles, TitleDetail, TrailerThumbnails, WatchlistButton } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -275,5 +275,22 @@ describe('SimilarTitles paging', () => {
     expect(html.match(/class="cast-credit-card"/g)).toHaveLength(6)
     expect(html).toContain('Load more')
     expect(html).not.toContain('Similar 7')
+  })
+})
+
+describe('TrailerThumbnails', () => {
+  it('renders small trailer links', () => {
+    const html = renderToStaticMarkup(
+      <TrailerThumbnails trailers={[{ key: 'AAA', name: 'Official Trailer', type: 'Trailer' }]} />,
+    )
+
+    expect(html).toContain('trailer-thumbs')
+    expect(html).toContain('https://img.youtube.com/vi/AAA/mqdefault.jpg')
+    expect(html).toContain('href="https://www.youtube.com/watch?v=AAA"')
+    expect(html).toContain('aria-label="Watch Official Trailer on YouTube"')
+  })
+
+  it('renders nothing without trailers', () => {
+    expect(renderToStaticMarkup(<TrailerThumbnails trailers={[]} />)).toBe('')
   })
 })

@@ -69,6 +69,12 @@ export interface PersonCredit extends TitleCredit {
   character: string | null
 }
 
+export interface TitleTrailer {
+  key: string
+  name: string
+  type: string
+}
+
 export interface SearchTitleResult {
   kind: 'title'
   type: MediaType

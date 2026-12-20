@@ -247,6 +247,12 @@ export interface SimilarTitle {
   rating: number | null
 }
 
+export interface TitleTrailer {
+  key: string
+  name: string
+  type: string
+}
+
 export interface SearchPersonResult {  kind: 'person'
   tmdbId: number
   name: string
@@ -407,6 +413,8 @@ export const api = {
     jsonRequest<ItemResponse>(`/api/items/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
   getSimilar: (type: 'movie' | 'series', id: string) =>
     jsonRequest<{ results: SimilarTitle[] }>(`/api/items/${type}/${encodeURIComponent(id)}/similar`),
+  getTrailers: (type: 'movie' | 'series', id: string) =>
+    jsonRequest<{ trailers: TitleTrailer[] }>(`/api/items/${type}/${encodeURIComponent(id)}/trailers`),
   getPerson: (id: number) =>
     jsonRequest<PersonResponse>(`/api/people/${id}`),
   getCompany: (id: number) =>

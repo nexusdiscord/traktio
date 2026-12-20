@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle } from '../api'
+import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle, type TitleTrailer } from '../api'
 import { formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
 import { CreditCard } from './CastDetail'
 import { ProgressBar } from './ProgressBar'
@@ -286,6 +286,33 @@ export function SimilarTitles({
   )
 }
 
+export function TrailerThumbnails({ trailers }: { trailers: TitleTrailer[] }) {
+  if (trailers.length === 0) return null
+  return (
+    <div className="trailer-thumbs" aria-label="Trailers">
+      {trailers.map((trailer) => (
+        <a
+          className="trailer-thumb"
+          key={trailer.key}
+          href={`https://www.youtube.com/watch?v=${trailer.key}`}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Watch ${trailer.name} on YouTube`}
+          title={trailer.name}
+        >
+          <img
+            src={`https://img.youtube.com/vi/${trailer.key}/mqdefault.jpg`}
+            alt=""
+            loading="lazy"
+            onError={(event) => { event.currentTarget.hidden = true }}
+          />
+          <span className="trailer-thumb-play" aria-hidden="true">▶</span>
+        </a>
+      ))}
+    </div>
+  )
+}
+
 export function TitleDetail({
   type,
   id,
@@ -313,6 +340,7 @@ export function TitleDetail({
   const [similar, setSimilar] = useState<SimilarTitle[]>([])
   const [similarError, setSimilarError] = useState('')
   const [resolvingSimilarKey, setResolvingSimilarKey] = useState<string | null>(null)
+  const [trailers, setTrailers] = useState<TitleTrailer[]>([])
   const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
   const [watchlistBusy, setWatchlistBusy] = useState(false)
   const [watchlistError, setWatchlistError] = useState('')
@@ -340,6 +368,15 @@ export function TitleDetail({
     api.getSimilar(type, id)
       .then((result) => { if (active) setSimilar(result.results) })
       .catch(() => { if (active) setSimilar([]) })
+    return () => { active = false }
+  }, [type, id])
+
+  useEffect(() => {
+    let active = true
+    setTrailers([])
+    api.getTrailers(type, id)
+      .then((result) => { if (active) setTrailers(result.trailers) })
+      .catch(() => { if (active) setTrailers([]) })
     return () => { active = false }
   }, [type, id])
 
@@ -448,6 +485,7 @@ export function TitleDetail({
               )}
               <ScoreList scores={data.item.scores} fallbackRating={data.item.rating} />
               {details?.overview && <p className="detail-overview">{details.overview}</p>}
+              <TrailerThumbnails trailers={trailers} />
               {details && (details.genres.length > 0 || details.runtime !== null || details.releaseDate !== null || details.directors.length > 0) && (
                 <dl className="detail-facts">
                   {details.genres.length > 0 && (

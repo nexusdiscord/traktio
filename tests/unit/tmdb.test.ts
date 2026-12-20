@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
 import type { MetaInfo } from '../../src/metadata/types'
-import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, fetchTitleRecommendationsWithTmdb, isActingRole } from '../../src/metadata/tmdb'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, fetchTitleRecommendationsWithTmdb, fetchTitleTrailersWithTmdb, isActingRole } from '../../src/metadata/tmdb'
 import { createMetadataFetcher } from '../../src/metadata/service'
 
 const originalFetch = globalThis.fetch
@@ -1148,5 +1148,48 @@ describe('TMDB similar titles', () => {
       .mockResolvedValueOnce(response({ tv_results: [{ id: 42 }] }))
       .mockResolvedValueOnce(response({ results: 'invalid' })))
     expect(await fetchTitleRecommendationsWithTmdb('series', 'tt1234567', 'key', new AbortController().signal)).toBeNull()
+  })
+})
+
+describe('TMDB title trailers', () => {
+  it('maps YouTube trailers and teasers', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 42 }], tv_results: [] }))
+      .mockResolvedValueOnce(response({
+        results: [
+          { id: 'a', key: 'AAA', name: 'Official Trailer', site: 'YouTube', type: 'Trailer' },
+          { id: 'b', key: 'BBB', name: 'Teaser', site: 'YouTube', type: 'Teaser' },
+          { id: 'c', key: 'CCC', name: 'Clip', site: 'YouTube', type: 'Clip' },
+          { id: 'd', key: 'DDD', name: 'Vimeo Trailer', site: 'Vimeo', type: 'Trailer' },
+          { id: 'e', key: 'AAA', name: 'Duplicate', site: 'YouTube', type: 'Trailer' },
+        ],
+      }))
+    stubGlobal('fetch', fetchMock)
+
+    const trailers = await fetchTitleTrailersWithTmdb('movie', 'tt1234567', 'secret', new AbortController().signal)
+    const videosUrl = new URL(String(fetchMock.mock.calls[1]?.[0]))
+
+    expect(videosUrl.pathname).toBe('/3/movie/42/videos')
+    expect(trailers).toEqual([
+      { key: 'AAA', name: 'Official Trailer', type: 'Trailer' },
+      { key: 'BBB', name: 'Teaser', type: 'Teaser' },
+    ])
+  })
+
+  it('returns an empty list when the IMDb id has no TMDB match', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ movie_results: [] })))
+
+    expect(await fetchTitleTrailersWithTmdb('movie', 'tt1234567', 'key', new AbortController().signal)).toEqual([])
+  })
+
+  it('returns null for invalid input or upstream failures', async () => {
+    const fetchMock = vi.fn()
+    stubGlobal('fetch', fetchMock)
+
+    expect(await fetchTitleTrailersWithTmdb('movie', '  ', 'key', new AbortController().signal)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ status_message: 'bad' }, 401)))
+    expect(await fetchTitleTrailersWithTmdb('series', 'tt1234567', 'key', new AbortController().signal)).toBeNull()
   })
 })
