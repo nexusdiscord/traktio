@@ -23,6 +23,13 @@ function positiveId(value: string | undefined): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
+export type PersonTab = 'directed' | 'filmography'
+
+export function parsePersonTab(search: string): PersonTab | null {
+  const tab = new URLSearchParams(search).get('tab')
+  return tab === 'directed' || tab === 'filmography' ? tab : null
+}
+
 export function parseRoute(pathname: string): Route {
   const main = MAIN_ROUTES[pathname]
   if (main) return main

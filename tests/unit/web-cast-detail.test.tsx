@@ -151,44 +151,44 @@ describe('CastDetailView', () => {
 })
 
 describe('CastDetail', () => {
-  it('shows directed works in their own section before the full filmography', () => {
-    const person = makePerson({
-      credits: [
-        {
-          tmdbId: 300, mediaType: 'movie', title: 'Directed Movie', year: '2020',
-          character: 'Director', posterUrl: null, rating: null,
-        },
-        {
-          tmdbId: 301, mediaType: 'series', title: 'Acted Show', year: '2021',
-          character: 'Lead', posterUrl: null, rating: null,
-        },
-      ],
-    })
+  const directedCredit = {
+    tmdbId: 300, mediaType: 'movie' as const, title: 'Directed Movie', year: '2020',
+    character: 'Director', posterUrl: null, rating: null,
+  }
+  const actedCredit = {
+    tmdbId: 301, mediaType: 'series' as const, title: 'Acted Show', year: '2021',
+    character: 'Lead', posterUrl: null, rating: null,
+  }
 
-    const html = renderToStaticMarkup(<CastDetailView person={person} />)
+  it('shows directed and acting credits as tabs, directed first', () => {
+    const html = renderToStaticMarkup(
+      <CastDetailView person={makePerson({ credits: [actedCredit, directedCredit] })} />,
+    )
 
-    expect(html).toContain('>Directed<')
+    expect(html).toContain('role="tablist"')
+    expect(html).toContain('>Directed')
+    expect(html).toContain('>Filmography')
+    expect(html).toMatch(/aria-selected="true"[^>]*>Directed|>Directed[\s\S]{0,80}aria-selected="true"/)
     expect(html).toContain('Directed Movie')
-    expect(html.indexOf('>Directed<')).toBeLessThan(html.indexOf('>Filmography<'))
-    const filmography = html.slice(html.indexOf('>Filmography<'))
-    expect(filmography).toContain('Acted Show')
-    expect(filmography).not.toContain('Directed Movie')
+    expect(html).not.toContain('Acted Show')
   })
 
-  it('hides the filmography when the person only has directed credits', () => {
-    const person = makePerson({
-      credits: [
-        {
-          tmdbId: 300, mediaType: 'movie', title: 'Directed Movie', year: '2020',
-          character: 'Director', posterUrl: null, rating: null,
-        },
-      ],
-    })
+  it('shows the filmography tab when requested', () => {
+    const html = renderToStaticMarkup(
+      <CastDetailView person={makePerson({ credits: [actedCredit, directedCredit] })} tab="filmography" />,
+    )
 
-    const html = renderToStaticMarkup(<CastDetailView person={person} />)
+    expect(html).toContain('Acted Show')
+    expect(html).not.toContain('Directed Movie')
+  })
 
-    expect(html).toContain('>Directed<')
-    expect(html).not.toContain('>Filmography<')
+  it('hides the tab bar when only one kind of credit exists', () => {
+    const onlyDirected = renderToStaticMarkup(
+      <CastDetailView person={makePerson({ credits: [directedCredit] })} />,
+    )
+
+    expect(onlyDirected).not.toContain('role="tablist"')
+    expect(onlyDirected).toContain('Directed Movie')
   })
 
   it('renders a back button and loading state before the person loads', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { parseRoute } from '../../web/src/routes'
+import { parsePersonTab, parseRoute } from '../../web/src/routes'
 
 describe('parseRoute', () => {
   it('maps the main pages', () => {
@@ -26,5 +26,12 @@ describe('parseRoute', () => {
     expect(parseRoute('/title/movie/')).toEqual({ kind: 'dashboard' })
     expect(parseRoute('/person/abc')).toEqual({ kind: 'dashboard' })
     expect(parseRoute('/company/0')).toEqual({ kind: 'dashboard' })
+  })
+
+  it('parses the person tab hint', () => {
+    expect(parsePersonTab('?tab=directed')).toBe('directed')
+    expect(parsePersonTab('?tab=filmography')).toBe('filmography')
+    expect(parsePersonTab('?tab=other')).toBeNull()
+    expect(parsePersonTab('')).toBeNull()
   })
 })

@@ -18,7 +18,7 @@ describe('detail pages', () => {
 
   it('renders the person page shell with a back control', () => {
     const html = renderToStaticMarkup(
-      <PersonPage id={42} navigate={() => undefined} back={() => undefined} />,
+      <PersonPage id={42} search="" navigate={() => undefined} back={() => undefined} />,
     )
 
     expect(html).toContain('class="main-nav"')

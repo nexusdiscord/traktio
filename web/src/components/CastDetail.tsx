@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type PersonCredit, type PersonInfo } from '../api'
+import type { PersonTab } from '../routes'
 import { LoadingState } from './LoadingState'
 import { RatingBadge } from './RatingBadge'
 
@@ -8,6 +9,7 @@ export const CREDIT_PAGE_SIZE = 12
 interface CastDetailProps {
   personId: number
   fallbackName?: string
+  initialTab?: PersonTab
   onBack: () => void
   onOpenTitle?: (type: 'movie' | 'series', id: string) => void
 }
@@ -19,6 +21,8 @@ interface CastDetailViewProps {
   onSelectCredit?: (credit: PersonCredit) => void
   resolvingCreditKey?: string | null
   creditError?: string
+  tab?: PersonTab
+  onTabChange?: (tab: PersonTab) => void
 }
 
 export interface CreditCardCredit {
@@ -93,11 +97,19 @@ export function CastDetailView({
   onSelectCredit,
   resolvingCreditKey,
   creditError,
+  tab = 'directed',
+  onTabChange,
 }: CastDetailViewProps) {
   const directedCredits = person.credits.filter((credit) => credit.character === 'Director')
   const otherCredits = person.credits.filter((credit) => credit.character !== 'Director')
   const visibleCredits = otherCredits.slice(0, visibleCreditCount)
   const hasMoreCredits = otherCredits.length > visibleCreditCount
+  const hasDirected = directedCredits.length > 0
+  const hasOther = otherCredits.length > 0
+  const showTabs = hasDirected && hasOther
+  const activeTab: PersonTab = tab === 'directed' && hasDirected
+    ? 'directed'
+    : hasOther ? 'filmography' : 'directed'
   const renderCredit = (credit: PersonCredit) => {
     const key = `${credit.mediaType}:${credit.tmdbId}`
     return (
@@ -135,21 +147,40 @@ export function CastDetailView({
           {person.biography && <p className="cast-detail-bio">{person.biography}</p>}
         </div>
       </div>
-      {directedCredits.length > 0 && (
-        <section className="detail-section cast-detail-credits">
-          <h3>Directed</h3>
-          <div className="cast-credit-grid">
-            {directedCredits.map(renderCredit)}
-          </div>
-        </section>
-      )}
-      {(person.credits.length === 0 || otherCredits.length > 0) && (
-        <section className="detail-section cast-detail-credits">
-          <h3>Filmography</h3>
-          {person.credits.length === 0 ? (
-            <p className="empty-inline">No credits are available for this person.</p>
-          ) : (
-            <>
+      <section className="detail-section cast-detail-credits">
+        {person.credits.length === 0 ? (
+          <p className="empty-inline">No credits are available for this person.</p>
+        ) : (
+          <>
+            {showTabs ? (
+              <div className="person-tabs" role="tablist" aria-label="Credits">
+                <button
+                  className="person-tab"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'directed'}
+                  onClick={() => onTabChange?.('directed')}
+                >
+                  Directed <span>{directedCredits.length}</span>
+                </button>
+                <button
+                  className="person-tab"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'filmography'}
+                  onClick={() => onTabChange?.('filmography')}
+                >
+                  Filmography <span>{otherCredits.length}</span>
+                </button>
+              </div>
+            ) : (
+              <h3>{hasDirected ? 'Directed' : 'Filmography'}</h3>
+            )}
+            {activeTab === 'directed' ? (
+              <div className="cast-credit-grid">
+                {directedCredits.map(renderCredit)}
+              </div>
+            ) : (
               <div className="cast-credit-grid">
                 {visibleCredits.map(renderCredit)}
                 {hasMoreCredits && onLoadMore && (
@@ -158,23 +189,28 @@ export function CastDetailView({
                   </button>
                 )}
               </div>
-              {creditError && <p className="form-error cast-credit-error" role="alert">{creditError}</p>}
-            </>
-          )}
-        </section>
-      )}
+            )}
+            {creditError && <p className="form-error cast-credit-error" role="alert">{creditError}</p>}
+          </>
+        )}
+      </section>
     </div>
   )
 }
 
-export function CastDetail({ personId, fallbackName, onBack, onOpenTitle }: CastDetailProps) {
+export function CastDetail({ personId, fallbackName, initialTab, onBack, onOpenTitle }: CastDetailProps) {
   const [data, setData] = useState<PersonInfo | null>(null)
   const [error, setError] = useState('')
+  const [tab, setTab] = useState<PersonTab>(initialTab ?? 'directed')
   const [visibleCreditCount, setVisibleCreditCount] = useState(CREDIT_PAGE_SIZE)
   const [resolvingCreditKey, setResolvingCreditKey] = useState<string | null>(null)
   const [creditError, setCreditError] = useState('')
   const resolveTokenRef = useRef(0)
   const resolvingRef = useRef(false)
+
+  useEffect(() => {
+    setTab(initialTab ?? 'directed')
+  }, [personId, initialTab])
 
   useEffect(() => {
     let active = true
@@ -233,6 +269,8 @@ export function CastDetail({ personId, fallbackName, onBack, onOpenTitle }: Cast
           onSelectCredit={onOpenTitle ? openCredit : undefined}
           resolvingCreditKey={resolvingCreditKey}
           creditError={creditError}
+          tab={tab}
+          onTabChange={setTab}
         />
       ) : error ? (
         <p className="form-error" role="alert">{error}</p>

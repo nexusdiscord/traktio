@@ -53,7 +53,9 @@ export default function App() {
   if (route.kind === 'title') {
     return <TitlePage type={route.type} id={route.id} navigate={navigate} back={back} />
   }
-  if (route.kind === 'person') return <PersonPage id={route.id} navigate={navigate} back={back} />
+  if (route.kind === 'person') {
+    return <PersonPage id={route.id} search={location.search} navigate={navigate} back={back} />
+  }
   if (route.kind === 'company') return <CompanyPage id={route.id} navigate={navigate} back={back} />
   return <Dashboard navigate={navigate} />
 }
