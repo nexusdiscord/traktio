@@ -33,6 +33,7 @@
   gap: 9px;
   font-size: 21px;
   letter-spacing: -.7px;
+  text-transform: uppercase;
 }
 
 .dashboard-page .brand-mark {
