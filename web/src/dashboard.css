@@ -16,6 +16,9 @@
   color: var(--ink);
 }
 
+.dashboard-page:not(.centered-state) { display: flex; flex-direction: column; }
+.dashboard-page:not(.centered-state) > .site-footer { margin-top: auto; }
+
 .dashboard-page .dashboard-topbar {
   position: sticky;
   top: 0;
