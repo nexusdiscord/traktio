@@ -140,13 +140,13 @@ export function CastDetailView({
                   />
                 )
               })}
+              {hasMoreCredits && onLoadMore && (
+                <button className="load-more-button load-more-credit" type="button" onClick={onLoadMore}>
+                  Load more
+                </button>
+              )}
             </div>
             {creditError && <p className="form-error cast-credit-error" role="alert">{creditError}</p>}
-            {hasMoreCredits && onLoadMore && (
-              <button className="load-more-button" type="button" onClick={onLoadMore}>
-                Load more
-              </button>
-            )}
           </>
         )}
       </section>
