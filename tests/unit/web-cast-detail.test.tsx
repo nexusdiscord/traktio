@@ -164,17 +164,28 @@ describe('CastDetail', () => {
     character: 'Creator', posterUrl: null, rating: null,
   }
 
-  it('shows directed and acting credits as tabs, directed first', () => {
+  it('shows directed, created, and acting credits as text tabs', () => {
     const html = renderToStaticMarkup(
       <CastDetailView person={makePerson({ credits: [actedCredit, directedCredit, createdCredit] })} />,
     )
 
     expect(html).toContain('role="tablist"')
     expect(html).toContain('>Directed')
+    expect(html).toContain('>Created')
     expect(html).toContain('>Filmography')
     expect(html).toMatch(/aria-selected="true"[^>]*>Directed|>Directed[\s\S]{0,80}aria-selected="true"/)
     expect(html).toContain('Directed Movie')
+    expect(html).not.toContain('Created Show')
+    expect(html).not.toContain('Acted Show')
+  })
+
+  it('switches to created credits', () => {
+    const html = renderToStaticMarkup(
+      <CastDetailView person={makePerson({ credits: [actedCredit, directedCredit, createdCredit] })} tab="created" />,
+    )
+
     expect(html).toContain('Created Show')
+    expect(html).not.toContain('Directed Movie')
     expect(html).not.toContain('Acted Show')
   })
 

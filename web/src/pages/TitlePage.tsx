@@ -18,6 +18,7 @@ export function TitlePage({ type, id, navigate, back }: TitlePageProps) {
         onBack={back}
         onSelectCast={(tmdbId) => navigate(`/person/${tmdbId}?tab=filmography`)}
         onSelectDirector={(tmdbId) => navigate(`/person/${tmdbId}?tab=directed`)}
+        onSelectCreator={(tmdbId) => navigate(`/person/${tmdbId}?tab=created`)}
         onSelectCompany={(tmdbId) => navigate(`/company/${tmdbId}`)}
       />
     </DetailPage>

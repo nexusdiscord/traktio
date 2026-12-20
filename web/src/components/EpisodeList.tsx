@@ -235,6 +235,7 @@ export function TitleDetail({
   onBack,
   onSelectCast,
   onSelectDirector,
+  onSelectCreator,
   onSelectCompany,
   idPrefix = 'root',
 }: {
@@ -243,6 +244,7 @@ export function TitleDetail({
   onBack?: () => void
   onSelectCast?: (tmdbId: number, name: string) => void
   onSelectDirector?: (tmdbId: number, name: string) => void
+  onSelectCreator?: (tmdbId: number, name: string) => void
   onSelectCompany?: (tmdbId: number, name: string) => void
   idPrefix?: string
 }) {
@@ -381,8 +383,13 @@ export function TitleDetail({
                   )}
                   {details.directors.length > 0 && (
                     <div>
-                      <dt>Directed by</dt>
-                      <dd><DirectorList directors={details.directors} onSelect={onSelectDirector ?? onSelectCast} /></dd>
+                      <dt>{type === 'series' ? 'Created by' : 'Directed by'}</dt>
+                      <dd>
+                        <DirectorList
+                          directors={details.directors}
+                          onSelect={type === 'series' ? onSelectCreator ?? onSelectCast : onSelectDirector ?? onSelectCast}
+                        />
+                      </dd>
                     </div>
                   )}
                 </dl>

@@ -90,8 +90,6 @@ export function CreditCard({
   return <article className="cast-credit-card">{content}</article>
 }
 
-const DIRECTING_JOBS = new Set(['Director', 'Creator'])
-
 export function CastDetailView({
   person,
   visibleCreditCount = CREDIT_PAGE_SIZE,
@@ -102,16 +100,23 @@ export function CastDetailView({
   tab = 'directed',
   onTabChange,
 }: CastDetailViewProps) {
-  const directedCredits = person.credits.filter((credit) => credit.character !== null && DIRECTING_JOBS.has(credit.character))
-  const otherCredits = person.credits.filter((credit) => credit.character === null || !DIRECTING_JOBS.has(credit.character))
+  const directedCredits = person.credits.filter((credit) => credit.character === 'Director')
+  const createdCredits = person.credits.filter((credit) => credit.character === 'Creator')
+  const otherCredits = person.credits.filter((credit) => credit.character !== 'Director' && credit.character !== 'Creator')
   const visibleCredits = otherCredits.slice(0, visibleCreditCount)
   const hasMoreCredits = otherCredits.length > visibleCreditCount
   const hasDirected = directedCredits.length > 0
+  const hasCreated = createdCredits.length > 0
   const hasOther = otherCredits.length > 0
-  const showTabs = hasDirected && hasOther
-  const activeTab: PersonTab = tab === 'directed' && hasDirected
-    ? 'directed'
-    : hasOther ? 'filmography' : 'directed'
+  const categories: Record<PersonTab, boolean> = {
+    directed: hasDirected,
+    created: hasCreated,
+    filmography: hasOther,
+  }
+  const tabCount = Object.values(categories).filter(Boolean).length
+  const activeTab: PersonTab = categories[tab]
+    ? tab
+    : hasDirected ? 'directed' : hasCreated ? 'created' : 'filmography'
   const renderCredit = (credit: PersonCredit) => {
     const key = `${credit.mediaType}:${credit.tmdbId}`
     return (
@@ -154,33 +159,52 @@ export function CastDetailView({
           <p className="empty-inline">No credits are available for this person.</p>
         ) : (
           <>
-            {showTabs ? (
+            {tabCount > 1 ? (
               <div className="person-tabs" role="tablist" aria-label="Credits">
-                <button
-                  className="person-tab"
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'directed'}
-                  onClick={() => onTabChange?.('directed')}
-                >
-                  Directed <span>{directedCredits.length}</span>
-                </button>
-                <button
-                  className="person-tab"
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'filmography'}
-                  onClick={() => onTabChange?.('filmography')}
-                >
-                  Filmography <span>{otherCredits.length}</span>
-                </button>
+                {hasDirected && (
+                  <button
+                    className="person-tab"
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'directed'}
+                    onClick={() => onTabChange?.('directed')}
+                  >
+                    Directed <span>{directedCredits.length}</span>
+                  </button>
+                )}
+                {hasCreated && (
+                  <button
+                    className="person-tab"
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'created'}
+                    onClick={() => onTabChange?.('created')}
+                  >
+                    Created <span>{createdCredits.length}</span>
+                  </button>
+                )}
+                {hasOther && (
+                  <button
+                    className="person-tab"
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'filmography'}
+                    onClick={() => onTabChange?.('filmography')}
+                  >
+                    Filmography <span>{otherCredits.length}</span>
+                  </button>
+                )}
               </div>
             ) : (
-              <h3>{hasDirected ? 'Directed' : 'Filmography'}</h3>
+              <h3>{hasDirected ? 'Directed' : hasCreated ? 'Created' : 'Filmography'}</h3>
             )}
             {activeTab === 'directed' ? (
               <div className="cast-credit-grid">
                 {directedCredits.map(renderCredit)}
+              </div>
+            ) : activeTab === 'created' ? (
+              <div className="cast-credit-grid">
+                {createdCredits.map(renderCredit)}
               </div>
             ) : (
               <div className="cast-credit-grid">

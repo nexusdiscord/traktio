@@ -30,6 +30,7 @@ describe('parseRoute', () => {
 
   it('parses the person tab hint', () => {
     expect(parsePersonTab('?tab=directed')).toBe('directed')
+    expect(parsePersonTab('?tab=created')).toBe('created')
     expect(parsePersonTab('?tab=filmography')).toBe('filmography')
     expect(parsePersonTab('?tab=other')).toBeNull()
     expect(parsePersonTab('')).toBeNull()
