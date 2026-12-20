@@ -159,10 +159,14 @@ describe('CastDetail', () => {
     tmdbId: 301, mediaType: 'series' as const, title: 'Acted Show', year: '2021',
     character: 'Lead', posterUrl: null, rating: null,
   }
+  const createdCredit = {
+    tmdbId: 302, mediaType: 'series' as const, title: 'Created Show', year: '2019',
+    character: 'Creator', posterUrl: null, rating: null,
+  }
 
   it('shows directed and acting credits as tabs, directed first', () => {
     const html = renderToStaticMarkup(
-      <CastDetailView person={makePerson({ credits: [actedCredit, directedCredit] })} />,
+      <CastDetailView person={makePerson({ credits: [actedCredit, directedCredit, createdCredit] })} />,
     )
 
     expect(html).toContain('role="tablist"')
@@ -170,6 +174,7 @@ describe('CastDetail', () => {
     expect(html).toContain('>Filmography')
     expect(html).toMatch(/aria-selected="true"[^>]*>Directed|>Directed[\s\S]{0,80}aria-selected="true"/)
     expect(html).toContain('Directed Movie')
+    expect(html).toContain('Created Show')
     expect(html).not.toContain('Acted Show')
   })
 

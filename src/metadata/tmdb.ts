@@ -484,7 +484,10 @@ function personCredits(value: unknown): PersonCredit[] {  if (!isRecord(value)) 
     }
   }
   add(value.cast, (entry) => isActingRole(nonEmptyString(entry.character)) ? null : undefined)
-  add(value.crew, (entry) => nonEmptyString(entry.job) === 'Director' ? 'Director' : undefined)
+  add(value.crew, (entry) => {
+    const job = nonEmptyString(entry.job)
+    return job === 'Director' || job === 'Creator' ? job : undefined
+  })
   return sortCreditEntries(result).map((entry) => ({
     ...toTitleCredit(entry),
     character: entry.character,

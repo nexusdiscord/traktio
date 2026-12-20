@@ -608,6 +608,10 @@ describe('TMDB person lookup', () => {
             release_date: '2019-01-01', popularity: 1,
           },
           {
+            id: 500, media_type: 'tv', name: 'Created Show', job: 'Creator',
+            first_air_date: '2018-01-01', popularity: 1,
+          },
+          {
             id: 101, media_type: 'tv', name: 'New Show Duplicate Crew', job: 'Creator',
             first_air_date: '2022-02-02', popularity: 99,
           },
@@ -653,6 +657,15 @@ describe('TMDB person lookup', () => {
           title: 'Tie B',
           year: '2022',
           character: 'Role B',
+          posterUrl: null,
+          rating: null,
+        },
+        {
+          tmdbId: 500,
+          mediaType: 'series',
+          title: 'Created Show',
+          year: '2018',
+          character: 'Creator',
           posterUrl: null,
           rating: null,
         },

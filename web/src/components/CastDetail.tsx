@@ -90,6 +90,8 @@ export function CreditCard({
   return <article className="cast-credit-card">{content}</article>
 }
 
+const DIRECTING_JOBS = new Set(['Director', 'Creator'])
+
 export function CastDetailView({
   person,
   visibleCreditCount = CREDIT_PAGE_SIZE,
@@ -100,8 +102,8 @@ export function CastDetailView({
   tab = 'directed',
   onTabChange,
 }: CastDetailViewProps) {
-  const directedCredits = person.credits.filter((credit) => credit.character === 'Director')
-  const otherCredits = person.credits.filter((credit) => credit.character !== 'Director')
+  const directedCredits = person.credits.filter((credit) => credit.character !== null && DIRECTING_JOBS.has(credit.character))
+  const otherCredits = person.credits.filter((credit) => credit.character === null || !DIRECTING_JOBS.has(credit.character))
   const visibleCredits = otherCredits.slice(0, visibleCreditCount)
   const hasMoreCredits = otherCredits.length > visibleCreditCount
   const hasDirected = directedCredits.length > 0
