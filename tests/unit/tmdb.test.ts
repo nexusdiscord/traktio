@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
 import type { MetaInfo } from '../../src/metadata/types'
-import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, fetchTitleRecommendationsWithTmdb, fetchTitleTrailersWithTmdb, isActingRole } from '../../src/metadata/tmdb'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, fetchTitleRecommendationsWithTmdb, fetchTitleTrailersWithTmdb, fetchTmdbIdByImdbId, isActingRole } from '../../src/metadata/tmdb'
 import { createMetadataFetcher } from '../../src/metadata/service'
 
 const originalFetch = globalThis.fetch
@@ -1191,5 +1191,27 @@ describe('TMDB title trailers', () => {
 
     stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ status_message: 'bad' }, 401)))
     expect(await fetchTitleTrailersWithTmdb('series', 'tt1234567', 'key', new AbortController().signal)).toBeNull()
+  })
+})
+
+describe('TMDB id lookup', () => {
+  it('finds a TMDB id from an IMDb id', async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(response({ movie_results: [{ id: 42 }], tv_results: [{ id: 43 }] })))
+    stubGlobal('fetch', fetchMock)
+
+    expect(await fetchTmdbIdByImdbId('movie', 'tt1234567', 'secret', new AbortController().signal)).toBe(42)
+    expect(await fetchTmdbIdByImdbId('series', 'tt1234567', 'secret', new AbortController().signal)).toBe(43)
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]))
+    expect(url.pathname).toBe('/3/find/tt1234567')
+    expect(url.searchParams.get('external_source')).toBe('imdb_id')
+  })
+
+  it('returns null for invalid input', async () => {
+    const fetchMock = vi.fn()
+    stubGlobal('fetch', fetchMock)
+
+    expect(await fetchTmdbIdByImdbId('movie', '  ', 'key', new AbortController().signal)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

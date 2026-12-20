@@ -604,6 +604,37 @@ export async function fetchTitleImdbIdWithTmdb(
 
 const SIMILAR_LIMIT = 12
 
+export async function fetchTmdbIdByImdbId(
+  mediaType: MediaType,
+  imdbId: string,
+  apiKey: string,
+  signal: AbortSignal,
+  logger?: Logger,
+): Promise<number | null> {
+  if ((mediaType !== 'movie' && mediaType !== 'series')
+    || !imdbId.trim()
+    || !apiKey.trim() || signal.aborted) return null
+
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(() => controller.abort(new Error('TMDB request timed out')), REQUEST_TIMEOUT_MS)
+
+  try {
+    const findUrl = apiUrl(`/find/${encodeURIComponent(imdbId)}`, apiKey)
+    findUrl.searchParams.set('external_source', 'imdb_id')
+    const found = await fetchJson(findUrl, controller.signal, imdbId, logger)
+    if (!isRecord(found.data)) return null
+    const matches = mediaType === 'movie' ? found.data.movie_results : found.data.tv_results
+    const first = Array.isArray(matches) ? matches[0] : null
+    return isRecord(first) ? positiveInteger(first.id) : null
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
 export async function fetchTitleRecommendationsWithTmdb(
   mediaType: MediaType,
   imdbId: string,

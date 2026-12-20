@@ -8,6 +8,8 @@ import { getEffectiveMdblistApiKey, getEffectiveTmdbApiKey, isTraktAutoSyncEnabl
 import { createMonotonicClock } from './domain/clock'
 import { createLogger } from './logger'
 import { createMetadataFetcher, createMetadataService } from './metadata/service'
+import { fetchTmdbIdByImdbId } from './metadata/tmdb'
+import { backfillItemTmdbIds } from './domain/tmdbBackfill'
 import { startEventRetention } from './retention'
 import { createTraktClient } from './trakt/client'
 import { TraktSyncService, startTraktSyncScheduler } from './trakt/sync'
@@ -85,6 +87,20 @@ export async function startServer() {
   })
 
   const retention = startEventRetention(db, logger)
+  const backfillAbort = new AbortController()
+  const tmdbApiKey = getEffectiveTmdbApiKey(db, config.tmdbApiKey)
+  if (tmdbApiKey) {
+    void backfillItemTmdbIds({
+      db,
+      logger,
+      resolve: (type, metaId) =>
+        fetchTmdbIdByImdbId(type, metaId, tmdbApiKey, backfillAbort.signal, logger),
+    })
+      .then((count) => {
+        if (count > 0) logger.info('backfilled TMDB ids', { count })
+      })
+      .catch(() => undefined)
+  }
   const traktScheduler = traktSync
     ? startTraktSyncScheduler(traktSync, logger, () => isTraktAutoSyncEnabled(db))
     : null
@@ -93,6 +109,7 @@ export async function startServer() {
     if (closed) return
     closed = true
     retention.stop()
+    backfillAbort.abort()
     traktScheduler?.stop()
     try {
       await server.stop()
