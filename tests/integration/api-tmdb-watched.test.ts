@@ -78,6 +78,46 @@ describe('watched annotations on TMDB covers', () => {
     expect(byId[99]).toBeUndefined()
   })
 
+  it('backfills the TMDB mapping from an exact title and year match', async () => {
+    const { db, agent } = await setup()
+    upsertItem(db, {
+      metaId: 'tt2',
+      type: 'movie',
+      name: 'Legacy Title',
+      poster: null,
+      background: null,
+      releaseInfo: '2022-05-01',
+      videos: null,
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    })
+    upsertProgress(db, {
+      tokenId: 1,
+      videoId: 'tt2',
+      metaId: 'tt2',
+      type: 'movie',
+      season: null,
+      episode: null,
+      episodeTitle: null,
+      positionMs: 0,
+      durationMs: 0,
+      state: 'watched',
+      updatedAt: '2026-12-02T00:00:00.000Z',
+    })
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({
+      page: 1,
+      total_pages: 1,
+      total_results: 1,
+      results: [
+        { media_type: 'movie', id: 77, title: 'Legacy Title', release_date: '2022-05-01' },
+      ],
+    })))
+
+    const res = await agent.get('/api/search?q=legacy')
+
+    expect(res.body.results[0].watched).toBe(true)
+    expect(db.query("SELECT tmdb_id FROM items WHERE meta_id = 'tt2'").get()).toEqual({ tmdb_id: 77 })
+  })
+
   it('marks matched person credits as watched', async () => {
     stubGlobal('fetch', vi.fn().mockResolvedValue(response({
       id: 525,

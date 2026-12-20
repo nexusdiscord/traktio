@@ -1,13 +1,30 @@
 import type { Database } from 'bun:sqlite'
 import { isMetaCompleted } from '../db/watchlist'
 
+export interface TmdbCandidate {
+  tmdbId: number
+  title: string
+  year: string | null
+}
+
 /**
  * TMDB ids of titles in this library that are fully watched.
- * Series count as watched only when every known episode is watched.
+ * Matches by stored tmdb_id, backfilling it from an exact title + year match
+ * for cached items that predate the mapping.
  */
-export function completedTmdbIds(db: Database, tokenId: number, tmdbIds: number[]): Set<number> {
-  const ids = [...new Set(tmdbIds.filter((id) => Number.isSafeInteger(id) && id > 0))]
-  if (ids.length === 0) return new Set()
+export function completedTmdbIds(
+  db: Database,
+  tokenId: number,
+  candidates: TmdbCandidate[],
+): Set<number> {
+  const unique = new Map<number, TmdbCandidate>()
+  for (const candidate of candidates) {
+    if (!Number.isSafeInteger(candidate.tmdbId) || candidate.tmdbId <= 0) continue
+    if (!unique.has(candidate.tmdbId)) unique.set(candidate.tmdbId, candidate)
+  }
+  if (unique.size === 0) return new Set()
+
+  const ids = [...unique.keys()]
   const placeholders = ids.map(() => '?').join(', ')
   const rows = db.query(`SELECT meta_id, type, tmdb_id FROM items WHERE tmdb_id IN (${placeholders})`)
     .all(...ids) as Array<{ meta_id: string; type: 'movie' | 'series'; tmdb_id: number }>
@@ -15,6 +32,20 @@ export function completedTmdbIds(db: Database, tokenId: number, tmdbIds: number[
   const completed = new Set<number>()
   for (const row of rows) {
     if (isMetaCompleted(db, tokenId, row.type, row.meta_id)) completed.add(row.tmdb_id)
+  }
+
+  const mapped = new Set(rows.map((row) => row.tmdb_id))
+  for (const candidate of unique.values()) {
+    if (mapped.has(candidate.tmdbId) || !candidate.year) continue
+    const matches = db.query(`
+      SELECT meta_id, type FROM items
+      WHERE tmdb_id IS NULL AND lower(name) = lower(?) AND release_info LIKE ?
+    `).all(candidate.title, `${candidate.year}%`) as Array<{ meta_id: string; type: 'movie' | 'series' }>
+    if (matches.length !== 1) continue
+    const match = matches[0]!
+    db.query('UPDATE items SET tmdb_id = ? WHERE meta_id = ?').run(candidate.tmdbId, match.meta_id)
+    mapped.add(candidate.tmdbId)
+    if (isMetaCompleted(db, tokenId, match.type, match.meta_id)) completed.add(candidate.tmdbId)
   }
   return completed
 }

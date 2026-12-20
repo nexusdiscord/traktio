@@ -378,7 +378,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const completedIds = completedTmdbIds(
       deps.db,
       getPrimaryTrackingId(deps.db),
-      results.results.flatMap((result) => result.kind === 'title' ? [result.tmdbId] : []),
+      results.results.flatMap((result) => result.kind === 'title'
+        ? [{ tmdbId: result.tmdbId, title: result.title, year: result.year }]
+        : []),
     )
     return c.json({
       query: parsed.data.q,
@@ -651,7 +653,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const completedIds = completedTmdbIds(
       deps.db,
       getPrimaryTrackingId(deps.db),
-      results.map((title) => title.tmdbId),
+      results.map((title) => ({ tmdbId: title.tmdbId, title: title.title, year: title.year })),
     )
     return c.json({
       results: results.map((title) => completedIds.has(title.tmdbId)
@@ -884,7 +886,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const completedIds = completedTmdbIds(
       deps.db,
       getPrimaryTrackingId(deps.db),
-      person.credits.map((credit) => credit.tmdbId),
+      person.credits.map((credit) => ({ tmdbId: credit.tmdbId, title: credit.title, year: credit.year })),
     )
     return c.json({
       person: {
@@ -916,7 +918,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const completedIds = completedTmdbIds(
       deps.db,
       getPrimaryTrackingId(deps.db),
-      company.credits.map((credit) => credit.tmdbId),
+      company.credits.map((credit) => ({ tmdbId: credit.tmdbId, title: credit.title, year: credit.year })),
     )
     return c.json({
       company: {
