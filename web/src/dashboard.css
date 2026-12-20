@@ -601,3 +601,4 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .trailer-thumb-play { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(0deg, rgba(0, 0, 0, .45), transparent 60%); color: #fff; font-size: 18px; text-shadow: 0 2px 8px rgba(0, 0, 0, .8); }
 .trailer-thumb:hover { border-color: rgba(255, 255, 255, .35); }
 .trailer-thumb:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.similar-grid .cast-credit-type { display: none; }
