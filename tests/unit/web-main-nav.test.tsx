@@ -38,6 +38,7 @@ describe('MainNav', () => {
     expect(nav).toContain('class="brand main-nav-brand"')
     expect(nav).toContain('href="/"')
     expect(nav).toContain('traktio')
+    expect(nav).not.toContain('brand-mark')
     expect(nav).toMatch(/href="\/"[^>]*aria-current="page"/)
   })
 })
