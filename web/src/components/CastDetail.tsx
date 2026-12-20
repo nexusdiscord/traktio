@@ -3,6 +3,7 @@ import { api, type PersonCredit, type PersonInfo } from '../api'
 import type { PersonTab } from '../routes'
 import { LoadingState } from './LoadingState'
 import { RatingBadge } from './RatingBadge'
+import { Toast } from './Toast'
 
 export const CREDIT_PAGE_SIZE = 12
 
@@ -21,6 +22,7 @@ interface CastDetailViewProps {
   onSelectCredit?: (credit: PersonCredit) => void
   resolvingCreditKey?: string | null
   creditError?: string
+  onDismissCreditError?: () => void
   tab?: PersonTab
   onTabChange?: (tab: PersonTab) => void
 }
@@ -97,6 +99,7 @@ export function CastDetailView({
   onSelectCredit,
   resolvingCreditKey,
   creditError,
+  onDismissCreditError,
   tab = 'directed',
   onTabChange,
 }: CastDetailViewProps) {
@@ -216,7 +219,7 @@ export function CastDetailView({
                 )}
               </div>
             )}
-            {creditError && <p className="form-error cast-credit-error" role="alert">{creditError}</p>}
+            <Toast message={creditError} onClose={onDismissCreditError} />
           </>
         )}
       </section>
@@ -295,6 +298,7 @@ export function CastDetail({ personId, fallbackName, initialTab, onBack, onOpenT
           onSelectCredit={onOpenTitle ? openCredit : undefined}
           resolvingCreditKey={resolvingCreditKey}
           creditError={creditError}
+          onDismissCreditError={() => setCreditError('')}
           tab={tab}
           onTabChange={setTab}
         />

@@ -8,6 +8,7 @@ import {
 import { CreditCard } from '../components/CastDetail'
 import { MainNav } from '../components/MainNav'
 import { LoadingState } from '../components/LoadingState'
+import { Toast } from '../components/Toast'
 
 interface SearchProps {
   navigate: (path: string) => void
@@ -108,6 +109,7 @@ export interface SearchViewProps {
   loadingMore?: boolean
   error?: string
   actionError?: string
+  onDismissActionError?: () => void
   filter?: SearchFilter
   resolvingKey?: string | null
   onNavigate?: (path: string) => void
@@ -126,6 +128,7 @@ export function SearchView({
   loadingMore = false,
   error = '',
   actionError = '',
+  onDismissActionError,
   filter = 'all',
   resolvingKey = null,
   onNavigate,
@@ -208,9 +211,7 @@ export function SearchView({
               ))}
             </div>
 
-            {actionError && (
-              <p className="form-error search-action-error" role="alert">{actionError}</p>
-            )}
+            <Toast message={actionError} onClose={onDismissActionError} />
 
             {filtered.length === 0 ? (
               <div className="recent-empty">
@@ -455,6 +456,7 @@ export function Search({ navigate, search }: SearchProps) {
         loadingMore={loadingMore}
         error={error}
         actionError={actionError}
+        onDismissActionError={() => setActionError('')}
         filter={filter}
         resolvingKey={resolvingKey}
         onNavigate={navigate}

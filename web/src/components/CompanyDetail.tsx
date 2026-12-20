@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type CompanyInfo } from '../api'
 import { CREDIT_PAGE_SIZE, CreditCard } from './CastDetail'
 import { LoadingState } from './LoadingState'
+import { Toast } from './Toast'
 
 interface CompanyDetailProps {
   companyId: number
@@ -17,6 +18,7 @@ interface CompanyDetailViewProps {
   onSelectCredit?: (credit: CompanyInfo['credits'][number]) => void
   resolvingCreditKey?: string | null
   creditError?: string
+  onDismissCreditError?: () => void
 }
 
 export function CompanyDetailView({
@@ -26,6 +28,7 @@ export function CompanyDetailView({
   onSelectCredit,
   resolvingCreditKey,
   creditError,
+  onDismissCreditError,
 }: CompanyDetailViewProps) {
   const visibleCredits = company.credits.slice(0, visibleCreditCount)
   const hasMoreCredits = company.credits.length > visibleCreditCount
@@ -89,7 +92,7 @@ export function CompanyDetailView({
                 </button>
               )}
             </div>
-            {creditError && <p className="form-error cast-credit-error" role="alert">{creditError}</p>}
+            <Toast message={creditError} onClose={onDismissCreditError} />
           </>
         )}
       </section>
@@ -163,6 +166,7 @@ export function CompanyDetail({ companyId, fallbackName, onBack, onOpenTitle }: 
           onSelectCredit={onOpenTitle ? openCredit : undefined}
           resolvingCreditKey={resolvingCreditKey}
           creditError={creditError}
+          onDismissCreditError={() => setCreditError('')}
         />
       ) : error ? (
         <p className="form-error" role="alert">{error}</p>
