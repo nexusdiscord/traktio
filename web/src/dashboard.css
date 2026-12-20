@@ -550,14 +550,19 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   padding-top: 18px;
   background:
     radial-gradient(ellipse at 18% 0%, rgba(255, 255, 255, .05), transparent 42rem),
-    radial-gradient(ellipse at 82% 4%, rgba(255, 255, 255, .035), transparent 38rem);
+    radial-gradient(ellipse at 82% 4%, rgba(255, 255, 255, .035), transparent 38rem),
+    linear-gradient(180deg, #0d0d0d 0%, #080808 55%);
 }
 .detail-page .title-detail-art {
-  inset: -18px calc(-1 * clamp(22px, 5vw, 76px)) auto;
-  height: 380px;
+  inset: -18px calc(-1 * clamp(22px, 5vw, 76px)) 0;
+  height: auto;
   border-radius: 0;
-  opacity: .35;
+  opacity: .38;
+}
+.detail-page .title-detail-art img {
+  height: 72vh;
+  object-position: center 18%;
 }
 .detail-page .title-detail-art::after {
-  background: linear-gradient(180deg, rgba(8, 8, 8, .12) 30%, #080808 96%);
+  background: linear-gradient(180deg, rgba(8, 8, 8, .05) 0%, rgba(8, 8, 8, .5) 32%, rgba(8, 8, 8, .88) 62%, #080808 100%);
 }
