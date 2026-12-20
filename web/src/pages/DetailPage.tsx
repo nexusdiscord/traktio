@@ -8,7 +8,7 @@ interface DetailPageProps {
 
 export function DetailPage({ navigate, children }: DetailPageProps) {
   return (
-    <main className="page-shell dashboard-page">
+    <main className="page-shell dashboard-page detail-shell">
       <header className="topbar dashboard-topbar">
         <MainNav navigate={navigate} />
       </header>
