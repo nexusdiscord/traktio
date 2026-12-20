@@ -65,6 +65,7 @@
 .configure-page .button:focus-visible, .configure-page .text-link:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .configure-page .configure-logout { color: #bbb; font-size: 12px; }
 .configure-page .configure-logout:hover:not(:disabled) { color: #fff; }
+.configure-account-actions { display: flex; justify-content: flex-end; max-width: 720px; margin-top: 14px; }
 
 .configure-page .form-error {
   max-width: 700px;

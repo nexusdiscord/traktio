@@ -260,13 +260,6 @@ export function Configure({ navigate }: ConfigureProps) {
     <main className="page-shell dashboard-page configure-page">
       <header className="topbar dashboard-topbar">
         <MainNav navigate={navigate} active="settings" />
-        {traktUnlocked && (
-          <div className="dashboard-actions">
-            <button className="text-button configure-logout" type="button" onClick={() => void logout()} disabled={loggingOut}>
-              {loggingOut ? 'Logging out…' : 'Log out'}
-            </button>
-          </div>
-        )}
       </header>
       <section className="configure-success">
         <div className="success-heading">
@@ -493,6 +486,13 @@ export function Configure({ navigate }: ConfigureProps) {
           </div>
         </section>
         </>)}
+        {traktUnlocked && (
+          <div className="configure-account-actions">
+            <button className="text-button configure-logout" type="button" onClick={() => void logout()} disabled={loggingOut}>
+              {loggingOut ? 'Logging out…' : 'Log out'}
+            </button>
+          </div>
+        )}
       </section>
       <footer className="site-footer"><span>Traktio tracking settings</span><span>Keep your owner password private.</span></footer>
     </main>
