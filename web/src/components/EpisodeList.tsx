@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse } from '../api'
+import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle } from '../api'
 import { formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
+import { CreditCard } from './CastDetail'
 import { ProgressBar } from './ProgressBar'
 import { LoadingState } from './LoadingState'
 import { RatingBadge } from './RatingBadge'
 import { ScoreList } from './ScoreList'
 import { ScrollRail } from './ScrollRail'
 import { SeasonRatingChart } from './SeasonRatingChart'
+import { Toast } from './Toast'
 
 const CAST_PAGE_SIZE = 6
 
@@ -229,6 +231,43 @@ export function WatchlistButton({
   )
 }
 
+export function SimilarTitles({
+  titles,
+  onSelect,
+  resolvingKey = null,
+  error = '',
+  onDismissError,
+}: {
+  titles: SimilarTitle[]
+  onSelect?: (title: SimilarTitle) => void
+  resolvingKey?: string | null
+  error?: string
+  onDismissError?: () => void
+}) {
+  if (titles.length === 0 && !error) return null
+  return (
+    <section className="detail-section similar-section">
+      <h3>More like this</h3>
+      {titles.length > 0 && (
+        <div className="cast-credit-grid">
+          {titles.map((title) => {
+            const key = `${title.mediaType}:${title.tmdbId}`
+            return (
+              <CreditCard
+                credit={title}
+                key={key}
+                onSelect={onSelect ? () => onSelect(title) : undefined}
+                disabled={resolvingKey === key}
+              />
+            )
+          })}
+        </div>
+      )}
+      <Toast message={error} onClose={onDismissError} />
+    </section>
+  )
+}
+
 export function TitleDetail({
   type,
   id,
@@ -237,6 +276,7 @@ export function TitleDetail({
   onSelectDirector,
   onSelectCreator,
   onSelectCompany,
+  onOpenTitle,
   idPrefix = 'root',
 }: {
   type: 'movie' | 'series'
@@ -246,11 +286,15 @@ export function TitleDetail({
   onSelectDirector?: (tmdbId: number, name: string) => void
   onSelectCreator?: (tmdbId: number, name: string) => void
   onSelectCompany?: (tmdbId: number, name: string) => void
+  onOpenTitle?: (type: 'movie' | 'series', id: string) => void
   idPrefix?: string
 }) {
   const [data, setData] = useState<ItemResponse | null>(null)
   const [error, setError] = useState('')
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null)
+  const [similar, setSimilar] = useState<SimilarTitle[]>([])
+  const [similarError, setSimilarError] = useState('')
+  const [resolvingSimilarKey, setResolvingSimilarKey] = useState<string | null>(null)
   const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
   const [watchlistBusy, setWatchlistBusy] = useState(false)
   const [watchlistError, setWatchlistError] = useState('')
@@ -269,6 +313,16 @@ export function TitleDetail({
 
   useEffect(() => {
     setVisibleCastCount(CAST_PAGE_SIZE)
+  }, [type, id])
+
+  useEffect(() => {
+    let active = true
+    setSimilar([])
+    setSimilarError('')
+    api.getSimilar(type, id)
+      .then((result) => { if (active) setSimilar(result.results) })
+      .catch(() => { if (active) setSimilar([]) })
+    return () => { active = false }
   }, [type, id])
 
   async function toggleWatchlist() {
@@ -297,6 +351,21 @@ export function TitleDetail({
       }
     } finally {
       setWatchlistBusy(false)
+    }
+  }
+
+  async function openSimilar(title: SimilarTitle) {
+    if (!onOpenTitle || resolvingSimilarKey) return
+    const key = `${title.mediaType}:${title.tmdbId}`
+    setResolvingSimilarKey(key)
+    setSimilarError('')
+    try {
+      const resolved = await api.resolveCredit(title.mediaType, title.tmdbId)
+      onOpenTitle(resolved.title.type, resolved.title.id)
+    } catch (err) {
+      setSimilarError(err instanceof Error ? err.message : 'Unable to open title details.')
+    } finally {
+      setResolvingSimilarKey(null)
     }
   }
 
@@ -448,6 +517,13 @@ export function TitleDetail({
               )}
             </>
           )}
+          <SimilarTitles
+            titles={similar}
+            onSelect={onOpenTitle ? (title) => void openSimilar(title) : undefined}
+            resolvingKey={resolvingSimilarKey}
+            error={similarError}
+            onDismissError={() => setSimilarError('')}
+          />
           {type === 'series' && seasons.length > 0 && activeSeason ? (
             <section className="detail-section detail-episodes">
               <h3>Episodes</h3>

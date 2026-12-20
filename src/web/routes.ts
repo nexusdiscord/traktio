@@ -20,7 +20,7 @@ import {
   setTraktAutoSyncEnabled,
 } from '../db/settings'
 import { averageEpisodeRating } from '../metadata/scores'
-import { fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb } from '../metadata/tmdb'
+import { fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, fetchTitleRecommendationsWithTmdb } from '../metadata/tmdb'
 import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
@@ -559,6 +559,28 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       total,
       totalPages,
     })
+  })
+
+  router.get('/items/:type/:id/similar', gate, async (c) => {
+    const requestedType = c.req.param('type')
+    if (requestedType !== 'movie' && requestedType !== 'series') {
+      return c.json({ error: 'invalid media type' }, 400)
+    }
+    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    if (!apiKey) {
+      return c.json({ error: 'TMDB is not configured' }, 503)
+    }
+    const results = await fetchTitleRecommendationsWithTmdb(
+      requestedType,
+      c.req.param('id'),
+      apiKey,
+      c.req.raw.signal,
+      deps.logger,
+    )
+    if (results === null) {
+      return c.json({ error: 'Unable to load similar titles' }, 502)
+    }
+    return c.json({ results })
   })
 
   router.get('/items/:type/:id', gate, async (c) => {

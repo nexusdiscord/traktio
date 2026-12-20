@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemCastMember, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, TitleDetail, WatchlistButton } from '../../web/src/components/EpisodeList'
+import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, SimilarTitles, TitleDetail, WatchlistButton } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -242,5 +242,23 @@ describe('SeasonEpisodesPanel', () => {
 
     expect(html).toContain('id="season-episodes-view-1"')
     expect(html).toContain('aria-labelledby="season-tab-view-1-season:1"')
+  })
+})
+
+describe('SimilarTitles', () => {
+  it('renders similar titles as credit cards', () => {
+    const html = renderToStaticMarkup(
+      <SimilarTitles
+        titles={[{ tmdbId: 1, mediaType: 'movie', title: 'Similar One', year: '2020', posterUrl: null, rating: 7.8 }]}
+        onSelect={() => undefined}
+      />,
+    )
+
+    expect(html).toContain('More like this')
+    expect(html).toContain('aria-label="View details for Similar One"')
+  })
+
+  it('renders nothing when there are no similar titles', () => {
+    expect(renderToStaticMarkup(<SimilarTitles titles={[]} />)).toBe('')
   })
 })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
 import type { MetaInfo } from '../../src/metadata/types'
-import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, isActingRole } from '../../src/metadata/tmdb'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, fetchTitleRecommendationsWithTmdb, isActingRole } from '../../src/metadata/tmdb'
 import { createMetadataFetcher } from '../../src/metadata/service'
 
 const originalFetch = globalThis.fetch
@@ -1095,5 +1095,58 @@ describe('TMDB multi search', () => {
     expect(warnings).toEqual([{ metaId: 'search:Dune', status: 401, path: '/3/search/multi' }])
     expect(JSON.stringify(warnings)).not.toContain('TMDB-KEY-SENTINEL')
     expect(JSON.stringify(warnings)).not.toContain('api_key')
+  })
+})
+
+describe('TMDB similar titles', () => {
+  it('finds the TMDB id by IMDb id and maps recommendations in order', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 693134 }], tv_results: [] }))
+      .mockResolvedValueOnce(response({
+        results: [
+          { id: 1, title: 'Similar One', release_date: '2020-01-01', poster_path: '/one.jpg', vote_average: 7.84 },
+          { id: 2, title: 'Similar Two', release_date: '2021-02-02', poster_path: null, vote_average: 8.25 },
+          { id: 0, title: 'Bad' },
+          { id: 1, title: 'Duplicate', release_date: '2020-01-01' },
+        ],
+      }))
+    stubGlobal('fetch', fetchMock)
+
+    const results = await fetchTitleRecommendationsWithTmdb('movie', 'tt1234567', 'secret', new AbortController().signal)
+    const findUrl = new URL(String(fetchMock.mock.calls[0]?.[0]))
+    const recUrl = new URL(String(fetchMock.mock.calls[1]?.[0]))
+
+    expect(findUrl.pathname).toBe('/3/find/tt1234567')
+    expect(findUrl.searchParams.get('external_source')).toBe('imdb_id')
+    expect(recUrl.pathname).toBe('/3/movie/693134/recommendations')
+    expect(results).toEqual([
+      { tmdbId: 1, mediaType: 'movie', title: 'Similar One', year: '2020', posterUrl: 'https://image.tmdb.org/t/p/w500/one.jpg', rating: 7.8 },
+      { tmdbId: 2, mediaType: 'movie', title: 'Similar Two', year: '2021', posterUrl: null, rating: 8.3 },
+    ])
+  })
+
+  it('returns an empty list when the IMDb id has no TMDB match', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(response({ movie_results: [], tv_results: [] }))
+    stubGlobal('fetch', fetchMock)
+
+    expect(await fetchTitleRecommendationsWithTmdb('movie', 'tt1234567', 'key', new AbortController().signal)).toEqual([])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns null for invalid input or upstream failures', async () => {
+    const fetchMock = vi.fn()
+    stubGlobal('fetch', fetchMock)
+
+    expect(await fetchTitleRecommendationsWithTmdb('movie', '   ', 'key', new AbortController().signal)).toBeNull()
+    expect(await fetchTitleRecommendationsWithTmdb('movie', 'tt1234567', '   ', new AbortController().signal)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ status_message: 'bad key' }, 401)))
+    expect(await fetchTitleRecommendationsWithTmdb('series', 'tt1234567', 'key', new AbortController().signal)).toBeNull()
+
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 42 }] }))
+      .mockResolvedValueOnce(response({ results: 'invalid' })))
+    expect(await fetchTitleRecommendationsWithTmdb('series', 'tt1234567', 'key', new AbortController().signal)).toBeNull()
   })
 })

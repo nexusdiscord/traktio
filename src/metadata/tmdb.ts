@@ -600,8 +600,64 @@ export async function fetchTitleImdbIdWithTmdb(
   }
 }
 
-function searchResult(entry: unknown): SearchResult | null {
-  if (!isRecord(entry)) return null
+const SIMILAR_LIMIT = 12
+
+export async function fetchTitleRecommendationsWithTmdb(
+  mediaType: MediaType,
+  imdbId: string,
+  apiKey: string,
+  signal: AbortSignal,
+  logger?: Logger,
+): Promise<TitleCredit[] | null> {
+  if ((mediaType !== 'movie' && mediaType !== 'series')
+    || !imdbId.trim()
+    || !apiKey.trim() || signal.aborted) return null
+
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timeout = setTimeout(() => controller.abort(new Error('TMDB request timed out')), REQUEST_TIMEOUT_MS)
+
+  try {
+    const segment = mediaType === 'movie' ? 'movie' : 'tv'
+    const findUrl = apiUrl(`/find/${encodeURIComponent(imdbId)}`, apiKey)
+    findUrl.searchParams.set('external_source', 'imdb_id')
+    const found = await fetchJson(findUrl, controller.signal, imdbId, logger)
+    if (!isRecord(found.data)) return null
+
+    const matches = mediaType === 'movie' ? found.data.movie_results : found.data.tv_results
+    const first = Array.isArray(matches) ? matches[0] : null
+    const tmdbId = isRecord(first) ? positiveInteger(first.id) : null
+    if (tmdbId === null) return []
+
+    const result = await fetchJson(
+      apiUrl(`/${segment}/${tmdbId}/recommendations`, apiKey),
+      controller.signal,
+      `${mediaType}:${tmdbId}:similar`,
+      logger,
+    )
+    if (!isRecord(result.data) || !Array.isArray(result.data.results)) return null
+
+    const seen = new Set<string>()
+    const titles: TitleCredit[] = []
+    for (const entry of result.data.results) {
+      const mapped = mapCreditEntry(entry, mediaType)
+      if (!mapped) continue
+      const key = `${mediaType}:${mapped.tmdbId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      titles.push(toTitleCredit(mapped))
+      if (titles.length === SIMILAR_LIMIT) break
+    }
+    return titles
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+function searchResult(entry: unknown): SearchResult | null {  if (!isRecord(entry)) return null
   const tmdbId = positiveInteger(entry.id)
   if (tmdbId === null) return null
   if (entry.media_type === 'movie' || entry.media_type === 'tv') {

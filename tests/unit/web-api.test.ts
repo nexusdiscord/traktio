@@ -59,6 +59,21 @@ describe('web API client', () => {
     expect(fetchMock.mock.calls[0][1].method).toBeUndefined()
   })
 
+  it('loads similar titles for a title', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [] }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.getSimilar('series', 'tt:1')
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/items/series/tt%3A1/similar', expect.objectContaining({
+      credentials: 'same-origin',
+    }))
+  })
+
   it('logs out through the session endpoint', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

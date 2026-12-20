@@ -20,6 +20,7 @@ export function TitlePage({ type, id, navigate, back }: TitlePageProps) {
         onSelectDirector={(tmdbId) => navigate(`/person/${tmdbId}?tab=directed`)}
         onSelectCreator={(tmdbId) => navigate(`/person/${tmdbId}?tab=created`)}
         onSelectCompany={(tmdbId) => navigate(`/company/${tmdbId}`)}
+        onOpenTitle={(type, id) => navigate(`/title/${type}/${encodeURIComponent(id)}`)}
       />
     </DetailPage>
   )
