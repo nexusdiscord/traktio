@@ -157,6 +157,7 @@ describe('CalendarView', () => {
   it('renders a loading state before the calendar data arrives', () => {
     const html = renderToStaticMarkup(<Calendar navigate={() => undefined} />)
 
+    expect(html).toContain('class="centered-state"')
     expect(html).toContain('Loading calendar…')
     expect(html).toContain('href="/configure"')
   })

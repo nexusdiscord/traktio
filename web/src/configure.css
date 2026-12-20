@@ -109,8 +109,6 @@
 
 .configure-page .site-footer { margin-top: 20px; border-color: rgba(255, 255, 255, .09); color: #777; font-size: 11px; }
 
-.configure-loading { display: flex; padding: 20px; }
-.configure-loading .spinner { border-color: rgba(255, 255, 255, .2); border-top-color: #e50914; }
 .locked-page { width: 100%; max-width: none; padding: 24px; background: #080808; }
 .locked-page .stacked-form { width: min(420px, 100%); text-align: left; }
 .locked-page .stacked-form label { color: #ddd; }

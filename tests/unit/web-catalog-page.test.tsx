@@ -56,6 +56,7 @@ describe('CatalogView', () => {
   it('renders the loading state before the watchlist arrives', () => {
     const html = renderToStaticMarkup(<CatalogView items={[]} loading />)
 
+    expect(html).toContain('class="centered-state"')
     expect(html).toContain('Loading watchlist.')
     expect(html).not.toContain('watchlist-grid')
   })

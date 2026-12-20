@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, UnauthorizedError, type MdblistSettingsResponse, type TmdbSettingsResponse, type TraktStatusResponse } from '../api'
 import { MainNav } from '../components/MainNav'
+import { LoadingState } from '../components/LoadingState'
 import { TraktAutoSyncToggle } from '../components/TraktAutoSyncToggle'
 
 interface ConfigureProps {
@@ -254,7 +255,14 @@ export function Configure({ navigate }: ConfigureProps) {
   }
 
   if (loading) {
-    return <main className="page-shell centered-state configure-page configure-loading"><div className="spinner" /><p>Loading setup…</p></main>
+    return (
+      <main className="page-shell dashboard-page configure-page">
+        <header className="topbar dashboard-topbar">
+          <MainNav navigate={navigate} active="settings" />
+        </header>
+        <LoadingState label="Loading setup…" />
+      </main>
+    )
   }
 
   const stremioUrl = installUrl.replace(/^https?:\/\//, 'stremio://')

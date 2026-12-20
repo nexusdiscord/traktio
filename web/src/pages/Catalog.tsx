@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, PasswordRequiredError, type WatchlistItem } from '../api'
 import { MainNav } from '../components/MainNav'
+import { LoadingState } from '../components/LoadingState'
 import { WatchlistCard } from '../components/WatchlistCard'
 
 interface CatalogProps {
@@ -57,7 +58,7 @@ export function CatalogView({
         </p>
 
         {loading ? (
-          <div className="dashboard-loading"><div className="spinner" /><span>Loading watchlist.</span></div>
+          <LoadingState label="Loading watchlist." />
         ) : items.length === 0 ? (
           <div className="empty-state">
             <span className="empty-icon">?</span>

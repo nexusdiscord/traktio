@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse } from '../api'
 import { formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
 import { ProgressBar } from './ProgressBar'
+import { LoadingState } from './LoadingState'
 import { RatingBadge } from './RatingBadge'
 import { ScoreList } from './ScoreList'
 import { ScrollRail } from './ScrollRail'
@@ -493,7 +494,7 @@ export function TitleDetail({
       ) : error ? (
         <p className="form-error" role="alert">{error}</p>
       ) : (
-        <div className="centered-state"><div className="spinner" /><p>Loading details…</p></div>
+        <LoadingState label="Loading details…" />
       )}
       </div>
     </div>

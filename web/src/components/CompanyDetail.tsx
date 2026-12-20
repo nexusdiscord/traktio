@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type CompanyInfo } from '../api'
 import { CREDIT_PAGE_SIZE, CreditCard } from './CastDetail'
+import { LoadingState } from './LoadingState'
 
 interface CompanyDetailProps {
   companyId: number
@@ -166,10 +167,7 @@ export function CompanyDetail({ companyId, fallbackName, onBack, onOpenTitle }: 
       ) : error ? (
         <p className="form-error" role="alert">{error}</p>
       ) : (
-        <div className="centered-state">
-          <div className="spinner" />
-          <p>{fallbackName ? `Loading studio details for ${fallbackName}…` : 'Loading studio details…'}</p>
-        </div>
+        <LoadingState label={fallbackName ? `Loading studio details for ${fallbackName}…` : 'Loading studio details…'} />
       )}
     </div>
   )

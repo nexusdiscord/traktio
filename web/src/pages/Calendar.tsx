@@ -16,6 +16,7 @@ import {
 } from '../calendar'
 import { formatSeriesStatus } from '../dashboard'
 import { MainNav } from '../components/MainNav'
+import { LoadingState } from '../components/LoadingState'
 
 interface CalendarProps {
   navigate: (path: string) => void
@@ -378,7 +379,7 @@ export function Calendar({ navigate }: CalendarProps) {
         <CalendarHeader onNavigate={navigate} />
         {error
           ? <div className="dashboard-error" role="alert">{error}</div>
-          : <div className="dashboard-loading"><div className="spinner" /><span>Loading calendar…</span></div>}
+          : <LoadingState label="Loading calendar…" />}
       </main>
     )
   }

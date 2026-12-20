@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type PersonCredit, type PersonInfo } from '../api'
+import { LoadingState } from './LoadingState'
 import { RatingBadge } from './RatingBadge'
 
 export const CREDIT_PAGE_SIZE = 12
@@ -223,10 +224,7 @@ export function CastDetail({ personId, fallbackName, onBack, onOpenTitle }: Cast
       ) : error ? (
         <p className="form-error" role="alert">{error}</p>
       ) : (
-        <div className="centered-state">
-          <div className="spinner" />
-          <p>{fallbackName ? `Loading cast details for ${fallbackName}…` : 'Loading cast details…'}</p>
-        </div>
+        <LoadingState label={fallbackName ? `Loading cast details for ${fallbackName}…` : 'Loading cast details…'} />
       )}
     </div>
   )

@@ -96,6 +96,7 @@ describe('SearchView', () => {
     const loading = renderToStaticMarkup(
       <SearchView query="dune" results={[]} loading />,
     )
+    expect(loading).toContain('class="centered-state"')
     expect(loading).toContain('Searching TMDB.')
     expect(loading).not.toContain('search-results-grid')
   })

@@ -7,6 +7,7 @@ import {
 } from '../api'
 import { CreditCard } from '../components/CastDetail'
 import { MainNav } from '../components/MainNav'
+import { LoadingState } from '../components/LoadingState'
 
 interface SearchProps {
   navigate: (path: string) => void
@@ -177,10 +178,7 @@ export function SearchView({
         )}
 
         {loading ? (
-          <div className="dashboard-loading">
-            <div className="spinner" />
-            <span>Searching TMDB.</span>
-          </div>
+          <LoadingState label="Searching TMDB." />
         ) : !query ? (
           <div className="empty-state search-prompt">
             <span className="empty-icon">?</span>
