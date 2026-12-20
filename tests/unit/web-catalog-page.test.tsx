@@ -29,7 +29,6 @@ describe('CatalogView', () => {
     const html = renderToStaticMarkup(
       <CatalogView
         items={items}
-        publicDashboard
         onNavigate={() => undefined}
         onOpen={() => undefined}
         onRemove={() => undefined}
@@ -40,7 +39,7 @@ describe('CatalogView', () => {
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/calendar"')
     expect(html).toContain('href="/configure"')
-    expect(html).toContain('Public dashboard')
+    expect(html).not.toContain('Public dashboard')
     expect(html).toContain('role="search"')
     expect(html).toContain('aria-label="Search movies, series, and actors"')
     expect(html).toContain('class="main-nav"')

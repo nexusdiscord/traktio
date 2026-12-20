@@ -41,20 +41,15 @@ function filterLabel(filter: SearchFilter): string {
 }
 
 function SearchHeader({
-  publicDashboard,
   query,
   onNavigate,
 }: {
-  publicDashboard: boolean
   query: string
   onNavigate?: (path: string) => void
 }) {
   return (
     <header className="topbar dashboard-topbar">
       <MainNav navigate={onNavigate} searchQuery={query} />
-      <div className="dashboard-actions">
-        {publicDashboard && <span className="profile-chip">Public dashboard</span>}
-      </div>
     </header>
   )
 }
@@ -115,7 +110,6 @@ export interface SearchViewProps {
   actionError?: string
   filter?: SearchFilter
   resolvingKey?: string | null
-  publicDashboard?: boolean
   onNavigate?: (path: string) => void
   onFilterChange?: (filter: SearchFilter) => void
   onSelectResult?: (result: SearchResult) => void
@@ -134,7 +128,6 @@ export function SearchView({
   actionError = '',
   filter = 'all',
   resolvingKey = null,
-  publicDashboard = false,
   onNavigate,
   onFilterChange,
   onSelectResult,
@@ -146,7 +139,7 @@ export function SearchView({
 
   return (
     <main className="page-shell dashboard-page search-page">
-      <SearchHeader publicDashboard={publicDashboard} query={query} onNavigate={onNavigate} />
+      <SearchHeader query={query} onNavigate={onNavigate} />
 
       <section className="dashboard-section search-section">
         <div className="section-heading search-heading">
@@ -290,7 +283,6 @@ export function Search({ navigate, search }: SearchProps) {
 
   const [sessionChecked, setSessionChecked] = useState(false)
   const [locked, setLocked] = useState(false)
-  const [publicDashboard, setPublicDashboard] = useState(false)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -299,7 +291,6 @@ export function Search({ navigate, search }: SearchProps) {
     api.getSession()
       .then((session) => {
         if (!active) return
-        setPublicDashboard(session.public)
         if (session.passwordRequired && !session.unlocked) {
           setLocked(true)
           setLoading(false)
@@ -475,7 +466,6 @@ export function Search({ navigate, search }: SearchProps) {
         actionError={actionError}
         filter={filter}
         resolvingKey={resolvingKey}
-        publicDashboard={publicDashboard}
         onNavigate={navigate}
         onFilterChange={setFilter}
         onSelectResult={(result) => void selectResult(result)}

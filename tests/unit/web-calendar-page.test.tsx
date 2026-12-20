@@ -55,7 +55,6 @@ describe('CalendarView', () => {
     const html = renderToStaticMarkup(
       <CalendarView
         data={fixture()}
-        publicDashboard
         onNavigate={() => undefined}
         onShiftMonth={() => undefined}
         onToday={() => undefined}
@@ -73,7 +72,7 @@ describe('CalendarView', () => {
     expect(html).toContain('aria-label="Search movies, series, and actors"')
     expect(html).toContain('class="main-nav"')
     expect(html).toMatch(/href="\/calendar"[^>]*aria-current="page"/)
-    expect(html).toContain('Public dashboard')
+    expect(html).not.toContain('Public dashboard')
     expect(html).toContain('December 2026')
     expect(html).toContain('aria-label="Previous month"')
     expect(html).toContain('aria-label="Next month"')

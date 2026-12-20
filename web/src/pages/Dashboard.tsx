@@ -179,7 +179,6 @@ export function Dashboard({ navigate }: DashboardProps) {
       <header className="topbar dashboard-topbar">
         <MainNav navigate={navigate} active="dashboard" />
         <div className="dashboard-actions">
-          {publicDashboard && <span className="profile-chip">Public dashboard</span>}
           <button
             className="text-button refresh-button"
             type="button"

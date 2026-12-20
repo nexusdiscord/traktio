@@ -380,9 +380,9 @@ export const api = {
     return jsonRequest<CalendarResponse>(`/api/calendar${query}`)
   },
   getWatchlist: () => jsonRequest<WatchlistResponse>('/api/watchlist'),
-  search: (query: string, page = 1) => {
+  search: (query: string, page = 1, signal?: AbortSignal) => {
     const params = new URLSearchParams({ q: query, page: String(page) })
-    return jsonRequest<SearchResponse>(`/api/search?${params.toString()}`)
+    return jsonRequest<SearchResponse>(`/api/search?${params.toString()}`, { signal })
   },
   addToWatchlist: (type: 'movie' | 'series', id: string) =>
     jsonRequest<{ watchlisted: boolean }>(

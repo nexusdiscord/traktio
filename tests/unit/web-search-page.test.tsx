@@ -40,7 +40,6 @@ describe('SearchView', () => {
         page={1}
         totalPages={2}
         totalResults={30}
-        publicDashboard
         onNavigate={() => undefined}
         onFilterChange={() => undefined}
         onSelectResult={() => undefined}
@@ -58,7 +57,7 @@ describe('SearchView', () => {
     expect(html).toContain('href="/catalog"')
     expect(html).toContain('href="/calendar"')
     expect(html).toContain('href="/configure"')
-    expect(html).toContain('Public dashboard')
+    expect(html).not.toContain('Public dashboard')
     expect(html).toContain('<h1>Search</h1>')
     expect(html).toContain('30 results')
     expect(html).toContain('aria-pressed="true"')

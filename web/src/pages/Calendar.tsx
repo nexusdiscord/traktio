@@ -25,17 +25,13 @@ interface CalendarProps {
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 interface CalendarHeaderProps {
-  publicDashboard: boolean
   onNavigate?: (path: string) => void
 }
 
-function CalendarHeader({ publicDashboard, onNavigate }: CalendarHeaderProps) {
+function CalendarHeader({ onNavigate }: CalendarHeaderProps) {
   return (
     <header className="topbar dashboard-topbar">
       <MainNav navigate={onNavigate} active="calendar" />
-      <div className="dashboard-actions">
-        {publicDashboard && <span className="profile-chip">Public dashboard</span>}
-      </div>
     </header>
   )
 }
@@ -116,7 +112,6 @@ export interface CalendarViewProps {
   loading?: boolean
   refreshing?: boolean
   error?: string
-  publicDashboard?: boolean
   onNavigate?: (path: string) => void
   onShiftMonth?: (delta: number) => void
   onToday?: () => void
@@ -128,7 +123,6 @@ export function CalendarView({
   loading = false,
   refreshing = false,
   error = '',
-  publicDashboard = false,
   onNavigate,
   onShiftMonth,
   onToday,
@@ -140,7 +134,7 @@ export function CalendarView({
 
   return (
     <main className="page-shell dashboard-page calendar-page">
-      <CalendarHeader publicDashboard={publicDashboard} onNavigate={onNavigate} />
+      <CalendarHeader onNavigate={onNavigate} />
 
       {error && <div className="dashboard-error" role="alert">{error}</div>}
 
@@ -271,7 +265,6 @@ export function Calendar({ navigate }: CalendarProps) {
   const [selectedSeries, setSelectedSeries] = useState<string | null>(null)
 
   const [locked, setLocked] = useState(false)
-  const [publicDashboard, setPublicDashboard] = useState(false)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -282,12 +275,10 @@ export function Calendar({ navigate }: CalendarProps) {
         const session = await api.getSession()
         if (!active) return
         if (session.passwordRequired && !session.unlocked) {
-          setPublicDashboard(session.public)
           setLocked(true)
           setError('')
           return
         }
-        setPublicDashboard(session.public)
         const calendar = await api.getCalendar()
         if (!active) return
         setData(calendar)
@@ -386,7 +377,7 @@ export function Calendar({ navigate }: CalendarProps) {
   if (loading || !data) {
     return (
       <main className="page-shell dashboard-page calendar-page">
-        <CalendarHeader publicDashboard={publicDashboard} onNavigate={navigate} />
+        <CalendarHeader onNavigate={navigate} />
         {error
           ? <div className="dashboard-error" role="alert">{error}</div>
           : <div className="dashboard-loading"><div className="spinner" /><span>Loading calendar…</span></div>}
@@ -401,7 +392,6 @@ export function Calendar({ navigate }: CalendarProps) {
         loading={switching}
         refreshing={switching}
         error={error}
-        publicDashboard={publicDashboard}
         onNavigate={navigate}
         onShiftMonth={shift}
         onToday={goToToday}

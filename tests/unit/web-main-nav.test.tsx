@@ -18,6 +18,7 @@ describe('MainNav', () => {
     expect(html).toContain('aria-label="Search movies, series, and actors"')
     expect(html).toContain('action="/search"')
     expect(html).toContain('method="get"')
+    expect(html).not.toContain('header-search-button')
     expect(html).toContain('href="/configure"')
     expect(html).toContain('>Settings<')
   })

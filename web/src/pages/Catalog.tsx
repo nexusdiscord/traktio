@@ -9,17 +9,13 @@ interface CatalogProps {
 }
 
 interface CatalogHeaderProps {
-  publicDashboard: boolean
   onNavigate?: (path: string) => void
 }
 
-function CatalogHeader({ publicDashboard, onNavigate }: CatalogHeaderProps) {
+function CatalogHeader({ onNavigate }: CatalogHeaderProps) {
   return (
     <header className="topbar dashboard-topbar">
       <MainNav navigate={onNavigate} active="catalog" />
-      <div className="dashboard-actions">
-        {publicDashboard && <span className="profile-chip">Public dashboard</span>}
-      </div>
     </header>
   )
 }
@@ -29,7 +25,6 @@ export interface CatalogViewProps {
   loading?: boolean
   error?: string
   removingKey?: string | null
-  publicDashboard?: boolean
   onNavigate?: (path: string) => void
   onOpen?: (item: WatchlistItem) => void
   onRemove?: (item: WatchlistItem) => void
@@ -40,14 +35,13 @@ export function CatalogView({
   loading = false,
   error = '',
   removingKey = null,
-  publicDashboard = false,
   onNavigate,
   onOpen,
   onRemove,
 }: CatalogViewProps) {
   return (
     <main className="page-shell dashboard-page catalog-page">
-      <CatalogHeader publicDashboard={publicDashboard} onNavigate={onNavigate} />
+      <CatalogHeader onNavigate={onNavigate} />
 
       {error && <div className="dashboard-error" role="alert">{error}</div>}
 
@@ -113,7 +107,6 @@ export function Catalog({ navigate }: CatalogProps) {
   const [selected, setSelected] = useState<SelectedTitle | null>(null)
 
   const [locked, setLocked] = useState(false)
-  const [publicDashboard, setPublicDashboard] = useState(false)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -124,12 +117,10 @@ export function Catalog({ navigate }: CatalogProps) {
         const session = await api.getSession()
         if (!active) return
         if (session.passwordRequired && !session.unlocked) {
-          setPublicDashboard(session.public)
           setLocked(true)
           setError('')
           return
         }
-        setPublicDashboard(session.public)
         const watchlist = await api.getWatchlist()
         if (!active) return
         setItems(watchlist.items)
@@ -242,7 +233,6 @@ export function Catalog({ navigate }: CatalogProps) {
         loading={loading}
         error={error}
         removingKey={removingKey}
-        publicDashboard={publicDashboard}
         onNavigate={navigate}
         onOpen={(item) => setSelected({ type: item.type, metaId: item.metaId })}
         onRemove={(item) => void removeItem(item)}
