@@ -602,3 +602,10 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .trailer-thumb:hover { border-color: rgba(255, 255, 255, .35); }
 .trailer-thumb:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .similar-grid .cast-credit-type { display: none; }
+
+.episode-status-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.episode-status-line small { color: #999; font-size: 10px; }
+.episode-watched-button { padding: 3px 9px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; background: transparent; color: #bbb; font: 600 10px Geist, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+.episode-watched-button:hover:not(:disabled) { border-color: rgba(255, 255, 255, .32); color: #fff; }
+.episode-watched-button:disabled { opacity: .5; cursor: default; }
+.episode-watched-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

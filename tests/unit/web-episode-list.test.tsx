@@ -35,6 +35,7 @@ describe('EpisodeRow', () => {
   it('offers a watched toggle when a handler is provided', () => {
     const onToggleWatched = () => undefined
     const unwatched = renderToStaticMarkup(<EpisodeRow episode={episode} onToggleWatched={onToggleWatched} />)
+    expect(unwatched).toContain('episode-status-line')
     expect(unwatched).toContain('Mark watched')
 
     const watched = renderToStaticMarkup(

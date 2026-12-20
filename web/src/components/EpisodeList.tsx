@@ -66,17 +66,19 @@ export function EpisodeRow({
         </div>
         {episode.overview && <p className="episode-overview">{episode.overview}</p>}
         <ProgressBar value={percent} label={`Progress for ${episode.title ?? episode.videoId}`} />
-        <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
-        {onToggleWatched && (
-          <button
-            className="text-button episode-watched-button"
-            type="button"
-            disabled={watchedBusy}
-            onClick={() => onToggleWatched(episode)}
-          >
-            {watchedBusy ? 'Saving…' : episode.state === 'watched' ? 'Mark unwatched' : 'Mark watched'}
-          </button>
-        )}
+        <div className="episode-status-line">
+          <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
+          {onToggleWatched && (
+            <button
+              className="episode-watched-button"
+              type="button"
+              disabled={watchedBusy}
+              onClick={() => onToggleWatched(episode)}
+            >
+              {watchedBusy ? 'Saving…' : episode.state === 'watched' ? 'Mark unwatched' : 'Mark watched'}
+            </button>
+          )}
+        </div>
       </div>
     </article>
   )
