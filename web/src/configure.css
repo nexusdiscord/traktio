@@ -27,7 +27,7 @@
 .success-heading { display: block; max-width: 700px; margin-bottom: 22px; }
 .configure-page .eyebrow { display: inline-flex; align-items: center; gap: 7px; color: #e50914; font-weight: 800; }
 .configure-page .status-dot { background: #e50914; box-shadow: 0 0 12px rgba(229, 9, 20, .6); }
-.success-heading h1 { margin: 10px 0 10px; font-size: clamp(38px, 5vw, 56px); letter-spacing: .5px; line-height: 1; }
+.success-heading h1 { margin: 10px 0 10px; letter-spacing: .5px; line-height: 1; }
 .success-heading p { max-width: 570px; margin: 0; color: #bdbdbd; font-size: 14px; line-height: 1.7; }
 .success-check { display: none; }
 
@@ -40,7 +40,7 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .012));
 }
 
-.settings-card h2 { margin: 10px 0 8px; font-size: 24px; letter-spacing: .4px; }
+.settings-card h2 { margin: 10px 0 8px; font-size: clamp(19px, 2.1vw, 25px); letter-spacing: .4px; }
 .settings-card > p, .settings-card .muted { color: #aaa; font-size: 13px; line-height: 1.65; }
 
 .configure-page .stacked-form { max-width: 520px; gap: 10px; margin-top: 16px; }
@@ -126,7 +126,6 @@
   .configure-success { padding-inline: 17px; }
   .settings-card { padding: 18px 16px 20px; }
   .success-heading { margin-bottom: 16px; }
-  .success-heading h1 { font-size: 38px; }
   .success-heading p { font-size: 13px; }
   .configure-page .install-url-row { flex-direction: column; }
   .configure-page .install-actions { align-items: flex-start; flex-direction: column; gap: 12px; }

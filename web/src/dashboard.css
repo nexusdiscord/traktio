@@ -538,3 +538,6 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 /* Display type: Geist Pixel for the logo and headings, Geist for everything else. */
 .dashboard-page .main-nav-brand { font-family: 'Geist Pixel', Geist, ui-sans-serif, system-ui, sans-serif; font-weight: 400; letter-spacing: .5px; }
 .dashboard-page h1, .dashboard-page h2, .episode-dialog h2 { font-family: 'Geist Pixel', Geist, ui-sans-serif, system-ui, sans-serif; font-weight: 400; letter-spacing: .4px; text-transform: uppercase; }
+
+/* One header scale: page titles match section titles like "In progress". */
+.dashboard-page:not(.centered-state) h1 { font-size: clamp(19px, 2.1vw, 25px); line-height: 1.2; }
