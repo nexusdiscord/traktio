@@ -17,7 +17,6 @@ export function Configure({ navigate }: ConfigureProps) {
   const [copied, setCopied] = useState(false)
   const [traktStatus, setTraktStatus] = useState<TraktStatusResponse | null>(null)
   const [traktUnlocked, setTraktUnlocked] = useState(false)
-  const [traktPassword, setTraktPassword] = useState('')
   const [traktBusy, setTraktBusy] = useState(false)
   const [traktMessage, setTraktMessage] = useState('')
   const [traktError, setTraktError] = useState('')
@@ -67,15 +66,13 @@ export function Configure({ navigate }: ConfigureProps) {
     return () => { active = false }
   }, [])
 
-  async function generateInstallUrl(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function generateInstallUrl() {
     setBusy(true)
     setError('')
     try {
       const result = await api.generateInstallUrl(ownerPassword)
       setInstallUrl(result.installUrl)
       setAddonConfigured(true)
-      setOwnerPassword('')
       setTraktUnlocked(true)
       const [trakt, tmdb, mdblist] = await Promise.all([
         api.getTraktStatus(),
@@ -94,13 +91,12 @@ export function Configure({ navigate }: ConfigureProps) {
     }
   }
 
-  async function unlockTrakt(event: FormEvent<HTMLFormElement>) {
+  async function unlockSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setTraktBusy(true)
     setTraktError('')
     try {
-      await api.unlock(traktPassword)
-      setTraktPassword('')
+      await api.unlock(ownerPassword)
       setTraktUnlocked(true)
       const [trakt, tmdb, mdblist] = await Promise.all([
         api.getTraktStatus(),
@@ -113,7 +109,7 @@ export function Configure({ navigate }: ConfigureProps) {
     } catch (err) {
       setTraktError(err instanceof Error && err.message.toLowerCase().includes('invalid')
         ? 'Incorrect owner password.'
-        : err instanceof Error ? err.message : 'Unable to unlock Trakt settings.')
+        : err instanceof Error ? err.message : 'Unable to unlock settings.')
     } finally {
       setTraktBusy(false)
     }
@@ -255,26 +251,13 @@ export function Configure({ navigate }: ConfigureProps) {
       </header>
       <section className="configure-success">
         <div className="success-heading">
-          <div>
-            <span className="eyebrow"><span className="status-dot" /> OWNER ACCESS</span>
-            <h1>Settings</h1>
-            <p>Manage your Stremio add-on, tracking sync, metadata, and ratings for this dashboard.</p>
-          </div>
-          <span className="success-check">✓</span>
+          <h1>Settings</h1>
+          <p>Enter your owner password once to unlock the add-on, sync, and rating settings.</p>
         </div>
 
-        <section className="settings-card" aria-labelledby="stremio-heading">
-          <span className="eyebrow">ADD-ON</span>
-          <h2 id="stremio-heading">Stremio add-on</h2>
-          <p>Enter your owner password to create a private add-on link. The link contains the active tracking token.</p>
-
-          {addonConfigured && !installUrl && (
-            <p className="form-error" role="status">
-              Regenerating the token disables the previous link. Reinstall the add-on on every device after rotation.
-            </p>
-          )}
-
-          <form className="stacked-form" onSubmit={generateInstallUrl}>
+        <section className="settings-card" aria-labelledby="access-heading">
+          <h2 id="access-heading">Owner access</h2>
+          <form className="stacked-form" onSubmit={unlockSettings}>
             <label htmlFor="owner-password">Owner password</label>
             <input
               id="owner-password"
@@ -284,11 +267,36 @@ export function Configure({ navigate }: ConfigureProps) {
               onChange={(event) => setOwnerPassword(event.target.value)}
               required
             />
-            <button className="button button-primary button-large full-width" disabled={busy || !ownerPassword}>
+            <button className="button button-primary" disabled={traktBusy || !ownerPassword}>
+              {traktBusy ? 'Checking…' : 'Unlock settings'}
+            </button>
+          </form>
+          <p className="muted">The same password enables install-link generation below.</p>
+          {traktError && <p className="form-error" role="alert">{traktError}</p>}
+        </section>
+
+        {traktUnlocked && (<>
+        <section className="settings-card" aria-labelledby="stremio-heading">
+          <h2 id="stremio-heading">Stremio add-on</h2>
+
+          {addonConfigured && !installUrl && (
+            <p className="form-error" role="status">
+              Regenerating the token disables the previous link. Reinstall the add-on on every device after rotation.
+            </p>
+          )}
+
+          <div className="trakt-actions">
+            <button
+              className="button button-primary"
+              type="button"
+              onClick={() => void generateInstallUrl()}
+              disabled={busy || !ownerPassword}
+            >
               {busy ? 'Generating link…' : addonConfigured ? 'Regenerate add-on link' : 'Generate add-on link'}
               <span aria-hidden="true">↗</span>
             </button>
-          </form>
+          </div>
+          {!ownerPassword && <p className="muted">Enter the owner password above to generate a link.</p>}
 
           {installUrl && (
             <div className="install-panel">
@@ -317,26 +325,9 @@ export function Configure({ navigate }: ConfigureProps) {
         </section>
 
         <section className="settings-card" aria-labelledby="trakt-heading">
-          <span className="eyebrow">TRACKING SYNC</span>
           <h2 id="trakt-heading">Trakt.tv sync</h2>
-          <p>Import watched movies, episodes, and paused playback from your Trakt account into this dashboard.</p>
 
-          {!traktUnlocked ? (
-            <form className="stacked-form trakt-unlock-form" onSubmit={unlockTrakt}>
-              <label htmlFor="trakt-owner-password">Owner password to manage Trakt sync</label>
-              <input
-                id="trakt-owner-password"
-                type="password"
-                autoComplete="current-password"
-                value={traktPassword}
-                onChange={(event) => setTraktPassword(event.target.value)}
-                required
-              />
-              <button className="button button-secondary" disabled={traktBusy || !traktPassword}>
-                {traktBusy ? 'Unlocking…' : 'Unlock settings'}
-              </button>
-            </form>
-          ) : traktStatus && !traktStatus.available ? (
+          {traktStatus && !traktStatus.available ? (
             <div className="trakt-setup-help">
               <p>Set <code>TRAKT_CLIENT_ID</code> in your <code>.env</code> file, then restart Traktio.</p>
               <p><a className="text-link" href="https://developer.trakt.tv/docs/create-an-app" target="_blank" rel="noreferrer">Create a Trakt API app</a></p>
@@ -391,14 +382,11 @@ export function Configure({ navigate }: ConfigureProps) {
           {traktError && <p className="form-error" role="alert">{traktError}</p>}
         </section>
 
-        <section className="settings-card" aria-labelledby="tmdb-heading">
-          <span className="eyebrow">METADATA &amp; RATINGS</span>
-          <h2 id="tmdb-heading">TMDB ratings</h2>
-          <p>Add a TMDB API key to show ratings for movies, series, and episodes. The same key enables episode artwork and air dates.</p>
+        <section className="settings-card" aria-labelledby="ratings-heading">
+          <h2 id="ratings-heading">Ratings</h2>
 
-          {!traktUnlocked ? (
-            <p className="muted">Unlock owner settings above to manage TMDB ratings.</p>
-          ) : tmdbStatus ? (
+          <div className="settings-subsection">
+            {tmdbStatus ? (
             <div className="tmdb-account-status">
               <p className="trakt-connection-line">
                 <span className={`status-dot${tmdbStatus.configured ? '' : ' status-dot-off'}`} />
@@ -439,16 +427,10 @@ export function Configure({ navigate }: ConfigureProps) {
           ) : <p className="muted">Loading TMDB settings…</p>}
           {tmdbMessage && <p className="trakt-message" role="status">{tmdbMessage}</p>}
           {tmdbError && <p className="form-error" role="alert">{tmdbError}</p>}
-        </section>
+          </div>
 
-        <section className="settings-card" aria-labelledby="mdblist-heading">
-          <span className="eyebrow">METADATA &amp; RATINGS</span>
-          <h2 id="mdblist-heading">MDBList ratings</h2>
-          <p>Add an MDBList API key to show IMDb, TMDB, Rotten Tomatoes, Metacritic, Trakt, and Letterboxd scores in title details. Episode rows use the average of available scores.</p>
-
-          {!traktUnlocked ? (
-            <p className="muted">Unlock owner settings above to manage MDBList ratings.</p>
-          ) : mdblistStatus ? (
+          <div className="settings-subsection">
+            {mdblistStatus ? (
             <div className="tmdb-account-status">
               <p className="trakt-connection-line">
                 <span className={`status-dot${mdblistStatus.configured ? '' : ' status-dot-off'}`} />
@@ -489,7 +471,9 @@ export function Configure({ navigate }: ConfigureProps) {
           ) : <p className="muted">Loading MDBList settings…</p>}
           {mdblistMessage && <p className="trakt-message" role="status">{mdblistMessage}</p>}
           {mdblistError && <p className="form-error" role="alert">{mdblistError}</p>}
+          </div>
         </section>
+        </>)}
       </section>
       <footer className="site-footer"><span>Traktio tracking settings</span><span>Keep your owner password private.</span></footer>
     </main>

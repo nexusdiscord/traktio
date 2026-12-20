@@ -25,11 +25,9 @@
 }
 
 .success-heading { display: block; max-width: 700px; margin-bottom: 22px; }
-.configure-page .eyebrow { display: inline-flex; align-items: center; gap: 7px; color: #e50914; font-weight: 800; }
 .configure-page .status-dot { background: #e50914; box-shadow: 0 0 12px rgba(229, 9, 20, .6); }
 .success-heading h1 { margin: 10px 0 10px; letter-spacing: .5px; line-height: 1; }
 .success-heading p { max-width: 570px; margin: 0; color: #bdbdbd; font-size: 14px; line-height: 1.7; }
-.success-check { display: none; }
 
 .settings-card {
   max-width: 900px;
@@ -42,6 +40,7 @@
 
 .settings-card h2 { margin: 10px 0 8px; font-size: clamp(19px, 2.1vw, 25px); letter-spacing: .4px; }
 .settings-card > p, .settings-card .muted { color: #aaa; font-size: 13px; line-height: 1.65; }
+.settings-subsection + .settings-subsection { margin-top: 22px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, .08); }
 
 .configure-page .stacked-form { max-width: 520px; gap: 10px; margin-top: 16px; }
 .configure-page .stacked-form label, .configure-page .install-panel label { color: #ddd; font-size: 12px; font-weight: 600; }
@@ -93,7 +92,6 @@
 .trakt-setup-help code { color: #eee; }
 .trakt-setup-help label { display: block; margin: 15px 0 8px; color: #ddd; font-size: 12px; }
 .trakt-setup-help input { width: 100%; color: #ddd; font: 12px ui-monospace, SFMono-Regular, monospace; }
-.trakt-unlock-form { margin-top: 18px; }
 .trakt-connection-line { display: flex; align-items: center; gap: 9px; color: #eee !important; }
 .trakt-connection-line .status-dot-off { background: #777; box-shadow: none; }
 .trakt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
