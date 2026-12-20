@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
 import { getMetaMark } from '../../src/db/library'
+import { upsertItem } from '../../src/db/items'
 import { getProgress } from '../../src/db/progress'
 import { createTestContext } from '../helpers/context'
 import request from '../helpers/http'
@@ -52,6 +53,33 @@ describe('watched API', () => {
 
     expect(unmark.status).toBe(200)
     expect(getProgress(db, 1, 'tt2:1:1')?.state).toBe('in_progress')
+  })
+
+  it('fills the episode progress bar when an episode is marked watched', async () => {
+    const { agent, db } = await setup()
+    upsertItem(db, {
+      metaId: 'tt2',
+      type: 'series',
+      name: 'Show',
+      poster: null,
+      background: null,
+      releaseInfo: null,
+      videos: [
+        { id: 'tt2:1:1', title: 'First', season: 1, episode: 1 },
+        { id: 'tt2:1:2', title: 'Second', season: 1, episode: 2 },
+      ],
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    })
+
+    await agent.put('/api/items/series/tt2/watched').send({ watched: true, videoIds: ['tt2:1:1'] })
+    const item = await agent.get('/api/items/series/tt2')
+    const first = item.body.episodes.find((entry: { videoId: string }) => entry.videoId === 'tt2:1:1')
+    const second = item.body.episodes.find((entry: { videoId: string }) => entry.videoId === 'tt2:1:2')
+
+    expect(first.state).toBe('watched')
+    expect(first.progress).toBe(1)
+    expect(second.state).toBe('in_progress')
+    expect(second.progress).toBe(0)
   })
 
   it('marks a whole series with meta marks', async () => {

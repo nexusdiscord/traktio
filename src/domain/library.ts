@@ -33,6 +33,7 @@ function setVideoState(
     positionMs: state === 'watched' ? durationMs : 0,
     durationMs,
     state,
+    progressPercent: state === 'watched' ? 100 : 0,
     updatedAt: event.now,
   })
 }

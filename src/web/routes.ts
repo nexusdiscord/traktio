@@ -722,9 +722,11 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
             positionMs: progress?.positionMs ?? 0,
             durationMs: progress?.durationMs ?? 0,
             state: progress?.state ?? 'in_progress',
-            progress: progress?.progressPercent != null
-              ? progress.progressPercent / 100
-              : progress?.durationMs ? progress.positionMs / progress.durationMs : 0,
+            progress: progress?.state === 'watched'
+              ? 1
+              : progress?.progressPercent != null
+                ? progress.progressPercent / 100
+                : progress?.durationMs ? progress.positionMs / progress.durationMs : 0,
             updatedAt: progress?.updatedAt ?? cached!.fetchedAt,
           }
         })
@@ -744,9 +746,11 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
             positionMs: progress.positionMs,
             durationMs: progress.durationMs,
             state: progress.state,
-            progress: progress.progressPercent != null
-              ? progress.progressPercent / 100
-              : progress.durationMs ? progress.positionMs / progress.durationMs : 0,
+            progress: progress.state === 'watched'
+              ? 1
+              : progress.progressPercent != null
+                ? progress.progressPercent / 100
+                : progress.durationMs ? progress.positionMs / progress.durationMs : 0,
             updatedAt: progress.updatedAt,
           })
         }
