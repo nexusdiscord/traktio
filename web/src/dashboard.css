@@ -238,8 +238,9 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .series-status-badge.is-discontinued { color: #ff8c8c; }
 .dialog-close { border: 0; background: rgba(0,0,0,.55); color: #fff; }
 .episode-list { gap: 0; margin-top: 24px; }
-.episode-row { grid-template-columns: minmax(180px, 30%) minmax(0, 1fr); gap: clamp(14px, 3vw, 24px); padding: 18px 0; border-top: 1px solid rgba(255,255,255,.15); }
-.episode-still { border: 0; border-radius: 2px; background: #292929; }
+.episode-row { grid-template-columns: minmax(180px, 285px) minmax(0, 1fr); gap: clamp(14px, 3vw, 24px); padding: 18px 0; border-top: 1px solid rgba(255,255,255,.15); }
+.episode-still { max-width: 285px; border: 0; border-radius: 2px; background: #292929; }
+.episode-still img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
 .episode-number { color: #aaa; font-size: 10px; }
 .episode-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 .episode-title-line strong { min-width: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
