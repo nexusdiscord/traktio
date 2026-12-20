@@ -556,8 +556,9 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   margin: 0;
   padding-top: 18px;
 }
+.detail-page .title-detail { position: static; }
 .detail-page .title-detail-art {
-  inset: -112px calc(-1 * clamp(22px, 5vw, 76px)) auto;
+  inset: 0 0 auto;
   height: 450px;
   border-radius: 0;
   opacity: .35;
