@@ -43,7 +43,7 @@ describe('migrate', () => {
       .toEqual(['meta_id', 'token_id'])
     expect(watchlistColumns.filter((column) => column.notnull === 1).map((column) => column.name).sort())
       .toEqual(['added_at', 'meta_id', 'token_id', 'type'])
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(17)
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(18)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {
@@ -481,6 +481,7 @@ describe('migrate', () => {
 
     expect(indexes.sort()).toEqual([
       'idx_events_token_created',
+      'idx_items_tmdb_id',
       'idx_meta_marks_meta',
       'idx_progress_token_updated',
     ])

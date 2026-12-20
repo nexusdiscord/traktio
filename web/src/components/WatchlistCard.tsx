@@ -1,4 +1,5 @@
 import type { WatchlistItem } from '../api'
+import { WatchedBadge } from './WatchedBadge'
 
 interface WatchlistCardProps {
   item: WatchlistItem
@@ -29,6 +30,7 @@ export function WatchlistCard({ item, onOpen, onRemove, removing = false }: Watc
               onError={(event) => { event.currentTarget.hidden = true }}
             />
           )}
+          {item.watched && <WatchedBadge />}
         </span>
         <span className="watchlist-card-copy">
           <strong className="watchlist-card-title">{item.name}</strong>

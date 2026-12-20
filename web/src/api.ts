@@ -122,6 +122,7 @@ export interface PersonCredit {
   character: string | null
   posterUrl: string | null
   rating: number | null
+  watched?: boolean
 }
 
 export interface PersonInfo {
@@ -145,6 +146,7 @@ export interface CompanyCredit {
   year: string | null
   posterUrl: string | null
   rating: number | null
+  watched?: boolean
 }
 
 export interface CompanyInfo {
@@ -222,6 +224,7 @@ export interface WatchlistItem {
   background: string | null
   releaseInfo: string | null
   addedAt: string
+  watched?: boolean
 }
 
 export interface WatchlistResponse {
@@ -236,6 +239,7 @@ export interface SearchTitleResult {
   year: string | null
   posterUrl: string | null
   rating: number | null
+  watched?: boolean
 }
 
 export interface SimilarTitle {
@@ -245,6 +249,7 @@ export interface SimilarTitle {
   year: string | null
   posterUrl: string | null
   rating: number | null
+  watched?: boolean
 }
 
 export interface TitleTrailer {

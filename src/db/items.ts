@@ -10,6 +10,7 @@ interface ItemDbRow {
   release_info: string | null
   videos_json: string | null
   next_episode_json: string | null
+  tmdb_id: number | null
   tmdb_checked_at: string | null
   mdblist_checked_at: string | null
   rating: number | null
@@ -61,6 +62,7 @@ function toCachedMeta(row: ItemDbRow): CachedMeta {
     releaseInfo: row.release_info,
     videos,
     ...(nextEpisode !== undefined ? { nextEpisode } : {}),
+    ...(row.tmdb_id !== null ? { tmdbId: row.tmdb_id } : {}),
     ...(row.tmdb_checked_at !== null ? { tmdbCheckedAt: row.tmdb_checked_at } : {}),
     ...(row.mdblist_checked_at !== null ? { mdblistCheckedAt: row.mdblist_checked_at } : {}),
     ...(row.rating !== null ? { rating: row.rating } : {}),
@@ -73,7 +75,7 @@ function toCachedMeta(row: ItemDbRow): CachedMeta {
 export function getItem(db: Database, metaId: string): CachedMeta | null {
   const row = db.query(`
     SELECT meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
-      tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
+      tmdb_id, tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
     FROM items
     WHERE meta_id = ?
   `).get(metaId) as ItemDbRow | undefined
@@ -85,10 +87,10 @@ export function upsertItem(db: Database, item: CachedMeta): void {
   db.query(`
     INSERT INTO items (
       meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
-      tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
+      tmdb_id, tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
     ) VALUES (
       @metaId, @type, @name, @poster, @background, @releaseInfo, @videosJson, @nextEpisodeJson,
-      @tmdbCheckedAt, @mdblistCheckedAt, @rating, @scoresJson, @detailsJson, @fetchedAt
+      @tmdbId, @tmdbCheckedAt, @mdblistCheckedAt, @rating, @scoresJson, @detailsJson, @fetchedAt
     )
     ON CONFLICT(meta_id) DO UPDATE SET
       type = excluded.type,
@@ -98,6 +100,7 @@ export function upsertItem(db: Database, item: CachedMeta): void {
       release_info = excluded.release_info,
       videos_json = excluded.videos_json,
       next_episode_json = excluded.next_episode_json,
+      tmdb_id = COALESCE(excluded.tmdb_id, items.tmdb_id),
       tmdb_checked_at = excluded.tmdb_checked_at,
       mdblist_checked_at = excluded.mdblist_checked_at,
       rating = excluded.rating,
@@ -113,6 +116,7 @@ export function upsertItem(db: Database, item: CachedMeta): void {
     '@releaseInfo': item.releaseInfo,
     '@videosJson': item.videos === null ? null : JSON.stringify(item.videos),
     '@nextEpisodeJson': item.nextEpisode === undefined ? null : JSON.stringify(item.nextEpisode),
+    '@tmdbId': item.tmdbId ?? null,
     '@tmdbCheckedAt': item.tmdbCheckedAt ?? null,
     '@mdblistCheckedAt': item.mdblistCheckedAt ?? null,
     '@rating': item.rating ?? null,

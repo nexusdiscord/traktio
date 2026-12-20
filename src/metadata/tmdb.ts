@@ -398,6 +398,7 @@ export async function enrichSeriesWithTmdb(
     const seriesDetails = mapMetaDetails(details, 'series')
     return {
       ...meta,
+      tmdbId: tvId,
       videos: videos.length > 0 ? videos : null,
       nextEpisode: nextEpisode(details.next_episode_to_air),
       ...(seriesRating !== null ? { rating: seriesRating } : {}),
@@ -887,6 +888,7 @@ export async function enrichMovieWithTmdb(
     const details = detailsBody ? mapMetaDetails(detailsBody, 'movie') : null
     const enriched: MetaInfo = {
       ...meta,
+      ...(movieId !== null ? { tmdbId: movieId } : {}),
       poster: meta.poster ?? imageUrl(source.poster_path, 'w500'),
       background: meta.background ?? imageUrl(source.backdrop_path, 'w1280'),
       ...(movieRating !== null ? { rating: movieRating } : {}),

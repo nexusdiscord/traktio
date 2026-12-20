@@ -25,6 +25,7 @@ import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
 import { applyLibraryEvent } from '../domain/library'
+import { completedTmdbIds } from '../domain/watched'
 import { dayInTimeZone } from '../domain/time'
 import type { AppEnv, Deps } from '../deps'
 import {
@@ -374,7 +375,19 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!results) {
       return c.json({ error: 'Unable to search TMDB' }, 502)
     }
-    return c.json({ query: parsed.data.q, ...results })
+    const completedIds = completedTmdbIds(
+      deps.db,
+      getPrimaryTrackingId(deps.db),
+      results.results.flatMap((result) => result.kind === 'title' ? [result.tmdbId] : []),
+    )
+    return c.json({
+      query: parsed.data.q,
+      ...results,
+      results: results.results.map((result) =>
+        result.kind === 'title' && completedIds.has(result.tmdbId)
+          ? { ...result, watched: true }
+          : result),
+    })
   })
 
   router.get('/watchlist', gate, async (c) => {
@@ -400,6 +413,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           background: cached?.background ?? null,
           releaseInfo: cached?.releaseInfo ?? null,
           addedAt: entry.addedAt,
+          ...(isItemWatched(deps.db, tokenId, entry.type, entry.metaId) ? { watched: true } : {}),
         }
       }),
     })
@@ -623,7 +637,16 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (results === null) {
       return c.json({ error: 'Unable to load similar titles' }, 502)
     }
-    return c.json({ results })
+    const completedIds = completedTmdbIds(
+      deps.db,
+      getPrimaryTrackingId(deps.db),
+      results.map((title) => title.tmdbId),
+    )
+    return c.json({
+      results: results.map((title) => completedIds.has(title.tmdbId)
+        ? { ...title, watched: true }
+        : title),
+    })
   })
 
   router.get('/items/:type/:id/trailers', gate, async (c) => {
@@ -841,7 +864,19 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!person) {
       return c.json({ error: 'person not found' }, 404)
     }
-    return c.json({ person })
+    const completedIds = completedTmdbIds(
+      deps.db,
+      getPrimaryTrackingId(deps.db),
+      person.credits.map((credit) => credit.tmdbId),
+    )
+    return c.json({
+      person: {
+        ...person,
+        credits: person.credits.map((credit) => completedIds.has(credit.tmdbId)
+          ? { ...credit, watched: true }
+          : credit),
+      },
+    })
   })
 
   router.get('/companies/:id', gate, async (c) => {
@@ -861,7 +896,19 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!company) {
       return c.json({ error: 'company not found' }, 404)
     }
-    return c.json({ company })
+    const completedIds = completedTmdbIds(
+      deps.db,
+      getPrimaryTrackingId(deps.db),
+      company.credits.map((credit) => credit.tmdbId),
+    )
+    return c.json({
+      company: {
+        ...company,
+        credits: company.credits.map((credit) => completedIds.has(credit.tmdbId)
+          ? { ...credit, watched: true }
+          : credit),
+      },
+    })
   })
 
   return router

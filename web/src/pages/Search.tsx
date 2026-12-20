@@ -213,46 +213,45 @@ export function SearchView({
 
             <Toast message={actionError} onClose={onDismissActionError} />
 
-            {filtered.length === 0 ? (
+            {filtered.length === 0 && (
               <div className="recent-empty">
                 No {filterLabel(filter)} on this page of results.
               </div>
-            ) : (
-              <div className="search-results-grid">
-                {filtered.map((result) => result.kind === 'title' ? (
-                  <CreditCard
-                    key={`title:${result.type}:${result.tmdbId}`}
-                    credit={{
-                      tmdbId: result.tmdbId,
-                      mediaType: result.type,
-                      title: result.title,
-                      year: result.year,
-                      posterUrl: result.posterUrl,
-                      rating: result.rating,
-                    }}
-                    onSelect={() => onSelectResult?.(result)}
-                    disabled={resolvingKey === `${result.type}:${result.tmdbId}`}
-                  />
-                ) : (
-                  <PersonSearchCard
-                    key={`person:${result.tmdbId}`}
-                    person={result}
-                    onSelect={() => onSelectResult?.(result)}
-                  />
-                ))}
-              </div>
             )}
-
-            {page < totalPages && (
-              <button
-                className="load-more-button search-load-more"
-                type="button"
-                onClick={() => onLoadMore?.()}
-                disabled={loadingMore}
-              >
-                {loadingMore ? 'Loading...' : 'Load more'}
-              </button>
-            )}
+            <div className="search-results-grid">
+              {filtered.map((result) => result.kind === 'title' ? (
+                <CreditCard
+                  key={`title:${result.type}:${result.tmdbId}`}
+                  credit={{
+                    tmdbId: result.tmdbId,
+                    mediaType: result.type,
+                    title: result.title,
+                    year: result.year,
+                    posterUrl: result.posterUrl,
+                    rating: result.rating,
+                    watched: result.watched,
+                  }}
+                  onSelect={() => onSelectResult?.(result)}
+                  disabled={resolvingKey === `${result.type}:${result.tmdbId}`}
+                />
+              ) : (
+                <PersonSearchCard
+                  key={`person:${result.tmdbId}`}
+                  person={result}
+                  onSelect={() => onSelectResult?.(result)}
+                />
+              ))}
+              {page < totalPages && (
+                <button
+                  className="load-more-button load-more-credit search-load-more"
+                  type="button"
+                  onClick={() => onLoadMore?.()}
+                  disabled={loadingMore}
+                >
+                  {loadingMore ? 'Loading...' : 'Load more'}
+                </button>
+              )}
+            </div>
           </>
         )}
       </section>

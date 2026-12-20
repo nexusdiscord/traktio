@@ -52,3 +52,12 @@ describe('WatchlistCard', () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Removing\.\.\.<\/button>/)
   })
 })
+
+describe('WatchlistCard watched badge', () => {
+  it('shows a badge on watched items', () => {
+    const html = renderToStaticMarkup(<WatchlistCard item={{ ...item, watched: true }} />)
+
+    expect(html).toContain('watched-badge')
+    expect(renderToStaticMarkup(<WatchlistCard item={item} />)).not.toContain('watched-badge')
+  })
+})

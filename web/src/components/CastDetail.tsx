@@ -4,6 +4,7 @@ import type { PersonTab } from '../routes'
 import { LoadingState } from './LoadingState'
 import { RatingBadge } from './RatingBadge'
 import { Toast } from './Toast'
+import { WatchedBadge } from './WatchedBadge'
 
 export const CREDIT_PAGE_SIZE = 12
 
@@ -35,6 +36,7 @@ export interface CreditCardCredit {
   character?: string | null
   posterUrl: string | null
   rating: number | null
+  watched?: boolean
 }
 
 export function CreditCard({
@@ -62,6 +64,7 @@ export function CreditCard({
           {credit.mediaType === 'series' ? 'Series' : 'Movie'}
         </span>
         <RatingBadge rating={credit.rating} description={`TMDB rating for ${credit.title}`} />
+        {credit.watched && <WatchedBadge />}
       </div>
       <div className="cast-credit-copy">
         <div className="cast-credit-title-line">

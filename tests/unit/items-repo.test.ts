@@ -34,6 +34,16 @@ beforeEach(async () => {
 afterEach(() => db.close())
 
 describe('items repository', () => {
+  it('menyimpan tmdb id untuk pemetaan cover', () => {
+    upsertItem(db, { ...item, tmdbId: 693134 })
+
+    expect(getItem(db, item.metaId)?.tmdbId).toBe(693134)
+
+    upsertItem(db, { ...item, tmdbId: null })
+
+    expect(getItem(db, item.metaId)?.tmdbId).toBe(693134)
+  })
+
   it('menyimpan dan mengambil cache metadata termasuk daftar video', () => {
     upsertItem(db, item)
 

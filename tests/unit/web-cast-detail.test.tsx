@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { PersonInfo } from '../../web/src/api'
-import { CastDetail, CastDetailView, CREDIT_PAGE_SIZE } from '../../web/src/components/CastDetail'
+import { CastDetail, CastDetailView, CREDIT_PAGE_SIZE, CreditCard } from '../../web/src/components/CastDetail'
 
 function makePerson(overrides: Partial<PersonInfo> = {}): PersonInfo {
   return {
@@ -224,5 +224,14 @@ describe('CastDetail', () => {
 
     expect(html).toContain('← Back')
     expect(html).toContain('Loading cast details')
+  })
+})
+
+describe('CreditCard watched badge', () => {
+  it('shows a badge only when the credit is watched', () => {
+    const credit = { tmdbId: 1, mediaType: 'movie' as const, title: 'Seen', year: null, posterUrl: null, rating: null }
+
+    expect(renderToStaticMarkup(<CreditCard credit={{ ...credit, watched: true }} />)).toContain('watched-badge')
+    expect(renderToStaticMarkup(<CreditCard credit={credit} />)).not.toContain('watched-badge')
   })
 })

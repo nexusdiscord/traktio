@@ -143,6 +143,7 @@ export interface MetaInfo {
   background: string | null
   releaseInfo: string | null
   videos: MetaVideo[] | null
+  tmdbId?: number | null
   nextEpisode?: NextEpisode | null
   tmdbCheckedAt?: string | null
   mdblistCheckedAt?: string | null
