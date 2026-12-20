@@ -42,7 +42,6 @@ export function MainNav({ navigate, active, searchQuery }: MainNavProps) {
           {item.label}
         </a>
       ))}
-      <HeaderSearch navigate={navigate} initialQuery={searchQuery} />
       <a
         className="main-nav-link"
         href="/configure"
@@ -50,6 +49,7 @@ export function MainNav({ navigate, active, searchQuery }: MainNavProps) {
       >
         Settings
       </a>
+      <HeaderSearch navigate={navigate} initialQuery={searchQuery} />
     </nav>
   )
 }
