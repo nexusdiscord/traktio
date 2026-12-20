@@ -268,7 +268,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-copy small:not(.episode-number) { color: #aaa; font-size: 11px; }
 
 .detail-hero { display: grid; grid-template-columns: 142px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 10px; }
-.detail-poster-column { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.detail-poster-column { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .detail-poster { position: relative; display: grid; width: 100%; aspect-ratio: 2 / 3; place-items: center; overflow: hidden; border-radius: 3px; background: #242424; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); color: #777; font-size: 34px; font-weight: 700; }
 .detail-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .watchlist-button { width: 100%; min-height: 34px; padding: 7px 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 3px; background: rgba(255, 255, 255, .06); color: #f0f0f0; font: 600 11px Geist, ui-sans-serif, system-ui, sans-serif; line-height: 1.2; cursor: pointer; }
@@ -608,5 +608,5 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .episode-watched-button:hover:not(:disabled) { border-color: rgba(255, 255, 255, .32); color: #fff; }
 .episode-watched-button:disabled { opacity: .5; cursor: default; }
 .episode-watched-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.detail-secondary-actions { display: grid; gap: 8px; margin-top: 8px; }
+.detail-secondary-actions { display: grid; gap: 8px; margin-top: 0; }
 .detail-secondary-actions .load-more-button { width: 100%; margin-top: 0; }

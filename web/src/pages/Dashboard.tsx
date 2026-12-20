@@ -240,7 +240,6 @@ export function Dashboard({ navigate }: DashboardProps) {
                       >
                         <span className="recent-poster">
                           <span className="recent-poster-fallback">{item.name.slice(0, 1)}</span>
-                          {item.state === 'watched' && <WatchedBadge />}
                           {recentActivityArtwork(item)
                             ? (
                               <img
@@ -258,6 +257,7 @@ export function Dashboard({ navigate }: DashboardProps) {
                               />
                             )
                             : null}
+                          {item.state === 'watched' && <WatchedBadge />}
                         </span>
                         <span className="recent-copy">
                           <span className="recent-title-line">
