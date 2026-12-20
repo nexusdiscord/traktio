@@ -333,6 +333,11 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .person-tab[aria-selected="true"] span { color: #aaa; }
 .person-tab:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .credit-total { color: #666; font-size: 10px; }
+.cast-credit-grid.similar-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 8px; }
+.similar-grid .cast-credit-type { padding: 1px 4px; font-size: 8px; }
+.similar-grid .rating-badge { padding: 2px 4px; font-size: 8px; }
+.similar-grid .cast-credit-title-line strong { font-size: 10px; }
+.similar-grid .cast-credit-meta { font-size: 9px; }
 .detail-section h3.person-tab-single { display: inline-flex; align-items: center; gap: 5px; margin: 0 0 14px; color: #fff; font: 600 11px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: .4px; text-transform: uppercase; }
 .detail-section h3.person-tab-single .credit-total { color: #aaa; }
 .cast-detail-back { margin-bottom: 18px; padding: 7px 12px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 4px; background: transparent; color: #ddd; font: 600 11px Geist, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }

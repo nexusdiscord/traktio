@@ -262,3 +262,18 @@ describe('SimilarTitles', () => {
     expect(renderToStaticMarkup(<SimilarTitles titles={[]} />)).toBe('')
   })
 })
+
+describe('SimilarTitles paging', () => {
+  it('shows six titles at a time with a load more tile', () => {
+    const titles = Array.from({ length: 8 }, (_, index) => ({
+      tmdbId: index + 1, mediaType: 'movie' as const, title: `Similar ${index + 1}`,
+      year: '2020', posterUrl: null, rating: 7,
+    }))
+    const html = renderToStaticMarkup(<SimilarTitles titles={titles} />)
+
+    expect(html).toContain('similar-grid')
+    expect(html.match(/class="cast-credit-card"/g)).toHaveLength(6)
+    expect(html).toContain('Load more')
+    expect(html).not.toContain('Similar 7')
+  })
+})

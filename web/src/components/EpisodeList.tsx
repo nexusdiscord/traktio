@@ -231,6 +231,8 @@ export function WatchlistButton({
   )
 }
 
+const SIMILAR_PAGE_SIZE = 6
+
 export function SimilarTitles({
   titles,
   onSelect,
@@ -244,13 +246,20 @@ export function SimilarTitles({
   error?: string
   onDismissError?: () => void
 }) {
+  const [visibleCount, setVisibleCount] = useState(SIMILAR_PAGE_SIZE)
+  useEffect(() => {
+    setVisibleCount(SIMILAR_PAGE_SIZE)
+  }, [titles])
+
   if (titles.length === 0 && !error) return null
+  const visible = titles.slice(0, visibleCount)
+  const hasMore = titles.length > visibleCount
   return (
     <section className="detail-section similar-section">
       <h3>More like this</h3>
       {titles.length > 0 && (
-        <div className="cast-credit-grid">
-          {titles.map((title) => {
+        <div className="cast-credit-grid similar-grid">
+          {visible.map((title) => {
             const key = `${title.mediaType}:${title.tmdbId}`
             return (
               <CreditCard
@@ -261,6 +270,15 @@ export function SimilarTitles({
               />
             )
           })}
+          {hasMore && (
+            <button
+              className="load-more-button load-more-credit"
+              type="button"
+              onClick={() => setVisibleCount((count) => count + SIMILAR_PAGE_SIZE)}
+            >
+              Load more
+            </button>
+          )}
         </div>
       )}
       <Toast message={error} onClose={onDismissError} />
