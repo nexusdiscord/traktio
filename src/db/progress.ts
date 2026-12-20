@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import type { MediaType, ProgressRow, ProgressState } from '../domain/progress'
-import { removeFromWatchlist } from './watchlist'
+import { isMetaCompleted, removeFromWatchlist } from './watchlist'
 
 export interface ContinueItem {
   metaId: string
@@ -109,7 +109,7 @@ export function upsertProgress(db: Database, row: ProgressRow): void {
     '@updatedAt': row.updatedAt,
     '@progressPercent': row.progressPercent ?? null,
   })
-  if (row.state === 'watched') {
+  if (row.state === 'watched' && isMetaCompleted(db, row.tokenId, row.type, row.metaId)) {
     removeFromWatchlist(db, row.tokenId, row.metaId)
   }
 }

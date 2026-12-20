@@ -573,17 +573,19 @@ export function TitleDetail({
                 )}
                 {data.item.completed && <WatchedBadge />}
               </div>
-              <WatchlistButton
-                watchlisted={data.item.watchlisted}
-                watched={data.item.watched}
-                busy={watchlistBusy}
-                onToggle={() => void toggleWatchlist()}
-              />
+              {!data.item.watchlisted && (
+                <WatchlistButton
+                  watchlisted={false}
+                  watched={false}
+                  busy={watchlistBusy}
+                  onToggle={() => void toggleWatchlist()}
+                />
+              )}
               <div className="detail-secondary-actions">
                 <WatchedButton
-                  watched={data.item.watched}
+                  watched={data.item.completed ?? data.item.watched}
                   busy={markBusy === 'title'}
-                  onToggle={() => void toggleWatched(!data.item.watched)}
+                  onToggle={() => void toggleWatched(!(data.item.completed ?? data.item.watched))}
                 />
                 {type === 'series' && (
                   <FollowButton

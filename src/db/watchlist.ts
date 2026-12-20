@@ -1,5 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import type { MediaType } from '../domain/progress'
+import { getItem } from './items'
+import { getMetaMarkRecord } from './library'
 
 export interface WatchlistItemRow {
   metaId: string
@@ -88,10 +90,39 @@ export function isItemWatched(
   return Boolean(stats?.latest_watched)
 }
 
+/**
+ * A series is completed only when every known episode is watched (or a whole-series
+ * watched mark supersedes progress). Movies keep the single-progress rule.
+ */
+export function isMetaCompleted(
+  db: Database,
+  tokenId: number,
+  type: MediaType,
+  metaId: string,
+): boolean {
+  if (type === 'movie') return isItemWatched(db, tokenId, type, metaId)
+
+  const mark = getMetaMarkRecord(db, tokenId, metaId)
+  const latest = db.query(
+    'SELECT MAX(updated_at) AS latest FROM progress WHERE token_id = ? AND meta_id = ?',
+  ).get(tokenId, metaId) as { latest: string | null } | undefined
+  if (mark && (!latest?.latest || latest.latest <= mark.updatedAt)) {
+    return mark.state === 'watched'
+  }
+
+  const videos = getItem(db, metaId)?.videos ?? []
+  if (videos.length === 0) return false
+  const watched = new Set(
+    (db.query("SELECT video_id FROM progress WHERE token_id = ? AND meta_id = ? AND state = 'watched'")
+      .all(tokenId, metaId) as Array<{ video_id: string }>).map((row) => row.video_id),
+  )
+  return videos.every((video) => watched.has(video.id))
+}
+
 export function removeWatchedFromWatchlist(db: Database, tokenId: number): number {
   let removed = 0
   for (const item of listWatchlistItems(db, tokenId)) {
-    if (isItemWatched(db, tokenId, item.type, item.metaId)) {
+    if (isMetaCompleted(db, tokenId, item.type, item.metaId)) {
       removeFromWatchlist(db, tokenId, item.metaId)
       removed += 1
     }

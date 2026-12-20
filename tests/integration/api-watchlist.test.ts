@@ -166,8 +166,10 @@ describe('watchlist API', () => {
     upsertProgress(db, progress(tokenId, 'tt-stale-series', 'series', 'watched'))
 
     const listed = await agent.get('/api/watchlist')
-    expect(listed.body.items.map((item: { metaId: string }) => item.metaId)).toEqual(['tt-active'])
-    expect(listWatchlistItems(db, tokenId).map((item) => item.metaId)).toEqual(['tt-active'])
+    expect(listed.body.items.map((item: { metaId: string }) => item.metaId).sort())
+      .toEqual(['tt-active', 'tt-stale-series'])
+    expect(listWatchlistItems(db, tokenId).map((item) => item.metaId).sort())
+      .toEqual(['tt-active', 'tt-stale-series'])
   })
 
   it('exposes watchlisted and watched flags on item details', async () => {

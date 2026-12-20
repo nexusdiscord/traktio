@@ -4,7 +4,7 @@ import { getPrimaryTokenValue, getPrimaryTrackingId, hasAnyToken, regeneratePrim
 import { clearMdblistChecks, clearTmdbChecks, getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
 import { getSeriesFollow, listFollowedSeries, setSeriesFollow } from '../db/calendar'
-import { addToWatchlist, isInWatchlist, isItemWatched, listWatchlistItems, removeFromWatchlist, removeWatchedFromWatchlist } from '../db/watchlist'
+import { addToWatchlist, isInWatchlist, isItemWatched, isMetaCompleted, listWatchlistItems, removeFromWatchlist, removeWatchedFromWatchlist } from '../db/watchlist'
 import { buildCalendarPayload } from '../domain/calendar'
 import { getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
 import {
@@ -413,7 +413,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           background: cached?.background ?? null,
           releaseInfo: cached?.releaseInfo ?? null,
           addedAt: entry.addedAt,
-          ...(isItemWatched(deps.db, tokenId, entry.type, entry.metaId) ? { watched: true } : {}),
+          ...(isMetaCompleted(deps.db, tokenId, entry.type, entry.metaId) ? { watched: true } : {}),
         }
       }),
     })
