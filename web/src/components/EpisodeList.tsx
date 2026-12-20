@@ -565,13 +565,18 @@ export function TitleDetail({
                     onError={(event) => { event.currentTarget.hidden = true }}
                   />
                 )}
+                {data.item.watched && (
+                  <span className="detail-watched-badge" aria-label="Watched" title="Watched">✓</span>
+                )}
               </div>
-              <WatchlistButton
-                watchlisted={data.item.watchlisted}
-                watched={data.item.watched}
-                busy={watchlistBusy}
-                onToggle={() => void toggleWatchlist()}
-              />
+              {!data.item.watched && (
+                <WatchlistButton
+                  watchlisted={data.item.watchlisted}
+                  watched={false}
+                  busy={watchlistBusy}
+                  onToggle={() => void toggleWatchlist()}
+                />
+              )}
               <div className="detail-secondary-actions">
                 <WatchedButton
                   watched={data.item.watched}
