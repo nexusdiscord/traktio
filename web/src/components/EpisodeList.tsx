@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle, type TitleTrailer } from '../api'
-import { formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
+import { formatAirDate, formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
 import { CreditCard } from './CastDetail'
 import { ProgressBar } from './ProgressBar'
 import { WatchedBadge } from './WatchedBadge'
@@ -81,7 +81,10 @@ export function EpisodeRow({
         {episode.state === 'watched' && <WatchedBadge />}
       </div>
       <div className="episode-copy">
-        <small className="episode-number">S{episode.season ?? '–'} · E{episode.episode ?? '–'}</small>
+        <small className="episode-number">
+          S{episode.season ?? '–'} · E{episode.episode ?? '–'}
+          {formatAirDate(episode.airDate) ? ` · ${formatAirDate(episode.airDate)}` : ''}
+        </small>
         <div className="episode-title-line">
           <strong>{episodeName}</strong>
           <RatingBadge rating={episode.rating} description="Average episode rating" />

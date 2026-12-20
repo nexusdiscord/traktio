@@ -735,6 +735,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       title: string | null
       overview: string | null
       stillUrl: string | null
+      airDate: string | null
       rating: number | null
       positionMs: number
       durationMs: number
@@ -752,6 +753,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
             title: video.title,
             overview: video.overview ?? null,
             stillUrl: video.stillUrl ?? null,
+            airDate: video.airDate ?? null,
             rating: ratingsAvailable ? averageEpisodeRating(video) : null,
             positionMs: progress?.positionMs ?? 0,
             durationMs: progress?.durationMs ?? 0,
@@ -776,6 +778,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
             title: row.episodeTitle,
             overview: null,
             stillUrl: null,
+            airDate: null,
             rating: null,
             positionMs: progress.positionMs,
             durationMs: progress.durationMs,

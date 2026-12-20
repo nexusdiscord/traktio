@@ -323,6 +323,7 @@ export interface ItemResponse {
     title: string | null
     overview?: string | null
     stillUrl?: string | null
+    airDate?: string | null
     rating: number | null
     positionMs: number
     durationMs: number

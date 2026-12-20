@@ -331,3 +331,11 @@ describe('FollowButton', () => {
     expect(renderToStaticMarkup(<FollowButton following={false} busy />)).toContain('disabled')
   })
 })
+
+describe('EpisodeRow air date', () => {
+  it('shows the air date next to the episode number', () => {
+    const html = renderToStaticMarkup(<EpisodeRow episode={{ ...episode, airDate: '2026-01-05' }} />)
+
+    expect(html).toContain('Jan 5, 2026')
+  })
+})

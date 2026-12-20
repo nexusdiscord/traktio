@@ -66,7 +66,7 @@ describe('watched API', () => {
       background: null,
       releaseInfo: null,
       videos: [
-        { id: 'tt2:1:1', title: 'First', season: 1, episode: 1 },
+        { id: 'tt2:1:1', title: 'First', season: 1, episode: 1, airDate: '2026-01-05' },
         { id: 'tt2:1:2', title: 'Second', season: 1, episode: 2 },
       ],
       fetchedAt: '2026-12-01T00:00:00.000Z',
@@ -79,6 +79,7 @@ describe('watched API', () => {
 
     expect(first.state).toBe('watched')
     expect(first.progress).toBe(1)
+    expect(first.airDate).toBe('2026-01-05')
     expect(second.state).toBe('in_progress')
     expect(second.progress).toBe(0)
     expect(item.body.item.completed).toBe(false)

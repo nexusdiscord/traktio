@@ -8,6 +8,7 @@ import {
   historyPoster,
   recentActivityArtwork,
   formatDayLabel,
+  formatAirDate,
   formatAirCountdown,
   formatTimeAgo,
   formatRating,
@@ -256,5 +257,14 @@ describe('dashboard presentation helpers', () => {
     expect(resolveActiveSeason(groups, 'season:9')?.key).toBe('season:2')
     expect(resolveActiveSeason(groups, null)?.key).toBe('season:2')
     expect(resolveActiveSeason([], null)).toBeNull()
+  })
+})
+
+describe('formatAirDate', () => {
+  it('memformat tanggal tayang atau null', () => {
+    expect(formatAirDate('2026-01-05')).toBe('Jan 5, 2026')
+    expect(formatAirDate(null)).toBeNull()
+    expect(formatAirDate('')).toBeNull()
+    expect(formatAirDate('bukan-tanggal')).toBeNull()
   })
 })

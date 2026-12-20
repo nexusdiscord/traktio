@@ -271,3 +271,10 @@ export function continueEmptyState(loading: boolean, continueCount: number, rece
   return recentCount > 0 ? 'nothing-to-continue' : 'no-history'
 }
 
+
+export function formatAirDate(value: string | null | undefined): string | null {
+  if (!value) return null
+  const parsed = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(parsed.getTime())) return null
+  return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
