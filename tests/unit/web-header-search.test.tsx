@@ -89,7 +89,7 @@ describe('selectSuggestion', () => {
     expect(openSearch).not.toHaveBeenCalled()
   })
 
-  it('sends a person suggestion to the search page without resolving', async () => {
+  it('opens person details without resolving', async () => {
     const resolveCredit = vi.fn()
     const openSearch = vi.fn()
     const openDetail = vi.fn()
@@ -97,8 +97,8 @@ describe('selectSuggestion', () => {
     await selectSuggestion(person, resolveCredit, { openSearch, openDetail })
 
     expect(resolveCredit).not.toHaveBeenCalled()
-    expect(openSearch).toHaveBeenCalledWith('Timothée Chalamet')
-    expect(openDetail).not.toHaveBeenCalled()
+    expect(openDetail).toHaveBeenCalledWith({ kind: 'person', id: 3, name: 'Timothée Chalamet' })
+    expect(openSearch).not.toHaveBeenCalled()
   })
 
   it('falls back to the search page when resolving fails', async () => {

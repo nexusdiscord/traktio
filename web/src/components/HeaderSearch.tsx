@@ -38,7 +38,7 @@ export async function selectSuggestion(
   handlers: { openSearch: (query: string) => void; openDetail: (view: DialogView) => void },
 ): Promise<void> {
   if (result.kind === 'person') {
-    handlers.openSearch(result.name)
+    handlers.openDetail({ kind: 'person', id: result.tmdbId, name: result.name })
     return
   }
   try {

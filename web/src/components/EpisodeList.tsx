@@ -578,7 +578,7 @@ export function DetailDialog({
                 <CastDetail
                   personId={view.id}
                   fallbackName={view.name}
-                  onBack={() => updateViews(popView)}
+                  onBack={index > 0 ? () => updateViews(popView) : onClose}
                   onOpenTitle={(nextType, nextId) =>
                     updateViews((current) => pushView(current, { kind: 'title', type: nextType, id: nextId }))}
                 />
