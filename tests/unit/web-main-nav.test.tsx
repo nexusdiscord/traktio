@@ -31,6 +31,13 @@ describe('MainNav', () => {
     expect(html).toContain('value="dune"')
   })
 
+  it('marks Settings active on the settings page', () => {
+    const html = renderToStaticMarkup(<MainNav active="settings" />)
+
+    expect(html.match(/aria-current="page"/g)?.length).toBe(1)
+    expect(html).toMatch(/href="\/configure"[^>]*aria-current="page"/)
+  })
+
   it('keeps the brand inside the pill', () => {
     const html = renderToStaticMarkup(<MainNav active="dashboard" />)
     const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'))

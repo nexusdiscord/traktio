@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, UnauthorizedError, type MdblistSettingsResponse, type TmdbSettingsResponse, type TraktStatusResponse } from '../api'
+import { MainNav } from '../components/MainNav'
 import { TraktAutoSyncToggle } from '../components/TraktAutoSyncToggle'
 
 interface ConfigureProps {
@@ -248,66 +249,74 @@ export function Configure({ navigate }: ConfigureProps) {
   const webStremioUrl = `https://web.stremio.com/#/addons?addon=${encodeURIComponent(installUrl)}`
 
   return (
-    <main className="page-shell configure-page">
-      <Header navigate={navigate} />
+    <main className="page-shell dashboard-page configure-page">
+      <header className="topbar dashboard-topbar">
+        <MainNav navigate={navigate} active="settings" />
+      </header>
       <section className="configure-success">
         <div className="success-heading">
           <div>
             <span className="eyebrow"><span className="status-dot" /> OWNER ACCESS</span>
-            <h1>Connect Stremio</h1>
-            <p>Enter your owner password to create a private add-on link. The link contains the active tracking token.</p>
+            <h1>Settings</h1>
+            <p>Manage your Stremio add-on, tracking sync, metadata, and ratings for this dashboard.</p>
           </div>
           <span className="success-check">✓</span>
         </div>
 
-        {addonConfigured && !installUrl && (
-          <p className="form-error" role="status">
-            Regenerating the token disables the previous link. Reinstall the add-on on every device after rotation.
-          </p>
-        )}
+        <section className="settings-card" aria-labelledby="stremio-heading">
+          <span className="eyebrow">ADD-ON</span>
+          <h2 id="stremio-heading">Stremio add-on</h2>
+          <p>Enter your owner password to create a private add-on link. The link contains the active tracking token.</p>
 
-        <form className="stacked-form" onSubmit={generateInstallUrl}>
-          <label htmlFor="owner-password">Owner password</label>
-          <input
-            id="owner-password"
-            type="password"
-            autoComplete="current-password"
-            value={ownerPassword}
-            onChange={(event) => setOwnerPassword(event.target.value)}
-            required
-          />
-          <button className="button button-primary button-large full-width" disabled={busy || !ownerPassword}>
-            {busy ? 'Generating link…' : addonConfigured ? 'Regenerate add-on link' : 'Generate add-on link'}
-            <span aria-hidden="true">↗</span>
-          </button>
-        </form>
+          {addonConfigured && !installUrl && (
+            <p className="form-error" role="status">
+              Regenerating the token disables the previous link. Reinstall the add-on on every device after rotation.
+            </p>
+          )}
 
-        {installUrl && (
-          <div className="install-panel">
-            <label htmlFor="install-url">Private add-on install URL</label>
-            <div className="install-url-row">
-              <input
-                id="install-url"
-                value={installUrl}
-                readOnly
-                onFocus={(event) => event.currentTarget.select()}
-                aria-label="Private add-on install URL"
-              />
-              <button className="button button-secondary" onClick={copyInstallUrl} aria-label="Copy add-on URL">
-                {copied ? 'Copied ✓' : 'Copy'}
-              </button>
+          <form className="stacked-form" onSubmit={generateInstallUrl}>
+            <label htmlFor="owner-password">Owner password</label>
+            <input
+              id="owner-password"
+              type="password"
+              autoComplete="current-password"
+              value={ownerPassword}
+              onChange={(event) => setOwnerPassword(event.target.value)}
+              required
+            />
+            <button className="button button-primary button-large full-width" disabled={busy || !ownerPassword}>
+              {busy ? 'Generating link…' : addonConfigured ? 'Regenerate add-on link' : 'Generate add-on link'}
+              <span aria-hidden="true">↗</span>
+            </button>
+          </form>
+
+          {installUrl && (
+            <div className="install-panel">
+              <label htmlFor="install-url">Private add-on install URL</label>
+              <div className="install-url-row">
+                <input
+                  id="install-url"
+                  value={installUrl}
+                  readOnly
+                  onFocus={(event) => event.currentTarget.select()}
+                  aria-label="Private add-on install URL"
+                />
+                <button className="button button-secondary" onClick={copyInstallUrl} aria-label="Copy add-on URL">
+                  {copied ? 'Copied ✓' : 'Copy'}
+                </button>
+              </div>
+              <div className="install-actions">
+                <a className="button button-primary" href={stremioUrl}>Install in Stremio <span aria-hidden="true">↗</span></a>
+                <a className="text-link" href={webStremioUrl} target="_blank" rel="noreferrer">Open Stremio Web</a>
+              </div>
+              <p className="muted">Keep this URL private. Anyone with it can add activity to your tracking history.</p>
             </div>
-            <div className="install-actions">
-              <a className="button button-primary" href={stremioUrl}>Install in Stremio <span aria-hidden="true">↗</span></a>
-              <a className="text-link" href={webStremioUrl} target="_blank" rel="noreferrer">Open Stremio Web</a>
-            </div>
-            <p className="muted">Keep this URL private. Anyone with it can add activity to your tracking history.</p>
-          </div>
-        )}
+          )}
 
-        {error && <p className="form-error" role="alert">{error}</p>}
+          {error && <p className="form-error" role="alert">{error}</p>}
+        </section>
 
-        <section className="trakt-section" aria-labelledby="trakt-heading">
+        <section className="settings-card" aria-labelledby="trakt-heading">
           <span className="eyebrow">TRACKING SYNC</span>
           <h2 id="trakt-heading">Trakt.tv sync</h2>
           <p>Import watched movies, episodes, and paused playback from your Trakt account into this dashboard.</p>
@@ -382,7 +391,7 @@ export function Configure({ navigate }: ConfigureProps) {
           {traktError && <p className="form-error" role="alert">{traktError}</p>}
         </section>
 
-        <section className="tmdb-section" aria-labelledby="tmdb-heading">
+        <section className="settings-card" aria-labelledby="tmdb-heading">
           <span className="eyebrow">METADATA &amp; RATINGS</span>
           <h2 id="tmdb-heading">TMDB ratings</h2>
           <p>Add a TMDB API key to show ratings for movies, series, and episodes. The same key enables episode artwork and air dates.</p>
@@ -432,7 +441,7 @@ export function Configure({ navigate }: ConfigureProps) {
           {tmdbError && <p className="form-error" role="alert">{tmdbError}</p>}
         </section>
 
-        <section className="tmdb-section mdblist-section" aria-labelledby="mdblist-heading">
+        <section className="settings-card" aria-labelledby="mdblist-heading">
           <span className="eyebrow">METADATA &amp; RATINGS</span>
           <h2 id="mdblist-heading">MDBList ratings</h2>
           <p>Add an MDBList API key to show IMDb, TMDB, Rotten Tomatoes, Metacritic, Trakt, and Letterboxd scores in title details. Episode rows use the average of available scores.</p>
@@ -484,17 +493,5 @@ export function Configure({ navigate }: ConfigureProps) {
       </section>
       <footer className="site-footer"><span>Traktio tracking settings</span><span>Keep your owner password private.</span></footer>
     </main>
-  )
-}
-
-function Header({ navigate }: ConfigureProps) {
-  return (
-    <header className="topbar">
-      <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}>
-        <span className="brand-mark">t</span>
-        <span>traktio</span>
-      </a>
-      <a className="text-link" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}>Dashboard</a>
-    </header>
   )
 }

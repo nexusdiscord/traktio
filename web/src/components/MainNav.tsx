@@ -1,6 +1,6 @@
 import { HeaderSearch } from './HeaderSearch'
 
-export type MainNavKey = 'dashboard' | 'catalog' | 'calendar'
+export type MainNavKey = 'dashboard' | 'catalog' | 'calendar' | 'settings'
 
 const MAIN_NAV_ITEMS: Array<{ key: MainNavKey; label: string; path: string }> = [
   { key: 'dashboard', label: 'Dashboard', path: '/' },
@@ -44,6 +44,7 @@ export function MainNav({ navigate, active, searchQuery }: MainNavProps) {
       <a
         className="main-nav-link"
         href="/configure"
+        aria-current={active === 'settings' ? 'page' : undefined}
         onClick={(event) => open(event, '/configure')}
       >
         Settings
