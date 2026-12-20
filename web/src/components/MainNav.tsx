@@ -23,6 +23,14 @@ export function MainNav({ navigate, active, searchQuery }: MainNavProps) {
 
   return (
     <nav className="main-nav" aria-label="Main navigation">
+      <a
+        className="brand main-nav-brand"
+        href="/"
+        onClick={(event) => open(event, '/')}
+      >
+        <span className="brand-mark">t</span><span>traktio</span>
+      </a>
+      <span className="main-nav-divider" aria-hidden="true" />
       {MAIN_NAV_ITEMS.map((item) => (
         <a
           className="main-nav-link"

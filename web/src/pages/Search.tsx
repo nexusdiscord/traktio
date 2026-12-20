@@ -51,19 +51,8 @@ function SearchHeader({
 }) {
   return (
     <header className="topbar dashboard-topbar">
-      <a
-        className="brand"
-        href="/"
-        onClick={(event) => {
-          if (!onNavigate) return
-          event.preventDefault()
-          onNavigate('/')
-        }}
-      >
-        <span className="brand-mark">t</span><span>traktio</span>
-      </a>
+      <MainNav navigate={onNavigate} searchQuery={query} />
       <div className="dashboard-actions">
-        <MainNav navigate={onNavigate} searchQuery={query} />
         {publicDashboard && <span className="profile-chip">Public dashboard</span>}
       </div>
     </header>

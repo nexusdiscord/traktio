@@ -32,19 +32,8 @@ interface CalendarHeaderProps {
 function CalendarHeader({ publicDashboard, onNavigate }: CalendarHeaderProps) {
   return (
     <header className="topbar dashboard-topbar">
-      <a
-        className="brand"
-        href="/"
-        onClick={(event) => {
-          if (!onNavigate) return
-          event.preventDefault()
-          onNavigate('/')
-        }}
-      >
-        <span className="brand-mark">t</span><span>traktio</span>
-      </a>
+      <MainNav navigate={onNavigate} active="calendar" />
       <div className="dashboard-actions">
-        <MainNav navigate={onNavigate} active="calendar" />
         {publicDashboard && <span className="profile-chip">Public dashboard</span>}
       </div>
     </header>

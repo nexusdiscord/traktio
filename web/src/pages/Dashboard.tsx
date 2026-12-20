@@ -177,11 +177,8 @@ export function Dashboard({ navigate }: DashboardProps) {
   return (
     <main className="page-shell dashboard-page">
       <header className="topbar dashboard-topbar">
-        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}>
-          <span className="brand-mark">t</span><span>traktio</span>
-        </a>
+        <MainNav navigate={navigate} active="dashboard" />
         <div className="dashboard-actions">
-          <MainNav navigate={navigate} active="dashboard" />
           {publicDashboard && <span className="profile-chip">Public dashboard</span>}
           <button
             className="text-button refresh-button"

@@ -16,6 +16,8 @@ describe('MainNav', () => {
     expect(html).toContain('>Calendar<')
     expect(html).toContain('role="search"')
     expect(html).toContain('aria-label="Search movies, series, and actors"')
+    expect(html).toContain('action="/search"')
+    expect(html).toContain('method="get"')
     expect(html).toContain('href="/configure"')
     expect(html).toContain('>Settings<')
   })
@@ -26,5 +28,15 @@ describe('MainNav', () => {
     expect(html.match(/aria-current="page"/g)?.length).toBe(1)
     expect(html).toMatch(/href="\/catalog"[^>]*aria-current="page"/)
     expect(html).toContain('value="dune"')
+  })
+
+  it('keeps the brand inside the pill', () => {
+    const html = renderToStaticMarkup(<MainNav active="dashboard" />)
+    const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'))
+
+    expect(nav).toContain('class="brand main-nav-brand"')
+    expect(nav).toContain('href="/"')
+    expect(nav).toContain('traktio')
+    expect(nav).toMatch(/href="\/"[^>]*aria-current="page"/)
   })
 })
