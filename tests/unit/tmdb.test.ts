@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
 import type { MetaInfo } from '../../src/metadata/types'
-import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb } from '../../src/metadata/tmdb'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, isActingRole } from '../../src/metadata/tmdb'
 import { createMetadataFetcher } from '../../src/metadata/service'
 
 const originalFetch = globalThis.fetch
@@ -572,7 +572,7 @@ describe('TMDB person lookup', () => {
             poster_path: '/new.jpg', first_air_date: '2022-02-02', vote_average: 8.25, popularity: 20,
           },
           {
-            id: 102, media_type: 'movie', title: 'Undated Popular', character: null,
+            id: 102, media_type: 'movie', title: 'Undated Popular', character: 'Extra',
             poster_path: null, release_date: null, vote_average: 0, popularity: 50,
           },
           {
@@ -582,8 +582,17 @@ describe('TMDB person lookup', () => {
           { id: 103, media_type: 'person', name: 'Not a title' },
           { id: 104, media_type: 'movie', title: '' },
           { id: 0, media_type: 'movie', title: 'Bad Id' },
-          { id: 105, media_type: 'movie', title: 'Tie A', release_date: '2022-02-02', popularity: 5 },
-          { id: 106, media_type: 'movie', title: 'Tie B', release_date: '2022-02-02', popularity: 5 },
+          { id: 105, media_type: 'movie', title: 'Tie A', character: 'Role A', release_date: '2022-02-02', popularity: 5 },
+          { id: 106, media_type: 'movie', title: 'Tie B', character: 'Role B', release_date: '2022-02-02', popularity: 5 },
+          {
+            id: 400, media_type: 'tv', name: 'Talk Show', character: 'Self - Guest',
+            first_air_date: '2023-01-01', popularity: 99,
+          },
+          {
+            id: 401, media_type: 'movie', title: 'Hosted Gala', character: 'Himself - Host',
+            release_date: '2023-02-02', popularity: 98,
+          },
+          { id: 107, media_type: 'movie', title: 'Uncredited', character: null },
         ],
         crew: [
           {
@@ -634,7 +643,7 @@ describe('TMDB person lookup', () => {
           mediaType: 'movie',
           title: 'Tie A',
           year: '2022',
-          character: null,
+          character: 'Role A',
           posterUrl: null,
           rating: null,
         },
@@ -643,7 +652,7 @@ describe('TMDB person lookup', () => {
           mediaType: 'movie',
           title: 'Tie B',
           year: '2022',
-          character: null,
+          character: 'Role B',
           posterUrl: null,
           rating: null,
         },
@@ -670,12 +679,22 @@ describe('TMDB person lookup', () => {
           mediaType: 'movie',
           title: 'Undated Popular',
           year: null,
-          character: null,
+          character: 'Extra',
           posterUrl: null,
           rating: null,
         },
       ],
     })
+  })
+
+  it('keeps only named, non-self roles', () => {
+    expect(isActingRole('Detective')).toBe(true)
+    expect(isActingRole('Self - Guest')).toBe(false)
+    expect(isActingRole('Himself - Host')).toBe(false)
+    expect(isActingRole('herself')).toBe(false)
+    expect(isActingRole('Themselves - Panelist')).toBe(false)
+    expect(isActingRole(null)).toBe(false)
+    expect(isActingRole('   ')).toBe(false)
   })
 
   it('returns null for invalid ids, missing names, and upstream failures', async () => {

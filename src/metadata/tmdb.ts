@@ -453,8 +453,16 @@ function toTitleCredit({
   return { tmdbId, mediaType, title, year, posterUrl, rating: value }
 }
 
-function personCredits(value: unknown): PersonCredit[] {
-  if (!isRecord(value)) return []
+const SELF_CHARACTER = /^(self|himself|herself|themselves)\b/i
+
+/** A real role: a named character that is not the person playing themselves. */
+export function isActingRole(character: string | null): boolean {
+  if (character === null) return false
+  const trimmed = character.trim()
+  return trimmed.length > 0 && !SELF_CHARACTER.test(trimmed)
+}
+
+function personCredits(value: unknown): PersonCredit[] {  if (!isRecord(value)) return []
   const seen = new Set<string>()
   const result: MappedCredit[] = []
   const add = (entries: unknown, toRole: (entry: Record<string, unknown>) => string | null | undefined) => {
@@ -475,7 +483,7 @@ function personCredits(value: unknown): PersonCredit[] {
       result.push({ ...mapped, character: mapped.character ?? role })
     }
   }
-  add(value.cast, () => null)
+  add(value.cast, (entry) => isActingRole(nonEmptyString(entry.character)) ? null : undefined)
   add(value.crew, (entry) => nonEmptyString(entry.job) === 'Director' ? 'Director' : undefined)
   return sortCreditEntries(result).map((entry) => ({
     ...toTitleCredit(entry),
