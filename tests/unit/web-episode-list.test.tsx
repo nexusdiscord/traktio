@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemCastMember, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, DetailArtwork, DirectorList, EpisodeList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, TitleDetail, WatchlistButton, popView, pushView, type DialogView } from '../../web/src/components/EpisodeList'
+import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, TitleDetail, WatchlistButton } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -199,20 +199,7 @@ describe('WatchlistButton', () => {
   })
 })
 
-describe('dialog view navigation', () => {
-  const personView = { kind: 'person' as const, id: 42, name: 'Jim Parsons' }
-  const titleView = { kind: 'title' as const, type: 'movie' as const, id: 'tt1234567' }
-
-  it('pushes and pops views without mutating the stack', () => {
-    const initial: DialogView[] = []
-    const pushed = pushView(initial, personView)
-    const nested = pushView(pushed, titleView)
-    expect(initial).toEqual([])
-    expect(nested).toEqual([personView, titleView])
-    expect(popView(nested)).toEqual([personView])
-    expect(popView([personView])).toEqual([])
-  })
-
+describe('title detail back navigation', () => {
   it('shows a Back button on nested title details only', () => {
     const nested = renderToStaticMarkup(<TitleDetail type="movie" id="tt1234567" onBack={() => undefined} />)
     expect(nested).toContain('class="detail-back"')
@@ -221,12 +208,6 @@ describe('dialog view navigation', () => {
     const root = renderToStaticMarkup(<TitleDetail type="movie" id="tt1234567" />)
     expect(root).not.toContain('detail-back')
     expect(root).not.toContain('← Back')
-  })
-
-  it('renders the root title view without a Back button', () => {
-    const html = renderToStaticMarkup(<EpisodeList type="movie" id="tt1234567" onClose={() => undefined} />)
-    expect(html).toContain('aria-label="Close"')
-    expect(html).not.toContain('← Back')
   })
 })
 

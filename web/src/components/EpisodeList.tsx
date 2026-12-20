@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse } from '../api'
 import { formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
-import { CastDetail } from './CastDetail'
-import { CompanyDetail } from './CompanyDetail'
 import { ProgressBar } from './ProgressBar'
 import { RatingBadge } from './RatingBadge'
 import { ScoreList } from './ScoreList'
@@ -10,25 +8,6 @@ import { ScrollRail } from './ScrollRail'
 import { SeasonRatingChart } from './SeasonRatingChart'
 
 const CAST_PAGE_SIZE = 6
-
-interface EpisodeListProps {
-  type: 'movie' | 'series'
-  id: string
-  onClose: () => void
-}
-
-export type DialogView =
-  | { kind: 'title'; type: 'movie' | 'series'; id: string }
-  | { kind: 'person'; id: number; name: string }
-  | { kind: 'company'; id: number; name: string }
-
-export function pushView(views: DialogView[], view: DialogView): DialogView[] {
-  return [...views, view]
-}
-
-export function popView(views: DialogView[]): DialogView[] {
-  return views.slice(0, -1)
-}
 
 export function EpisodeRow({ episode }: { episode: ItemResponse['episodes'][number] }) {
   const percent = episode.progress !== undefined
@@ -521,97 +500,3 @@ export function TitleDetail({
   )
 }
 
-export function DetailDialog({
-  initialView,
-  onClose,
-}: {
-  initialView: DialogView
-  onClose: () => void
-}) {
-  const sourceKey = initialView.kind === 'title'
-    ? `title:${initialView.type}:${initialView.id}`
-    : `${initialView.kind}:${initialView.id}`
-  const [stackState, setStackState] = useState<{ sourceKey: string; views: DialogView[] }>({
-    sourceKey,
-    views: [],
-  })
-  const views = stackState.sourceKey === sourceKey ? stackState.views : []
-
-  const updateViews = (update: (current: DialogView[]) => DialogView[]) => {
-    setStackState((state) => {
-      const current = state.sourceKey === sourceKey ? state.views : []
-      return { sourceKey, views: update(current) }
-    })
-  }
-
-  useEffect(() => {
-    setStackState({ sourceKey, views: [] })
-  }, [sourceKey])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      if (views.length > 0) updateViews(popView)
-      else onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, views.length])
-
-  const stack: DialogView[] = [initialView, ...views]
-  const currentIndex = stack.length - 1
-
-  return (
-    <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <section className="episode-dialog" role="dialog" aria-modal="true" aria-label="Title details">
-        <button className="dialog-close" aria-label="Close" onClick={onClose}>×</button>
-        {stack.map((view, index) => {
-          const key = view.kind === 'title'
-            ? `title:${view.type}:${view.id}:${index}`
-            : `${view.kind}:${view.id}:${index}`
-          return (
-            <div className="dialog-view" hidden={index !== currentIndex} key={key}>
-              {view.kind === 'company' ? (
-                <CompanyDetail
-                  companyId={view.id}
-                  fallbackName={view.name}
-                  onBack={() => updateViews(popView)}
-                  onOpenTitle={(nextType, nextId) =>
-                    updateViews((current) => pushView(current, { kind: 'title', type: nextType, id: nextId }))}
-                />
-              ) : view.kind === 'person' ? (
-                <CastDetail
-                  personId={view.id}
-                  fallbackName={view.name}
-                  onBack={index > 0 ? () => updateViews(popView) : onClose}
-                  onOpenTitle={(nextType, nextId) =>
-                    updateViews((current) => pushView(current, { kind: 'title', type: nextType, id: nextId }))}
-                />
-              ) : (
-                <TitleDetail
-                  type={view.type}
-                  id={view.id}
-                  idPrefix={`view-${index}`}
-                  onBack={index > 0 ? () => updateViews(popView) : undefined}
-                  onSelectCast={(tmdbId, name) =>
-                    updateViews((current) => pushView(current, { kind: 'person', id: tmdbId, name }))}
-                  onSelectCompany={(tmdbId, name) =>
-                    updateViews((current) => pushView(current, { kind: 'company', id: tmdbId, name }))}
-                />
-              )}
-            </div>
-          )
-        })}
-      </section>
-    </div>
-  )
-}
-
-export function EpisodeList({ type, id, onClose }: EpisodeListProps) {
-  return (
-    <DetailDialog
-      initialView={{ kind: 'title', type, id }}
-      onClose={onClose}
-    />
-  )
-}
