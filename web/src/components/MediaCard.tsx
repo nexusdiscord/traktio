@@ -22,7 +22,7 @@ export function MediaCard({ item, today, onClick }: MediaCardProps) {
           ? <img className="media-art-image" src={artwork} alt="" loading="lazy" />
           : <span className="media-art-fallback">{item.name.slice(0, 1).toUpperCase()}</span>}
         <span className="media-art-shade" aria-hidden="true" />
-        {item.state === 'watched' && <WatchedBadge />}
+        {item.completed && <WatchedBadge />}
         <div className="media-art-overlay">
           {poster && <img className="media-art-poster" src={poster} alt="" loading="lazy" />}
           <div className="media-art-info">

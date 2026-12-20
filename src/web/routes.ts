@@ -480,6 +480,15 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }
 
     const tokenId = getPrimaryTrackingId(deps.db)
+    const completedCache = new Map<string, boolean>()
+    const isCompleted = (type: MediaType, metaId: string) => {
+      const key = `${type}:${metaId}`
+      const cached = completedCache.get(key)
+      if (cached !== undefined) return cached
+      const value = isMetaCompleted(deps.db, tokenId, type, metaId)
+      completedCache.set(key, value)
+      return value
+    }
     const filter = c.req.query('filter') === 'recent' ? 'recent' : 'continue'
     const limit = filter === 'continue'
       ? Math.min(query.data.limit, CONTINUE_LIMIT_MAX)
@@ -557,6 +566,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         return {
           metaId: entry.metaId,
           type: entry.type,
+          completed: isCompleted(entry.type, entry.metaId),
           name: cached?.name ?? entry.metaId,
           poster: cached?.poster ?? null,
           background: cached?.background ?? null,
@@ -585,6 +595,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       return {
         metaId: row.metaId,
         type: row.type,
+        completed: isCompleted(row.type, row.metaId),
         name: cached?.name ?? row.metaId,
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,

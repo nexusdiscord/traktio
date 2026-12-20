@@ -69,6 +69,7 @@ export interface InstallResponse {
 export interface HistoryItem {
   metaId: string
   type: 'movie' | 'series'
+  completed?: boolean
   name: string
   poster: string | null
   background: string | null

@@ -257,7 +257,7 @@ export function Dashboard({ navigate }: DashboardProps) {
                               />
                             )
                             : null}
-                          {item.state === 'watched' && <WatchedBadge />}
+                          {item.completed && <WatchedBadge />}
                         </span>
                         <span className="recent-copy">
                           <span className="recent-title-line">

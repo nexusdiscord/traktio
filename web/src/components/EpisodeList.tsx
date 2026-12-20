@@ -573,7 +573,7 @@ export function TitleDetail({
                 )}
                 {data.item.completed && <WatchedBadge />}
               </div>
-              {!data.item.watchlisted && (
+              {!data.item.watchlisted && !(data.item.completed ?? data.item.watched) && (
                 <WatchlistButton
                   watchlisted={false}
                   watched={false}

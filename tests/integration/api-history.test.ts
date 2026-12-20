@@ -855,4 +855,36 @@ describe('watch history API', () => {
     expect(res.status).toBe(200)
     expect(ensured).toEqual(['movie:tt-movie'])
   })
+
+  it('menandai completed hanya jika seluruh series sudah ditonton', async () => {
+    const { db, agent, newToken } = await setup()
+    const { tokenId } = newToken()
+    upsertItem(db, {
+      metaId: 'tt-show',
+      type: 'series',
+      name: 'Show',
+      poster: 'p',
+      background: null,
+      releaseInfo: null,
+      videos: [
+        { id: 'tt-show:1:1', title: 'One', season: 1, episode: 1 },
+        { id: 'tt-show:1:2', title: 'Two', season: 1, episode: 2 },
+      ],
+      fetchedAt: timestamp,
+    })
+    upsertProgress(db, row(tokenId, 'tt-show:1:1', 'tt-show', {
+      type: 'series', season: 1, episode: 1, state: 'watched',
+    }))
+
+    const partial = await agent.get('/api/history?filter=recent')
+
+    expect(partial.body.items[0].completed).toBe(false)
+
+    upsertProgress(db, row(tokenId, 'tt-show:1:2', 'tt-show', {
+      type: 'series', season: 1, episode: 2, state: 'watched',
+    }))
+    const done = await agent.get('/api/history?filter=recent')
+
+    expect(done.body.items[0].completed).toBe(true)
+  })
 })
