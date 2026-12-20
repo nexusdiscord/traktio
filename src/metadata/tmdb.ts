@@ -453,11 +453,18 @@ function toTitleCredit({
   return { tmdbId, mediaType, title, year, posterUrl, rating: value }
 }
 
+const NON_CREATIVE_CREW_JOBS = new Set(['thanks', 'special thanks', 'in memory of', 'acknowledgment', 'dedication'])
+
+/** Crew jobs like "Thanks" are not real filmography entries. */
+export function isFilmographyCrewJob(job: string): boolean {
+  return !NON_CREATIVE_CREW_JOBS.has(job.trim().toLowerCase())
+}
+
 function personCredits(value: unknown): PersonCredit[] {
   if (!isRecord(value)) return []
   const seen = new Set<string>()
   const result: MappedCredit[] = []
-  const add = (entries: unknown, role: (entry: Record<string, unknown>) => string | null) => {
+  const add = (entries: unknown, toRole: (entry: Record<string, unknown>) => string | null | undefined) => {
     if (!Array.isArray(entries)) return
     for (const entry of entries) {
       if (!isRecord(entry)) continue
@@ -467,14 +474,19 @@ function personCredits(value: unknown): PersonCredit[] {
       if (!mediaType) continue
       const mapped = mapCreditEntry(entry, mediaType)
       if (!mapped) continue
+      const role = toRole(entry)
+      if (role === undefined) continue
       const key = `${mediaType}:${mapped.tmdbId}`
       if (seen.has(key)) continue
       seen.add(key)
-      result.push({ ...mapped, character: mapped.character ?? role(entry) })
+      result.push({ ...mapped, character: mapped.character ?? role })
     }
   }
   add(value.cast, () => null)
-  add(value.crew, (entry) => nonEmptyString(entry.job))
+  add(value.crew, (entry) => {
+    const job = nonEmptyString(entry.job)
+    return job && isFilmographyCrewJob(job) ? job : undefined
+  })
   return sortCreditEntries(result).map((entry) => ({
     ...toTitleCredit(entry),
     character: entry.character,
