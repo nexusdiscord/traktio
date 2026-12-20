@@ -545,12 +545,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 /* One header scale: page titles match section titles like "In progress". */
 .dashboard-page:not(.centered-state) h1 { font-size: clamp(19px, 2.1vw, 25px); line-height: 1.2; }
 
-.detail-shell {
-  background:
-    radial-gradient(ellipse at 18% 0%, rgba(255, 255, 255, .05), transparent 42rem),
-    radial-gradient(ellipse at 82% 4%, rgba(255, 255, 255, .035), transparent 38rem),
-    linear-gradient(180deg, #0d0d0d 0%, #080808 55%);
-}
+.detail-shell { background: #080808; }
 .detail-page {
   max-width: none;
   margin: 0;
