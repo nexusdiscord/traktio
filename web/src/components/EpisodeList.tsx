@@ -400,16 +400,16 @@ export function TitleDetail({
                         onSelect={(personId, name) => onSelectCast?.(personId, name)}
                       />
                     ))}
+                    {hasMoreCast && (
+                      <button
+                        className="load-more-button load-more-cast"
+                        type="button"
+                        onClick={() => setVisibleCastCount((count) => count + CAST_PAGE_SIZE)}
+                      >
+                        Load more
+                      </button>
+                    )}
                   </div>
-                  {hasMoreCast && (
-                    <button
-                      className="load-more-button"
-                      type="button"
-                      onClick={() => setVisibleCastCount((count) => count + CAST_PAGE_SIZE)}
-                    >
-                      Load more
-                    </button>
-                  )}
                 </section>
               )}
               {(details.productionCompanies.length > 0 || details.productionCountries.length > 0) && (
