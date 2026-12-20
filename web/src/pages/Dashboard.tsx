@@ -7,6 +7,7 @@ import {
 import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, paginationPages, recentActivityArtwork } from '../dashboard'
 import { MainNav } from '../components/MainNav'
 import { MediaCard } from '../components/MediaCard'
+import { WatchedBadge } from '../components/WatchedBadge'
 import { ProgressBar } from '../components/ProgressBar'
 
 interface DashboardProps {
@@ -239,6 +240,7 @@ export function Dashboard({ navigate }: DashboardProps) {
                       >
                         <span className="recent-poster">
                           <span className="recent-poster-fallback">{item.name.slice(0, 1)}</span>
+                          {item.state === 'watched' && <WatchedBadge />}
                           {recentActivityArtwork(item)
                             ? (
                               <img

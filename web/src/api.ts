@@ -305,6 +305,7 @@ export interface ItemResponse {
     nextEpisode?: NextEpisode | null
     watchlisted: boolean
     watched: boolean
+    completed?: boolean
     following?: boolean
     state?: 'in_progress' | 'watched'
     updatedAt?: string

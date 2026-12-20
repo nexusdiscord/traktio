@@ -762,6 +762,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }
 
     const watched = isItemWatched(deps.db, tokenId, type, metaId)
+    const completed = type === 'movie'
+      ? watched
+      : episodes.length > 0 && episodes.every((episode) => episode.state === 'watched')
     const watchlisted = !watched && isInWatchlist(deps.db, tokenId, metaId)
     return c.json({
       item: {
@@ -777,6 +780,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         nextEpisode: cached?.nextEpisode ?? null,
         watchlisted,
         watched,
+        completed,
         ...(type === 'series' ? {
           following: getSeriesFollow(deps.db, tokenId, metaId)
             ?? rows.some((row) => row.state === 'watched'),

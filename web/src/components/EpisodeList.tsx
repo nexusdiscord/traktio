@@ -3,6 +3,7 @@ import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductio
 import { formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
 import { CreditCard } from './CastDetail'
 import { ProgressBar } from './ProgressBar'
+import { WatchedBadge } from './WatchedBadge'
 import { LoadingState } from './LoadingState'
 import { RatingBadge } from './RatingBadge'
 import { ScoreList } from './ScoreList'
@@ -565,9 +566,7 @@ export function TitleDetail({
                     onError={(event) => { event.currentTarget.hidden = true }}
                   />
                 )}
-                {data.item.watched && (
-                  <span className="detail-watched-badge" aria-label="Watched" title="Watched">✓</span>
-                )}
+                {data.item.completed && <WatchedBadge />}
               </div>
               {!data.item.watched && (
                 <WatchlistButton

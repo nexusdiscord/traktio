@@ -30,6 +30,7 @@ describe('watched API', () => {
     expect(mark.status).toBe(200)
     expect(mark.body).toEqual({ watched: true })
     expect(getProgress(db, 1, 'tt1')?.state).toBe('watched')
+    expect((await agent.get('/api/items/movie/tt1')).body.item.completed).toBe(true)
 
     const unmark = await agent.put('/api/items/movie/tt1/watched').send({ watched: false })
 
@@ -80,6 +81,12 @@ describe('watched API', () => {
     expect(first.progress).toBe(1)
     expect(second.state).toBe('in_progress')
     expect(second.progress).toBe(0)
+    expect(item.body.item.completed).toBe(false)
+
+    await agent.put('/api/items/series/tt2/watched').send({ watched: true, videoIds: ['tt2:1:2'] })
+    const done = await agent.get('/api/items/series/tt2')
+
+    expect(done.body.item.completed).toBe(true)
   })
 
   it('marks a whole series with meta marks', async () => {
