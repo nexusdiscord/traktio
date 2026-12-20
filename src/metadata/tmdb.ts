@@ -465,7 +465,7 @@ export function isActingRole(character: string | null): boolean {
 function personCredits(value: unknown): PersonCredit[] {  if (!isRecord(value)) return []
   const seen = new Set<string>()
   const result: MappedCredit[] = []
-  const add = (entries: unknown, toRole: (entry: Record<string, unknown>) => string | null | undefined) => {
+  const add = (kind: 'cast' | 'crew', entries: unknown, toRole: (entry: Record<string, unknown>) => string | null | undefined) => {
     if (!Array.isArray(entries)) return
     for (const entry of entries) {
       if (!isRecord(entry)) continue
@@ -477,14 +477,14 @@ function personCredits(value: unknown): PersonCredit[] {  if (!isRecord(value)) 
       if (!mapped) continue
       const role = toRole(entry)
       if (role === undefined) continue
-      const key = `${mediaType}:${mapped.tmdbId}`
+      const key = `${kind}:${mediaType}:${mapped.tmdbId}`
       if (seen.has(key)) continue
       seen.add(key)
       result.push({ ...mapped, character: mapped.character ?? role })
     }
   }
-  add(value.cast, (entry) => isActingRole(nonEmptyString(entry.character)) ? null : undefined)
-  add(value.crew, (entry) => {
+  add('cast', value.cast, (entry) => isActingRole(nonEmptyString(entry.character)) ? null : undefined)
+  add('crew', value.crew, (entry) => {
     const job = nonEmptyString(entry.job)
     return job === 'Director' || job === 'Creator' ? job : undefined
   })

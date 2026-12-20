@@ -612,7 +612,7 @@ describe('TMDB person lookup', () => {
             first_air_date: '2018-01-01', popularity: 1,
           },
           {
-            id: 101, media_type: 'tv', name: 'New Show Duplicate Crew', job: 'Creator',
+            id: 101, media_type: 'tv', name: 'New Show', job: 'Creator',
             first_air_date: '2022-02-02', popularity: 99,
           },
         ],
@@ -633,6 +633,15 @@ describe('TMDB person lookup', () => {
       birthday: '1980-05-06',
       placeOfBirth: 'Bandung, Indonesia',
       credits: [
+        {
+          tmdbId: 101,
+          mediaType: 'series',
+          title: 'New Show',
+          year: '2022',
+          character: 'Creator',
+          posterUrl: null,
+          rating: null,
+        },
         {
           tmdbId: 101,
           mediaType: 'series',
