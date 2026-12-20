@@ -151,6 +151,30 @@ describe('CastDetailView', () => {
 })
 
 describe('CastDetail', () => {
+  it('shows directed works in their own section before the full filmography', () => {
+    const person = makePerson({
+      credits: [
+        {
+          tmdbId: 300, mediaType: 'movie', title: 'Directed Movie', year: '2020',
+          character: 'Director', posterUrl: null, rating: null,
+        },
+        {
+          tmdbId: 301, mediaType: 'series', title: 'Acted Show', year: '2021',
+          character: 'Lead', posterUrl: null, rating: null,
+        },
+      ],
+    })
+
+    const html = renderToStaticMarkup(<CastDetailView person={person} />)
+
+    expect(html).toContain('>Directed<')
+    expect(html).toContain('Directed Movie')
+    expect(html.indexOf('>Directed<')).toBeLessThan(html.indexOf('>Filmography<'))
+    const filmography = html.slice(html.indexOf('>Filmography<'))
+    expect(filmography).toContain('Acted Show')
+    expect(filmography).not.toContain('Directed Movie')
+  })
+
   it('renders a back button and loading state before the person loads', () => {
     const html = renderToStaticMarkup(<CastDetail personId={42} onBack={() => undefined} />)
 

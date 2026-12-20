@@ -94,8 +94,21 @@ export function CastDetailView({
   resolvingCreditKey,
   creditError,
 }: CastDetailViewProps) {
-  const visibleCredits = person.credits.slice(0, visibleCreditCount)
-  const hasMoreCredits = person.credits.length > visibleCreditCount
+  const directedCredits = person.credits.filter((credit) => credit.character === 'Director')
+  const otherCredits = person.credits.filter((credit) => credit.character !== 'Director')
+  const visibleCredits = otherCredits.slice(0, visibleCreditCount)
+  const hasMoreCredits = otherCredits.length > visibleCreditCount
+  const renderCredit = (credit: PersonCredit) => {
+    const key = `${credit.mediaType}:${credit.tmdbId}`
+    return (
+      <CreditCard
+        credit={credit}
+        key={key}
+        onSelect={onSelectCredit ? () => onSelectCredit(credit) : undefined}
+        disabled={resolvingCreditKey === key}
+      />
+    )
+  }
   return (
     <div className="cast-detail">
       <div className="cast-detail-header">
@@ -122,24 +135,24 @@ export function CastDetailView({
           {person.biography && <p className="cast-detail-bio">{person.biography}</p>}
         </div>
       </div>
+      {directedCredits.length > 0 && (
+        <section className="detail-section cast-detail-credits">
+          <h3>Directed</h3>
+          <div className="cast-credit-grid">
+            {directedCredits.map(renderCredit)}
+          </div>
+        </section>
+      )}
       <section className="detail-section cast-detail-credits">
         <h3>Filmography</h3>
         {person.credits.length === 0 ? (
           <p className="empty-inline">No credits are available for this person.</p>
+        ) : otherCredits.length === 0 ? (
+          <p className="empty-inline">No other credits are available for this person.</p>
         ) : (
           <>
             <div className="cast-credit-grid">
-              {visibleCredits.map((credit) => {
-                const key = `${credit.mediaType}:${credit.tmdbId}`
-                return (
-                  <CreditCard
-                    credit={credit}
-                    key={key}
-                    onSelect={onSelectCredit ? () => onSelectCredit(credit) : undefined}
-                    disabled={resolvingCreditKey === key}
-                  />
-                )
-              })}
+              {visibleCredits.map(renderCredit)}
               {hasMoreCredits && onLoadMore && (
                 <button className="load-more-button load-more-credit" type="button" onClick={onLoadMore}>
                   Load more

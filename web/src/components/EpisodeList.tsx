@@ -379,7 +379,7 @@ export function TitleDetail({
                   )}
                   {details.directors.length > 0 && (
                     <div>
-                      <dt>{type === 'series' ? 'Created by' : 'Directed by'}</dt>
+                      <dt>Directed by</dt>
                       <dd><DirectorList directors={details.directors} onSelect={onSelectCast} /></dd>
                     </div>
                   )}
