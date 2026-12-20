@@ -199,7 +199,7 @@ export function CastDetailView({
                 )}
               </div>
             ) : (
-              <h3>
+              <h3 className="person-tab-single">
                 {hasDirected ? 'Directed' : hasCreated ? 'Created' : 'Filmography'}{' '}
                 <span className="credit-total">
                   {hasDirected ? directedCredits.length : hasCreated ? createdCredits.length : otherCredits.length}

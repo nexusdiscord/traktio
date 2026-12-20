@@ -205,6 +205,7 @@ describe('CastDetail', () => {
 
     expect(onlyDirected).not.toContain('role="tablist"')
     expect(onlyDirected).toContain('Directed Movie')
+    expect(onlyDirected).toContain('class="person-tab-single"')
     expect(onlyDirected).toContain('credit-total')
     expect(onlyDirected).toContain('>1<')
 
@@ -213,6 +214,7 @@ describe('CastDetail', () => {
     )
 
     expect(onlyActing).not.toContain('role="tablist"')
+    expect(onlyActing).toContain('class="person-tab-single"')
     expect(onlyActing).toContain('Filmography')
     expect(onlyActing).toContain('>1<')
   })
