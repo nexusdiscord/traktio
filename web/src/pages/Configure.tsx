@@ -49,15 +49,17 @@ export function Configure({ navigate }: ConfigureProps) {
         const unlocked = session.ownerUnlocked
         setTraktUnlocked(unlocked)
         if (unlocked) {
-          const [trakt, tmdb, mdblist] = await Promise.all([
+          const [trakt, tmdb, mdblist, install] = await Promise.all([
             api.getTraktStatus(),
             api.getTmdbSettings(),
             api.getMdblistSettings(),
+            api.getInstallUrl(),
           ])
           if (!active) return
           setTraktStatus(trakt)
           setTmdbStatus(tmdb)
           setMdblistStatus(mdblist)
+          if (install.installUrl) setInstallUrl(install.installUrl)
         }
       })
       .catch((err: unknown) => {
@@ -100,14 +102,16 @@ export function Configure({ navigate }: ConfigureProps) {
       await api.unlock(ownerPassword)
       setOwnerPassword('')
       setTraktUnlocked(true)
-      const [trakt, tmdb, mdblist] = await Promise.all([
+      const [trakt, tmdb, mdblist, install] = await Promise.all([
         api.getTraktStatus(),
         api.getTmdbSettings(),
         api.getMdblistSettings(),
+        api.getInstallUrl(),
       ])
       setTraktStatus(trakt)
       setTmdbStatus(tmdb)
       setMdblistStatus(mdblist)
+      if (install.installUrl) setInstallUrl(install.installUrl)
     } catch (err) {
       setTraktError(err instanceof Error && err.message.toLowerCase().includes('invalid')
         ? 'Incorrect owner password.'
@@ -305,7 +309,7 @@ export function Configure({ navigate }: ConfigureProps) {
               onClick={() => void generateInstallUrl()}
               disabled={busy}
             >
-              {busy ? 'Generating link…' : addonConfigured ? 'Regenerate add-on link' : 'Generate add-on link'}
+              {busy ? 'Generating link…' : installUrl ? 'Regenerate add-on link' : 'Generate add-on link'}
               <span aria-hidden="true">↗</span>
             </button>
           </div>

@@ -361,6 +361,8 @@ export const api = {
   disconnectTrakt: () => jsonRequest<{ connected: boolean }>('/api/trakt/disconnect', { method: 'POST' }),
   generateInstallUrl: () =>
     jsonRequest<InstallResponse>('/api/install', { method: 'POST' }),
+  getInstallUrl: () =>
+    jsonRequest<{ installUrl: string | null }>('/api/install'),
   unlock: (password: string) =>
     jsonRequest<{ unlocked: boolean }>('/api/session/unlock', {
       method: 'POST',

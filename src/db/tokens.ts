@@ -32,10 +32,11 @@ export function createToken(
   tokenHash: string,
   now: string,
   label?: string | null,
+  tokenValue?: string | null,
 ): TokenRecord {
   const info = db
-    .query('INSERT INTO tokens (token_hash, label, created_at) VALUES (?, ?, ?)')
-    .run(tokenHash, label ?? null, now)
+    .query('INSERT INTO tokens (token_hash, token_value, label, created_at) VALUES (?, ?, ?, ?)')
+    .run(tokenHash, tokenValue ?? null, label ?? null, now)
 
   return {
     id: Number(info.lastInsertRowid),
@@ -69,14 +70,26 @@ export function findPrimaryTrackingIdByRawToken(
   return row.id
 }
 
-export function regeneratePrimaryToken(db: Database, tokenHash: string, now: string): number {
+export function regeneratePrimaryToken(
+  db: Database,
+  tokenHash: string,
+  now: string,
+  tokenValue?: string | null,
+): number {
   const primary = db.query('SELECT id FROM tokens ORDER BY id LIMIT 1').get() as
     { id: number } | undefined
-  if (!primary) return createToken(db, tokenHash, now).id
+  if (!primary) return createToken(db, tokenHash, now, null, tokenValue).id
 
-  db.query('UPDATE tokens SET token_hash = ?, last_seen_at = NULL WHERE id = ?')
-    .run(tokenHash, primary.id)
+  db.query('UPDATE tokens SET token_hash = ?, token_value = COALESCE(?, token_value), last_seen_at = NULL WHERE id = ?')
+    .run(tokenHash, tokenValue ?? null, primary.id)
   return primary.id
+}
+
+/** Raw primary token, kept only so the owner can see and copy the install URL again. */
+export function getPrimaryTokenValue(db: Database): string | null {
+  const row = db.query('SELECT token_value FROM tokens ORDER BY id LIMIT 1').get() as
+    { token_value: string | null } | undefined
+  return row?.token_value ?? null
 }
 
 export function findTokenByHash(

@@ -6,6 +6,8 @@ import {
   createToken,
   findTokenByHash,
   findTokenIdByRawToken,
+  getPrimaryTokenValue,
+  regeneratePrimaryToken,
   touchToken,
 } from '../../src/db/tokens'
 import { hashToken } from '../../src/domain/token'
@@ -81,5 +83,30 @@ describe('tokens repository', () => {
     touchToken(db, created.id, SEEN)
 
     expect(findTokenByHash(db, 'hash-1')?.lastSeenAt).toBe(SEEN)
+  })
+
+  it('regeneratePrimaryToken menyimpan nilai token mentah agar bisa ditampilkan lagi', () => {
+    const raw = 'token-mentah'
+
+    const id = regeneratePrimaryToken(db, hashToken(raw), NOW, raw)
+
+    expect(getPrimaryTokenValue(db)).toBe(raw)
+    expect(findTokenIdByRawToken(db, raw, SEEN)).toBe(id)
+  })
+
+  it('regeneratePrimaryToken mengganti nilai token lama', () => {
+    regeneratePrimaryToken(db, hashToken('lama'), NOW, 'lama')
+
+    regeneratePrimaryToken(db, hashToken('baru'), NOW, 'baru')
+
+    expect(getPrimaryTokenValue(db)).toBe('baru')
+  })
+
+  it('getPrimaryTokenValue mengembalikan null tanpa token atau tanpa nilai tersimpan', () => {
+    expect(getPrimaryTokenValue(db)).toBeNull()
+
+    createToken(db, 'hash-1', NOW)
+
+    expect(getPrimaryTokenValue(db)).toBeNull()
   })
 })

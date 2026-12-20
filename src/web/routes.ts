@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db/tokens'
+import { getPrimaryTokenValue, getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db/tokens'
 import { clearMdblistChecks, clearTmdbChecks, getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
 import { listFollowedSeries } from '../db/calendar'
@@ -284,11 +284,20 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     return c.json({ connected: false })
   })
 
-  router.post('/install', ownerGate, async (c) => {
+  router.get('/install', ownerGate, (c) => {
+    let token = getPrimaryTokenValue(deps.db)
+    if (!token && !hasAnyToken(deps.db)) {
+      token = generateToken()
+      regeneratePrimaryToken(deps.db, hashToken(token), deps.clock().toISOString(), token)
+    }
+    return c.json({ installUrl: token ? buildInstallUrl(deps.config.baseUrl, token) : null })
+  })
+
+  router.post('/install', ownerGate, (c) => {
     const now = deps.clock().toISOString()
     const token = generateToken()
     const rotate = deps.db.transaction(() =>
-      regeneratePrimaryToken(deps.db, hashToken(token), now),
+      regeneratePrimaryToken(deps.db, hashToken(token), now, token),
     )
     rotate()
     return c.json({ installUrl: buildInstallUrl(deps.config.baseUrl, token) })

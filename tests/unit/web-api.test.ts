@@ -42,6 +42,23 @@ describe('web API client', () => {
     expect(fetchMock.mock.calls[0][1].body).toBeUndefined()
   })
 
+  it('loads the saved add-on URL without rotating it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ installUrl: 'https://traktio.example/addon/manifest.json' }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const result = await api.getInstallUrl()
+
+    expect(result.installUrl).toContain('/manifest.json')
+    expect(fetchMock).toHaveBeenCalledWith('/api/install', expect.objectContaining({
+      credentials: 'same-origin',
+    }))
+    expect(fetchMock.mock.calls[0][1].method).toBeUndefined()
+  })
+
   it('logs out through the session endpoint', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
