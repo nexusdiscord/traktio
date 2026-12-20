@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
 import type { MetaInfo } from '../../src/metadata/types'
-import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, isFilmographyCrewJob } from '../../src/metadata/tmdb'
+import { enrichMovieWithTmdb, enrichSeriesWithTmdb, fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb } from '../../src/metadata/tmdb'
 import { createMetadataFetcher } from '../../src/metadata/service'
 
 const originalFetch = globalThis.fetch
@@ -595,6 +595,10 @@ describe('TMDB person lookup', () => {
             release_date: '2024-01-01', popularity: 99,
           },
           {
+            id: 301, media_type: 'movie', title: 'Written', job: 'Writer',
+            release_date: '2019-01-01', popularity: 1,
+          },
+          {
             id: 101, media_type: 'tv', name: 'New Show Duplicate Crew', job: 'Creator',
             first_air_date: '2022-02-02', popularity: 99,
           },
@@ -672,14 +676,6 @@ describe('TMDB person lookup', () => {
         },
       ],
     })
-  })
-
-  it('ignores non-creative crew jobs in filmographies', () => {
-    expect(isFilmographyCrewJob('Writer')).toBe(true)
-    expect(isFilmographyCrewJob('Executive Producer')).toBe(true)
-    expect(isFilmographyCrewJob('Director')).toBe(true)
-    expect(isFilmographyCrewJob('Thanks')).toBe(false)
-    expect(isFilmographyCrewJob('  special thanks ')).toBe(false)
   })
 
   it('returns null for invalid ids, missing names, and upstream failures', async () => {

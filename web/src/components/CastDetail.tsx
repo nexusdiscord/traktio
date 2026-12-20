@@ -143,26 +143,26 @@ export function CastDetailView({
           </div>
         </section>
       )}
-      <section className="detail-section cast-detail-credits">
-        <h3>Filmography</h3>
-        {person.credits.length === 0 ? (
-          <p className="empty-inline">No credits are available for this person.</p>
-        ) : otherCredits.length === 0 ? (
-          <p className="empty-inline">No other credits are available for this person.</p>
-        ) : (
-          <>
-            <div className="cast-credit-grid">
-              {visibleCredits.map(renderCredit)}
-              {hasMoreCredits && onLoadMore && (
-                <button className="load-more-button load-more-credit" type="button" onClick={onLoadMore}>
-                  Load more
-                </button>
-              )}
-            </div>
-            {creditError && <p className="form-error cast-credit-error" role="alert">{creditError}</p>}
-          </>
-        )}
-      </section>
+      {(person.credits.length === 0 || otherCredits.length > 0) && (
+        <section className="detail-section cast-detail-credits">
+          <h3>Filmography</h3>
+          {person.credits.length === 0 ? (
+            <p className="empty-inline">No credits are available for this person.</p>
+          ) : (
+            <>
+              <div className="cast-credit-grid">
+                {visibleCredits.map(renderCredit)}
+                {hasMoreCredits && onLoadMore && (
+                  <button className="load-more-button load-more-credit" type="button" onClick={onLoadMore}>
+                    Load more
+                  </button>
+                )}
+              </div>
+              {creditError && <p className="form-error cast-credit-error" role="alert">{creditError}</p>}
+            </>
+          )}
+        </section>
+      )}
     </div>
   )
 }

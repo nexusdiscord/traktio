@@ -453,13 +453,6 @@ function toTitleCredit({
   return { tmdbId, mediaType, title, year, posterUrl, rating: value }
 }
 
-const NON_CREATIVE_CREW_JOBS = new Set(['thanks', 'special thanks', 'in memory of', 'acknowledgment', 'dedication'])
-
-/** Crew jobs like "Thanks" are not real filmography entries. */
-export function isFilmographyCrewJob(job: string): boolean {
-  return !NON_CREATIVE_CREW_JOBS.has(job.trim().toLowerCase())
-}
-
 function personCredits(value: unknown): PersonCredit[] {
   if (!isRecord(value)) return []
   const seen = new Set<string>()
@@ -483,10 +476,7 @@ function personCredits(value: unknown): PersonCredit[] {
     }
   }
   add(value.cast, () => null)
-  add(value.crew, (entry) => {
-    const job = nonEmptyString(entry.job)
-    return job && isFilmographyCrewJob(job) ? job : undefined
-  })
+  add(value.crew, (entry) => nonEmptyString(entry.job) === 'Director' ? 'Director' : undefined)
   return sortCreditEntries(result).map((entry) => ({
     ...toTitleCredit(entry),
     character: entry.character,

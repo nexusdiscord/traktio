@@ -175,6 +175,22 @@ describe('CastDetail', () => {
     expect(filmography).not.toContain('Directed Movie')
   })
 
+  it('hides the filmography when the person only has directed credits', () => {
+    const person = makePerson({
+      credits: [
+        {
+          tmdbId: 300, mediaType: 'movie', title: 'Directed Movie', year: '2020',
+          character: 'Director', posterUrl: null, rating: null,
+        },
+      ],
+    })
+
+    const html = renderToStaticMarkup(<CastDetailView person={person} />)
+
+    expect(html).toContain('>Directed<')
+    expect(html).not.toContain('>Filmography<')
+  })
+
   it('renders a back button and loading state before the person loads', () => {
     const html = renderToStaticMarkup(<CastDetail personId={42} onBack={() => undefined} />)
 
