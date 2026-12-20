@@ -8,6 +8,7 @@ import { sqliteErrorFields } from './logger'
 import { createApiRouter } from './web/routes'
 
 const SPA_PATHS = new Set(['/', '/configure', '/dashboard', '/calendar', '/catalog', '/search'])
+const SPA_PREFIXES = ['/title/', '/person/', '/company/']
 
 function getErrorStatus(error: unknown): 400 | 413 | 500 {
   if (typeof error !== 'object' || error === null) return 500
@@ -78,7 +79,7 @@ export function createApp(deps: Deps): Hono<AppEnv> {
     const file = await staticFile(deps, pathname)
     if (file) return c.body(file, 200, { 'Content-Type': file.type || 'application/octet-stream' })
 
-    if (SPA_PATHS.has(pathname)) {
+    if (SPA_PATHS.has(pathname) || SPA_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
       const indexFile = Bun.file(path.resolve(deps.config.webDistPath, 'index.html'))
       if (await indexFile.exists()) {
         return c.body(indexFile, 200, {

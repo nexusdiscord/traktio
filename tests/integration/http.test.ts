@@ -136,7 +136,7 @@ describe('HTTP addon and web routes', () => {
         config: { ...ctx.deps.config, webDistPath: path.relative(process.cwd(), webDistPath) },
       })
 
-      for (const route of ['/', '/dashboard', '/configure', '/calendar', '/catalog', '/search']) {
+      for (const route of ['/', '/dashboard', '/configure', '/calendar', '/catalog', '/search', '/title/movie/tt1234567', '/person/42', '/company/174']) {
         const res = await request(app).get(route)
 
         expect(res.status).toBe(200)
