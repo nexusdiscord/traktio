@@ -2,13 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Configure } from './pages/Configure'
 import { Catalog } from './pages/Catalog'
 import { Calendar } from './pages/Calendar'
+import { CompanyPage } from './pages/CompanyPage'
 import { Dashboard } from './pages/Dashboard'
+import { PersonPage } from './pages/PersonPage'
 import { Search } from './pages/Search'
-
-const CONFIGURE_PATH = '/configure'
-const CALENDAR_PATH = '/calendar'
-const CATALOG_PATH = '/catalog'
-const SEARCH_PATH = '/search'
+import { TitlePage } from './pages/TitlePage'
+import { parseRoute } from './routes'
 
 function currentLocation() {
   return {
@@ -24,11 +23,20 @@ export default function App() {
     const url = new URL(path, window.location.origin)
     const next = `${url.pathname}${url.search}`
     if (next !== `${window.location.pathname}${window.location.search}`) {
-      window.history.pushState({}, '', next)
+      window.history.pushState(
+        { from: `${window.location.pathname}${window.location.search}` },
+        '',
+        next,
+      )
     }
     setLocation({ pathname: url.pathname, search: url.search })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
+
+  const back = useCallback(() => {
+    if (window.history.state?.from) window.history.back()
+    else navigate('/')
+  }, [navigate])
 
   useEffect(() => {
     const onPopState = () => setLocation(currentLocation())
@@ -36,18 +44,16 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  // The dashboard is the home page; /configure stays for addon setup.
-  if (location.pathname === CONFIGURE_PATH) {
-    return <Configure navigate={navigate} />
+  const route = parseRoute(location.pathname)
+
+  if (route.kind === 'configure') return <Configure navigate={navigate} />
+  if (route.kind === 'calendar') return <Calendar navigate={navigate} />
+  if (route.kind === 'catalog') return <Catalog navigate={navigate} />
+  if (route.kind === 'search') return <Search navigate={navigate} search={location.search} />
+  if (route.kind === 'title') {
+    return <TitlePage type={route.type} id={route.id} navigate={navigate} back={back} />
   }
-  if (location.pathname === CALENDAR_PATH) {
-    return <Calendar navigate={navigate} />
-  }
-  if (location.pathname === CATALOG_PATH) {
-    return <Catalog navigate={navigate} />
-  }
-  if (location.pathname === SEARCH_PATH) {
-    return <Search navigate={navigate} search={location.search} />
-  }
+  if (route.kind === 'person') return <PersonPage id={route.id} navigate={navigate} back={back} />
+  if (route.kind === 'company') return <CompanyPage id={route.id} navigate={navigate} back={back} />
   return <Dashboard navigate={navigate} />
 }

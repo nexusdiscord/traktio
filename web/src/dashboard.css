@@ -543,3 +543,5 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 
 /* One header scale: page titles match section titles like "In progress". */
 .dashboard-page:not(.centered-state) h1 { font-size: clamp(19px, 2.1vw, 25px); line-height: 1.2; }
+
+.detail-page { max-width: 980px; margin: 0 auto; padding-top: 18px; }

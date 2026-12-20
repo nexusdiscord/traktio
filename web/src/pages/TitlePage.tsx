@@ -1,0 +1,24 @@
+import { TitleDetail } from '../components/EpisodeList'
+import { DetailPage } from './DetailPage'
+
+interface TitlePageProps {
+  type: 'movie' | 'series'
+  id: string
+  navigate: (path: string) => void
+  back: () => void
+}
+
+export function TitlePage({ type, id, navigate, back }: TitlePageProps) {
+  return (
+    <DetailPage navigate={navigate}>
+      <TitleDetail
+        type={type}
+        id={id}
+        idPrefix="page"
+        onBack={back}
+        onSelectCast={(tmdbId) => navigate(`/person/${tmdbId}`)}
+        onSelectCompany={(tmdbId) => navigate(`/company/${tmdbId}`)}
+      />
+    </DetailPage>
+  )
+}
