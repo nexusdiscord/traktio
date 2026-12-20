@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { api, type ResolveTitleResponse, type SearchResult } from '../api'
 import { DetailDialog, type DialogView } from './EpisodeList'
 
@@ -202,7 +203,10 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
           </ul>
         )}
       </form>
-      {selected && <DetailDialog initialView={selected} onClose={() => setSelected(null)} />}
+      {selected && createPortal(
+        <DetailDialog initialView={selected} onClose={() => setSelected(null)} />,
+        document.body,
+      )}
     </>
   )
 }
