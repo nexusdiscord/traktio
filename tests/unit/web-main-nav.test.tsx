@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MainNav } from '../../web/src/components/MainNav'
+
+describe('MainNav', () => {
+  it('renders the pill navigation with main links, search, and settings', () => {
+    const html = renderToStaticMarkup(<MainNav />)
+
+    expect(html).toContain('class="main-nav"')
+    expect(html).toContain('aria-label="Main navigation"')
+    expect(html).toContain('href="/"')
+    expect(html).toContain('>Dashboard<')
+    expect(html).toContain('href="/catalog"')
+    expect(html).toContain('>Catalog<')
+    expect(html).toContain('href="/calendar"')
+    expect(html).toContain('>Calendar<')
+    expect(html).toContain('role="search"')
+    expect(html).toContain('aria-label="Search movies, series, and actors"')
+    expect(html).toContain('href="/configure"')
+    expect(html).toContain('>Settings<')
+  })
+
+  it('marks only the active page and prefills the search query', () => {
+    const html = renderToStaticMarkup(<MainNav active="catalog" searchQuery="dune" />)
+
+    expect(html.match(/aria-current="page"/g)?.length).toBe(1)
+    expect(html).toMatch(/href="\/catalog"[^>]*aria-current="page"/)
+    expect(html).toContain('value="dune"')
+  })
+})
