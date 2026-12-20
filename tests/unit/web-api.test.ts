@@ -24,7 +24,7 @@ describe('web API client', () => {
     }))
   })
 
-  it('sends the owner password when generating an add-on URL', async () => {
+  it('requests an add-on URL without resending the password', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -32,12 +32,28 @@ describe('web API client', () => {
     })
     stubGlobal('fetch', fetchMock)
 
-    const result = await api.generateInstallUrl('secret')
+    const result = await api.generateInstallUrl()
 
     expect(result.installUrl).toContain('/manifest.json')
     expect(fetchMock).toHaveBeenCalledWith('/api/install', expect.objectContaining({
       method: 'POST',
-      body: JSON.stringify({ password: 'secret' }),
+      credentials: 'same-origin',
+    }))
+    expect(fetchMock.mock.calls[0][1].body).toBeUndefined()
+  })
+
+  it('logs out through the session endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ unlocked: false }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.logout()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/session/logout', expect.objectContaining({
+      method: 'POST',
       credentials: 'same-origin',
     }))
   })

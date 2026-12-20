@@ -28,6 +28,7 @@ import { dayInTimeZone } from '../domain/time'
 import type { AppEnv, Deps } from '../deps'
 import {
   checkDashboardPassword,
+  GATE_COOKIE,
   isGateUnlocked,
   isOwnerUnlocked,
   requireGate,
@@ -283,27 +284,19 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     return c.json({ connected: false })
   })
 
-  router.post('/install', async (c) => {
-    const parsedBody = passwordBodySchema.safeParse(await getJsonBody(c))
-    if (!parsedBody.success) {
-      return c.json({ error: 'invalid request' }, 400)
-    }
-
+  router.post('/install', ownerGate, async (c) => {
     const now = deps.clock().toISOString()
-    if (!allowUnlock(rateLimitKey(c), nowAsMillis(now))) {
-      return c.json({ error: 'rate limit exceeded' }, 429)
-    }
-    if (!await checkDashboardPassword(parsedBody.data.password, gateDeps)) {
-      return c.json({ error: 'invalid password' }, 401)
-    }
-
-    setGateCookie(c, gateDeps)
     const token = generateToken()
     const rotate = deps.db.transaction(() =>
       regeneratePrimaryToken(deps.db, hashToken(token), now),
     )
     rotate()
     return c.json({ installUrl: buildInstallUrl(deps.config.baseUrl, token) })
+  })
+
+  router.post('/session/logout', (c) => {
+    deleteCookie(c, GATE_COOKIE, { path: '/', secure: deps.config.cookieSecure })
+    return c.json({ unlocked: false })
   })
 
   router.post('/session/unlock', async (c) => {

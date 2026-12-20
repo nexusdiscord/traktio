@@ -18,6 +18,7 @@ export function Configure({ navigate }: ConfigureProps) {
   const [traktStatus, setTraktStatus] = useState<TraktStatusResponse | null>(null)
   const [traktUnlocked, setTraktUnlocked] = useState(false)
   const [traktBusy, setTraktBusy] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
   const [traktMessage, setTraktMessage] = useState('')
   const [traktError, setTraktError] = useState('')
   const [autoSyncBusy, setAutoSyncBusy] = useState(false)
@@ -70,7 +71,7 @@ export function Configure({ navigate }: ConfigureProps) {
     setBusy(true)
     setError('')
     try {
-      const result = await api.generateInstallUrl(ownerPassword)
+      const result = await api.generateInstallUrl()
       setInstallUrl(result.installUrl)
       setAddonConfigured(true)
       setTraktUnlocked(true)
@@ -97,6 +98,7 @@ export function Configure({ navigate }: ConfigureProps) {
     setTraktError('')
     try {
       await api.unlock(ownerPassword)
+      setOwnerPassword('')
       setTraktUnlocked(true)
       const [trakt, tmdb, mdblist] = await Promise.all([
         api.getTraktStatus(),
@@ -112,6 +114,16 @@ export function Configure({ navigate }: ConfigureProps) {
         : err instanceof Error ? err.message : 'Unable to unlock settings.')
     } finally {
       setTraktBusy(false)
+    }
+  }
+
+  async function logout() {
+    setLoggingOut(true)
+    try {
+      await api.logout()
+      window.location.assign('/')
+    } catch {
+      setLoggingOut(false)
     }
   }
 
@@ -248,6 +260,13 @@ export function Configure({ navigate }: ConfigureProps) {
     <main className="page-shell dashboard-page configure-page">
       <header className="topbar dashboard-topbar">
         <MainNav navigate={navigate} active="settings" />
+        {traktUnlocked && (
+          <div className="dashboard-actions">
+            <button className="text-button configure-logout" type="button" onClick={() => void logout()} disabled={loggingOut}>
+              {loggingOut ? 'Logging out…' : 'Log out'}
+            </button>
+          </div>
+        )}
       </header>
       <section className="configure-success">
         <div className="success-heading">
@@ -255,25 +274,26 @@ export function Configure({ navigate }: ConfigureProps) {
           <p>Enter your owner password once to unlock the add-on, sync, and rating settings.</p>
         </div>
 
-        <section className="settings-card" aria-labelledby="access-heading">
-          <h2 id="access-heading">Owner access</h2>
-          <form className="stacked-form" onSubmit={unlockSettings}>
-            <label htmlFor="owner-password">Owner password</label>
-            <input
-              id="owner-password"
-              type="password"
-              autoComplete="current-password"
-              value={ownerPassword}
-              onChange={(event) => setOwnerPassword(event.target.value)}
-              required
-            />
-            <button className="button button-primary" disabled={traktBusy || !ownerPassword}>
-              {traktBusy ? 'Checking…' : 'Unlock settings'}
-            </button>
-          </form>
-          <p className="muted">The same password enables install-link generation below.</p>
-          {traktError && <p className="form-error" role="alert">{traktError}</p>}
-        </section>
+        {!traktUnlocked && (
+          <section className="settings-card" aria-labelledby="access-heading">
+            <h2 id="access-heading">Owner access</h2>
+            <form className="stacked-form" onSubmit={unlockSettings}>
+              <label htmlFor="owner-password">Owner password</label>
+              <input
+                id="owner-password"
+                type="password"
+                autoComplete="current-password"
+                value={ownerPassword}
+                onChange={(event) => setOwnerPassword(event.target.value)}
+                required
+              />
+              <button className="button button-primary" disabled={traktBusy || !ownerPassword}>
+                {traktBusy ? 'Checking…' : 'Unlock settings'}
+              </button>
+            </form>
+            {traktError && <p className="form-error" role="alert">{traktError}</p>}
+          </section>
+        )}
 
         {traktUnlocked && (<>
         <section className="settings-card" aria-labelledby="stremio-heading">
@@ -290,13 +310,12 @@ export function Configure({ navigate }: ConfigureProps) {
               className="button button-primary"
               type="button"
               onClick={() => void generateInstallUrl()}
-              disabled={busy || !ownerPassword}
+              disabled={busy}
             >
               {busy ? 'Generating link…' : addonConfigured ? 'Regenerate add-on link' : 'Generate add-on link'}
               <span aria-hidden="true">↗</span>
             </button>
           </div>
-          {!ownerPassword && <p className="muted">Enter the owner password above to generate a link.</p>}
 
           {installUrl && (
             <div className="install-panel">

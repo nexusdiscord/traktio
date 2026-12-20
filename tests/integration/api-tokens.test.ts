@@ -21,39 +21,40 @@ describe('add-on installation API', () => {
     return JSON.parse(decodeURIComponent(encodedConfig)).token
   }
 
-  it('generates a private install URL after owner password verification', async () => {
+  it('generates a private install URL for an owner session', async () => {
     const { app, db } = await setup()
+    const agent = request.agent(app)
+    await agent.post('/api/session/unlock').send({ password: 'test-password' })
 
-    const res = await request(app).post('/api/install').send({ password: 'test-password' })
+    const res = await agent.post('/api/install')
 
     expect(res.status).toBe(200)
     expect(res.body.installUrl).toMatch(/^http:\/\/localhost:7000\/.+\/manifest\.json$/)
     expect(Object.keys(res.body)).toEqual(['installUrl'])
-    expect(res.headers['set-cookie'][0]).toContain('traktio_gate=')
-    expect(res.headers['set-cookie'][0]).toContain('HttpOnly')
-    expect(res.headers['set-cookie'][0]).toContain('SameSite=Lax')
 
     const token = tokenFromInstallUrl(res.body.installUrl)
     expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/)
     expect(db.query('SELECT token_hash FROM tokens').get()).toEqual({ token_hash: hashToken(token) })
   })
 
-  it('rejects an incorrect password without creating a tracking token', async () => {
+  it('rejects install URL generation without an owner session', async () => {
     const { app, db } = await setup()
 
-    const res = await request(app).post('/api/install').send({ password: 'incorrect' })
+    const res = await request(app).post('/api/install')
 
-    expect(res.status).toBe(401)
-    expect(res.body).toEqual({ error: 'invalid password' })
+    expect(res.status).toBe(403)
+    expect(res.body).toEqual({ error: 'password required', gate: 'password' })
     expect(db.query('SELECT COUNT(*) AS count FROM tokens').get()).toEqual({ count: 0 })
   })
 
   it('regenerates the primary token while keeping a single tracking account', async () => {
     const { app, db } = await setup()
-    const first = await request(app).post('/api/install').send({ password: 'test-password' })
+    const agent = request.agent(app)
+    await agent.post('/api/session/unlock').send({ password: 'test-password' })
+    const first = await agent.post('/api/install')
     const firstToken = tokenFromInstallUrl(first.body.installUrl)
 
-    const second = await request(app).post('/api/install').send({ password: 'test-password' })
+    const second = await agent.post('/api/install')
     const secondToken = tokenFromInstallUrl(second.body.installUrl)
 
     expect(secondToken).not.toBe(firstToken)
@@ -61,21 +62,35 @@ describe('add-on installation API', () => {
     expect(db.query('SELECT token_hash FROM tokens').get()).toEqual({ token_hash: hashToken(secondToken) })
   })
 
-  it('requires the owner password even when the dashboard gate is unlocked', async () => {
+  it('does not ask for the password again once the owner session is unlocked', async () => {
     const { app } = await setup()
-    const unlocked = await request(app).post('/api/session/unlock').send({ password: 'test-password' })
-    const gateCookie = unlocked.headers['set-cookie'][0].split(';')[0]
+    const agent = request.agent(app)
+    await agent.post('/api/session/unlock').send({ password: 'test-password' })
 
-    const res = await request(app).post('/api/install').set('Cookie', gateCookie).send({})
+    const res = await agent.post('/api/install')
 
-    expect(res.status).toBe(400)
-    expect(res.body).toEqual({ error: 'invalid request' })
+    expect(res.status).toBe(200)
+    expect(res.body.installUrl).toContain('/manifest.json')
+  })
+
+  it('logs out by clearing the dashboard cookie', async () => {
+    const { app } = await setup()
+    const agent = request.agent(app)
+    await agent.post('/api/session/unlock').send({ password: 'test-password' })
+    expect((await agent.get('/api/session')).body.ownerUnlocked).toBe(true)
+
+    const res = await agent.post('/api/session/logout')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ unlocked: false })
+    expect(res.headers['set-cookie'][0]).toContain('traktio_gate=')
+    expect((await agent.get('/api/session')).body.ownerUnlocked).toBe(false)
   })
 
   it('sets Secure on the dashboard cookie for HTTPS deployments', async () => {
     const { app } = await setup('https://traktio.example')
 
-    const res = await request(app).post('/api/install').send({ password: 'test-password' })
+    const res = await request(app).post('/api/session/unlock').send({ password: 'test-password' })
 
     expect(res.status).toBe(200)
     expect(res.headers['set-cookie'][0]).toContain('Secure')

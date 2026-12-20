@@ -359,16 +359,15 @@ export const api = {
       body: JSON.stringify({ enabled }),
     }),
   disconnectTrakt: () => jsonRequest<{ connected: boolean }>('/api/trakt/disconnect', { method: 'POST' }),
-  generateInstallUrl: (password: string) =>
-    jsonRequest<InstallResponse>('/api/install', {
-      method: 'POST',
-      body: JSON.stringify({ password }),
-    }),
+  generateInstallUrl: () =>
+    jsonRequest<InstallResponse>('/api/install', { method: 'POST' }),
   unlock: (password: string) =>
     jsonRequest<{ unlocked: boolean }>('/api/session/unlock', {
       method: 'POST',
       body: JSON.stringify({ password }),
     }),
+  logout: () =>
+    jsonRequest<{ unlocked: boolean }>('/api/session/logout', { method: 'POST' }),
   getHistory: (filter: 'continue' | 'recent' = 'continue', page?: number, limit?: number) => {
     const params = new URLSearchParams({ filter })
     if (page !== undefined) params.set('page', String(page))

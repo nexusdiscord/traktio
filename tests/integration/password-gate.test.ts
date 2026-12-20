@@ -110,14 +110,14 @@ describe('optional dashboard password', () => {
     })
   })
 
-  it('dashboard gate cookie does not bypass owner password for add-on link generation', async () => {
+  it('owner session is enough to generate an add-on link', async () => {
     const { app } = await setup('rahasia')
-    const login = await request(app).post('/api/session/unlock').send({ password: 'rahasia' })
-    const gateCookie = login.headers['set-cookie'][0].split(';')[0]
+    const agent = request.agent(app)
+    await agent.post('/api/session/unlock').send({ password: 'rahasia' })
 
-    const res = await request(app).post('/api/install').set('Cookie', gateCookie).send({ password: 'wrong' })
+    const res = await agent.post('/api/install')
 
-    expect(res.status).toBe(401)
-    expect(res.body).toEqual({ error: 'invalid password' })
+    expect(res.status).toBe(200)
+    expect(res.body.installUrl).toContain('/manifest.json')
   })
 })
