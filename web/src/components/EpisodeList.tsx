@@ -493,7 +493,7 @@ export function TitleDetail({
       ) : error ? (
         <p className="form-error" role="alert">{error}</p>
       ) : (
-        <div className="centered-state dialog-loading"><div className="spinner" /><p>Loading details…</p></div>
+        <div className="centered-state"><div className="spinner" /><p>Loading details…</p></div>
       )}
       </div>
     </div>

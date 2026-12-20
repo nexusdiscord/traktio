@@ -690,7 +690,6 @@ button.media-card:hover {
 .episode-copy .progress-track { margin: 8px 0 5px; }
 .episode-copy small:not(.episode-number) { color: var(--muted); font-size: 10px; }
 .empty-inline { color: var(--muted); font-size: 12px; }
-.dialog-loading { min-height: 190px; }
 
 @media (max-width: 780px) {
   .page-shell { width: min(100% - 36px, 560px); }

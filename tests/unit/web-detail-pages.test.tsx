@@ -12,6 +12,7 @@ describe('detail pages', () => {
 
     expect(html).toContain('class="main-nav"')
     expect(html).toContain('href="/catalog"')
+    expect(html).toContain('class="centered-state"')
     expect(html).toContain('Loading details')
   })
 
