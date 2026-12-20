@@ -199,8 +199,8 @@ describe('automatic watchlist removal', () => {
       background: null,
       releaseInfo: null,
       videos: [
-        { id: 'tt-full:1:1', title: 'One', season: 1, episode: 1 },
-        { id: 'tt-full:1:2', title: 'Two', season: 1, episode: 2 },
+        { id: 'tt-full:1:1', title: 'One', season: 1, episode: 1, airDate: '2026-01-01' },
+        { id: 'tt-full:1:2', title: 'Two', season: 1, episode: 2, airDate: '2026-01-02' },
       ],
       fetchedAt: '2026-12-01T00:00:00.000Z',
     })

@@ -67,7 +67,7 @@ describe('watched API', () => {
       releaseInfo: null,
       videos: [
         { id: 'tt2:1:1', title: 'First', season: 1, episode: 1, airDate: '2026-01-05' },
-        { id: 'tt2:1:2', title: 'Second', season: 1, episode: 2 },
+        { id: 'tt2:1:2', title: 'Second', season: 1, episode: 2, airDate: '2026-01-06' },
       ],
       fetchedAt: '2026-12-01T00:00:00.000Z',
     })
@@ -88,6 +88,28 @@ describe('watched API', () => {
     const done = await agent.get('/api/items/series/tt2')
 
     expect(done.body.item.completed).toBe(true)
+  })
+
+  it('ignores episodes that have not aired yet for completion', async () => {
+    const { agent, db } = await setup()
+    upsertItem(db, {
+      metaId: 'tt4',
+      type: 'series',
+      name: 'Future',
+      poster: null,
+      background: null,
+      releaseInfo: null,
+      videos: [
+        { id: 'tt4:1:1', title: 'Aired', season: 1, episode: 1, airDate: '2026-01-01' },
+        { id: 'tt4:2:1', title: 'Upcoming', season: 2, episode: 1, airDate: '2027-01-01' },
+      ],
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    })
+
+    await agent.put('/api/items/series/tt4/watched').send({ watched: true, videoIds: ['tt4:1:1'] })
+    const item = await agent.get('/api/items/series/tt4')
+
+    expect(item.body.item.completed).toBe(true)
   })
 
   it('marks a whole series with meta marks', async () => {

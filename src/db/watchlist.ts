@@ -99,6 +99,7 @@ export function isMetaCompleted(
   tokenId: number,
   type: MediaType,
   metaId: string,
+  today = new Date().toISOString().slice(0, 10),
 ): boolean {
   if (type === 'movie') return isItemWatched(db, tokenId, type, metaId)
 
@@ -110,7 +111,8 @@ export function isMetaCompleted(
     return mark.state === 'watched'
   }
 
-  const videos = getItem(db, metaId)?.videos ?? []
+  const videos = (getItem(db, metaId)?.videos ?? []).filter((video) =>
+    (video.season ?? 1) > 0 && video.airDate && video.airDate <= today)
   if (videos.length === 0) return false
   const watched = new Set(
     (db.query("SELECT video_id FROM progress WHERE token_id = ? AND meta_id = ? AND state = 'watched'")

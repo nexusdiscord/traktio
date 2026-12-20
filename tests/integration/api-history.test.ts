@@ -1,4 +1,4 @@
-﻿import request from '../helpers/http'
+import request from '../helpers/http'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
 import { upsertItem } from '../../src/db/items'
@@ -867,8 +867,8 @@ describe('watch history API', () => {
       background: null,
       releaseInfo: null,
       videos: [
-        { id: 'tt-show:1:1', title: 'One', season: 1, episode: 1 },
-        { id: 'tt-show:1:2', title: 'Two', season: 1, episode: 2 },
+        { id: 'tt-show:1:1', title: 'One', season: 1, episode: 1, airDate: '2026-01-01' },
+        { id: 'tt-show:1:2', title: 'Two', season: 1, episode: 2, airDate: '2026-01-02' },
       ],
       fetchedAt: timestamp,
     })

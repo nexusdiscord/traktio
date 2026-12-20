@@ -799,9 +799,12 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }
 
     const watched = isItemWatched(deps.db, tokenId, type, metaId)
+    const today = dayInTimeZone(deps.clock().toISOString(), deps.config.tz)
+    const airedEpisodes = episodes.filter((episode) =>
+      (episode.season ?? 1) > 0 && episode.airDate !== null && episode.airDate <= today)
     const completed = type === 'movie'
       ? watched
-      : episodes.length > 0 && episodes.every((episode) => episode.state === 'watched')
+      : airedEpisodes.length > 0 && airedEpisodes.every((episode) => episode.state === 'watched')
     const watchlisted = !watched && isInWatchlist(deps.db, tokenId, metaId)
     return c.json({
       item: {
