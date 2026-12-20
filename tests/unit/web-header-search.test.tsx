@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, vi } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { SearchResult } from '../../web/src/api'
+import type { ResolveTitleResponse, SearchResult } from '../../web/src/api'
 import {
   HeaderSearch,
   searchPath,
+  selectSuggestion,
   suggestionLabel,
   suggestionMeta,
   visibleSuggestions,
@@ -69,5 +70,44 @@ describe('HeaderSearch', () => {
     const many = Array.from({ length: 9 }, (_, index) => ({ ...movie, tmdbId: index }))
 
     expect(visibleSuggestions(many).length).toBe(6)
+  })
+})
+
+describe('selectSuggestion', () => {
+  const resolved: ResolveTitleResponse = { title: { type: 'series', id: 'tt1160419' } }
+
+  it('opens title details after resolving a title suggestion', async () => {
+    const resolveCredit = vi.fn().mockResolvedValue(resolved)
+    const openSearch = vi.fn()
+    const openDetail = vi.fn()
+
+    await selectSuggestion(movie, resolveCredit, { openSearch, openDetail })
+
+    expect(resolveCredit).toHaveBeenCalledWith('movie', 1)
+    expect(openDetail).toHaveBeenCalledWith({ kind: 'title', type: 'series', id: 'tt1160419' })
+    expect(openSearch).not.toHaveBeenCalled()
+  })
+
+  it('sends a person suggestion to the search page without resolving', async () => {
+    const resolveCredit = vi.fn()
+    const openSearch = vi.fn()
+    const openDetail = vi.fn()
+
+    await selectSuggestion(person, resolveCredit, { openSearch, openDetail })
+
+    expect(resolveCredit).not.toHaveBeenCalled()
+    expect(openSearch).toHaveBeenCalledWith('Timothée Chalamet')
+    expect(openDetail).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the search page when resolving fails', async () => {
+    const resolveCredit = vi.fn().mockRejectedValue(new Error('not found'))
+    const openSearch = vi.fn()
+    const openDetail = vi.fn()
+
+    await selectSuggestion(movie, resolveCredit, { openSearch, openDetail })
+
+    expect(openSearch).toHaveBeenCalledWith('Dune')
+    expect(openDetail).not.toHaveBeenCalled()
   })
 })

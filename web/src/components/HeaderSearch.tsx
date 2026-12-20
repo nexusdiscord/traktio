@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { api, type SearchResult } from '../api'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { api, type ResolveTitleResponse, type SearchResult } from '../api'
+import { DetailDialog, type DialogView } from './EpisodeList'
 
 interface HeaderSearchProps {
   navigate?: (path: string) => void
@@ -29,11 +30,33 @@ export function visibleSuggestions(results: SearchResult[]): SearchResult[] {
   return results.slice(0, MAX_SUGGESTIONS)
 }
 
+type ResolveCredit = (type: 'movie' | 'series', tmdbId: number) => Promise<ResolveTitleResponse>
+
+export async function selectSuggestion(
+  result: SearchResult,
+  resolveCredit: ResolveCredit,
+  handlers: { openSearch: (query: string) => void; openDetail: (view: DialogView) => void },
+): Promise<void> {
+  if (result.kind === 'person') {
+    handlers.openSearch(result.name)
+    return
+  }
+  try {
+    const resolved = await resolveCredit(result.type, result.tmdbId)
+    handlers.openDetail({ kind: 'title', type: resolved.title.type, id: resolved.title.id })
+  } catch {
+    handlers.openSearch(result.title)
+  }
+}
+
 export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps) {
   const [query, setQuery] = useState(initialQuery)
   const [suggestions, setSuggestions] = useState<SearchResult[]>([])
   const [focused, setFocused] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const [selected, setSelected] = useState<DialogView | null>(null)
+  const [resolving, setResolving] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setQuery(initialQuery)
@@ -80,17 +103,29 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const active = suggestions[activeIndex]
-    const target = active ? suggestionLabel(active) : trimmed
-    if (!target) return
+    if (active) {
+      void choose(active)
+      return
+    }
+    if (!trimmed) return
     closeSuggestions()
-    open(searchPath(target))
+    open(searchPath(trimmed))
   }
 
-  function selectSuggestion(result: SearchResult) {
-    const label = suggestionLabel(result)
-    setQuery(label)
+  async function choose(result: SearchResult) {
+    if (resolving) return
+    setResolving(true)
+    setQuery(suggestionLabel(result))
+    inputRef.current?.blur()
     closeSuggestions()
-    open(searchPath(label))
+    try {
+      await selectSuggestion(result, api.resolveCredit, {
+        openSearch: (query) => open(searchPath(query)),
+        openDetail: setSelected,
+      })
+    } finally {
+      setResolving(false)
+    }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -108,62 +143,66 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
   const showSuggestions = focused && suggestions.length > 0
 
   return (
-    <form className="header-search" role="search" action="/search" method="get" onSubmit={submit}>
-      <input
-        className="header-search-input"
-        type="search"
-        name="q"
-        role="combobox"
-        aria-label="Search movies, series, and actors"
-        aria-autocomplete="list"
-        aria-expanded={showSuggestions}
-        aria-controls={SUGGESTIONS_ID}
-        aria-activedescendant={showSuggestions && activeIndex >= 0 ? `${SUGGESTIONS_ID}-${activeIndex}` : undefined}
-        placeholder="Search titles or actors"
-        autoComplete="off"
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value)
-          setActiveIndex(-1)
-        }}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onKeyDown={onKeyDown}
-      />
-      {showSuggestions && (
-        <ul className="header-search-suggestions" id={SUGGESTIONS_ID} role="listbox" aria-label="Search suggestions">
-          {suggestions.map((result, index) => {
-            const art = result.kind === 'title' ? result.posterUrl : result.profileUrl
-            return (
-              <li
-                className={`header-search-option${index === activeIndex ? ' is-active' : ''}`}
-                id={`${SUGGESTIONS_ID}-${index}`}
-                key={result.kind === 'title' ? `title:${result.type}:${result.tmdbId}` : `person:${result.tmdbId}`}
-                role="option"
-                aria-selected={index === activeIndex}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => selectSuggestion(result)}
-              >
-                <span className={`header-search-option-art${result.kind === 'person' ? ' is-person' : ''}`}>
-                  <span aria-hidden="true">{suggestionLabel(result).slice(0, 1).toUpperCase()}</span>
-                  {art && (
-                    <img
-                      src={art}
-                      alt=""
-                      loading="lazy"
-                      onError={(event) => { event.currentTarget.hidden = true }}
-                    />
-                  )}
-                </span>
-                <span className="header-search-option-copy">
-                  <strong>{suggestionLabel(result)}</strong>
-                  <small>{suggestionMeta(result)}</small>
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </form>
+    <>
+      <form className="header-search" role="search" action="/search" method="get" onSubmit={submit}>
+        <input
+          ref={inputRef}
+          className="header-search-input"
+          type="search"
+          name="q"
+          role="combobox"
+          aria-label="Search movies, series, and actors"
+          aria-autocomplete="list"
+          aria-expanded={showSuggestions}
+          aria-controls={SUGGESTIONS_ID}
+          aria-activedescendant={showSuggestions && activeIndex >= 0 ? `${SUGGESTIONS_ID}-${activeIndex}` : undefined}
+          placeholder="Search titles or actors"
+          autoComplete="off"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setActiveIndex(-1)
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={onKeyDown}
+        />
+        {showSuggestions && (
+          <ul className="header-search-suggestions" id={SUGGESTIONS_ID} role="listbox" aria-label="Search suggestions">
+            {suggestions.map((result, index) => {
+              const art = result.kind === 'title' ? result.posterUrl : result.profileUrl
+              return (
+                <li
+                  className={`header-search-option${index === activeIndex ? ' is-active' : ''}`}
+                  id={`${SUGGESTIONS_ID}-${index}`}
+                  key={result.kind === 'title' ? `title:${result.type}:${result.tmdbId}` : `person:${result.tmdbId}`}
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void choose(result)}
+                >
+                  <span className={`header-search-option-art${result.kind === 'person' ? ' is-person' : ''}`}>
+                    <span aria-hidden="true">{suggestionLabel(result).slice(0, 1).toUpperCase()}</span>
+                    {art && (
+                      <img
+                        src={art}
+                        alt=""
+                        loading="lazy"
+                        onError={(event) => { event.currentTarget.hidden = true }}
+                      />
+                    )}
+                  </span>
+                  <span className="header-search-option-copy">
+                    <strong>{suggestionLabel(result)}</strong>
+                    <small>{suggestionMeta(result)}</small>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </form>
+      {selected && <DetailDialog initialView={selected} onClose={() => setSelected(null)} />}
+    </>
   )
 }
