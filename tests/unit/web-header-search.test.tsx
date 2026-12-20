@@ -50,6 +50,7 @@ describe('HeaderSearch', () => {
     expect(html).toContain('autoComplete="off"')
     expect(html).toContain('value="dune"')
     expect(html).not.toContain('header-search-button')
+    expect(html).not.toContain('<button')
   })
 
   it('builds search paths and trims the query', () => {
