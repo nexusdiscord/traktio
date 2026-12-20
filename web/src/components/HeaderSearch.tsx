@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { createPortal } from 'react-dom'
 import { api, type ResolveTitleResponse, type SearchResult } from '../api'
-import { DetailDialog, type DialogView } from './EpisodeList'
 
 interface HeaderSearchProps {
   navigate?: (path: string) => void
@@ -36,15 +34,19 @@ type ResolveCredit = (type: 'movie' | 'series', tmdbId: number) => Promise<Resol
 export async function selectSuggestion(
   result: SearchResult,
   resolveCredit: ResolveCredit,
-  handlers: { openSearch: (query: string) => void; openDetail: (view: DialogView) => void },
+  handlers: {
+    openSearch: (query: string) => void
+    openTitle: (type: 'movie' | 'series', id: string) => void
+    openPerson: (tmdbId: number) => void
+  },
 ): Promise<void> {
   if (result.kind === 'person') {
-    handlers.openDetail({ kind: 'person', id: result.tmdbId, name: result.name })
+    handlers.openPerson(result.tmdbId)
     return
   }
   try {
     const resolved = await resolveCredit(result.type, result.tmdbId)
-    handlers.openDetail({ kind: 'title', type: resolved.title.type, id: resolved.title.id })
+    handlers.openTitle(resolved.title.type, resolved.title.id)
   } catch {
     handlers.openSearch(result.title)
   }
@@ -55,7 +57,6 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
   const [suggestions, setSuggestions] = useState<SearchResult[]>([])
   const [focused, setFocused] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
-  const [selected, setSelected] = useState<DialogView | null>(null)
   const [resolving, setResolving] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -122,7 +123,8 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
     try {
       await selectSuggestion(result, api.resolveCredit, {
         openSearch: (query) => open(searchPath(query)),
-        openDetail: setSelected,
+        openTitle: (type, id) => open(`/title/${type}/${encodeURIComponent(id)}`),
+        openPerson: (tmdbId) => open(`/person/${tmdbId}`),
       })
     } finally {
       setResolving(false)
@@ -144,8 +146,7 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
   const showSuggestions = focused && suggestions.length > 0
 
   return (
-    <>
-      <form className="header-search" role="search" action="/search" method="get" onSubmit={submit}>
+    <form className="header-search" role="search" action="/search" method="get" onSubmit={submit}>
         <input
           ref={inputRef}
           className="header-search-input"
@@ -203,10 +204,5 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
           </ul>
         )}
       </form>
-      {selected && createPortal(
-        <DetailDialog initialView={selected} onClose={() => setSelected(null)} />,
-        document.body,
-      )}
-    </>
   )
 }

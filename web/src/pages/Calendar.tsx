@@ -15,7 +15,6 @@ import {
   shiftMonth,
 } from '../calendar'
 import { formatSeriesStatus } from '../dashboard'
-import { EpisodeList } from '../components/EpisodeList'
 import { MainNav } from '../components/MainNav'
 
 interface CalendarProps {
@@ -262,7 +261,6 @@ export function Calendar({ navigate }: CalendarProps) {
   const [loading, setLoading] = useState(true)
   const [switching, setSwitching] = useState(false)
   const [error, setError] = useState('')
-  const [selectedSeries, setSelectedSeries] = useState<string | null>(null)
 
   const [locked, setLocked] = useState(false)
   const [password, setPassword] = useState('')
@@ -395,15 +393,8 @@ export function Calendar({ navigate }: CalendarProps) {
         onNavigate={navigate}
         onShiftMonth={shift}
         onToday={goToToday}
-        onSelectSeries={setSelectedSeries}
+        onSelectSeries={(metaId) => navigate(`/title/series/${encodeURIComponent(metaId)}`)}
       />
-      {selectedSeries && (
-        <EpisodeList
-          type="series"
-          id={selectedSeries}
-          onClose={() => setSelectedSeries(null)}
-        />
-      )}
     </>
   )
 }

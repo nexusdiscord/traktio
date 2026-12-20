@@ -5,18 +5,12 @@ import {
   type HistoryItem,
 } from '../api'
 import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, paginationPages, recentActivityArtwork } from '../dashboard'
-import { EpisodeList } from '../components/EpisodeList'
 import { MainNav } from '../components/MainNav'
 import { MediaCard } from '../components/MediaCard'
 import { ProgressBar } from '../components/ProgressBar'
 
 interface DashboardProps {
   navigate: (path: string) => void
-}
-
-interface SelectedTitle {
-  type: 'movie' | 'series'
-  metaId: string
 }
 
 const RECENT_PAGE_SIZE = 20
@@ -30,7 +24,6 @@ export function Dashboard({ navigate }: DashboardProps) {
   const [recentTotal, setRecentTotal] = useState(0)
   const [recentPaging, setRecentPaging] = useState(false)
   const [today, setToday] = useState('')
-  const [selected, setSelected] = useState<SelectedTitle | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const recentSectionRef = useRef<HTMLElement>(null)
@@ -210,7 +203,7 @@ export function Dashboard({ navigate }: DashboardProps) {
                 key={`${item.type}-${item.metaId}`}
                 item={item}
                 today={today}
-                onClick={() => setSelected({ type: item.type, metaId: item.metaId })}
+                onClick={() => navigate(`/title/${item.type}/${encodeURIComponent(item.metaId)}`)}
               />
             ))}
           </div>
@@ -242,7 +235,7 @@ export function Dashboard({ navigate }: DashboardProps) {
                       <button
                         className="recent-row"
                         key={`${item.type}-${item.metaId}`}
-                        onClick={() => setSelected({ type: item.type, metaId: item.metaId })}
+                        onClick={() => navigate(`/title/${item.type}/${encodeURIComponent(item.metaId)}`)}
                       >
                         <span className="recent-poster">
                           <span className="recent-poster-fallback">{item.name.slice(0, 1)}</span>
@@ -356,14 +349,6 @@ export function Dashboard({ navigate }: DashboardProps) {
         <span>traktio <span className="muted">·</span> {publicDashboard ? 'public watch history' : 'private watch history'}</span>
         <span>Stremio tracking with optional Trakt import</span>
       </footer>
-
-      {selected && (
-        <EpisodeList
-          type={selected.type}
-          id={selected.metaId}
-          onClose={() => setSelected(null)}
-        />
-      )}
     </main>
   )
 }

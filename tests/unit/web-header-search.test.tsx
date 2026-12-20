@@ -80,35 +80,40 @@ describe('selectSuggestion', () => {
   it('opens title details after resolving a title suggestion', async () => {
     const resolveCredit = vi.fn().mockResolvedValue(resolved)
     const openSearch = vi.fn()
-    const openDetail = vi.fn()
+    const openTitle = vi.fn()
+    const openPerson = vi.fn()
 
-    await selectSuggestion(movie, resolveCredit, { openSearch, openDetail })
+    await selectSuggestion(movie, resolveCredit, { openSearch, openTitle, openPerson })
 
     expect(resolveCredit).toHaveBeenCalledWith('movie', 1)
-    expect(openDetail).toHaveBeenCalledWith({ kind: 'title', type: 'series', id: 'tt1160419' })
+    expect(openTitle).toHaveBeenCalledWith('series', 'tt1160419')
     expect(openSearch).not.toHaveBeenCalled()
+    expect(openPerson).not.toHaveBeenCalled()
   })
 
   it('opens person details without resolving', async () => {
     const resolveCredit = vi.fn()
     const openSearch = vi.fn()
-    const openDetail = vi.fn()
+    const openTitle = vi.fn()
+    const openPerson = vi.fn()
 
-    await selectSuggestion(person, resolveCredit, { openSearch, openDetail })
+    await selectSuggestion(person, resolveCredit, { openSearch, openTitle, openPerson })
 
     expect(resolveCredit).not.toHaveBeenCalled()
-    expect(openDetail).toHaveBeenCalledWith({ kind: 'person', id: 3, name: 'Timothée Chalamet' })
+    expect(openPerson).toHaveBeenCalledWith(3)
+    expect(openTitle).not.toHaveBeenCalled()
     expect(openSearch).not.toHaveBeenCalled()
   })
 
   it('falls back to the search page when resolving fails', async () => {
     const resolveCredit = vi.fn().mockRejectedValue(new Error('not found'))
     const openSearch = vi.fn()
-    const openDetail = vi.fn()
+    const openTitle = vi.fn()
+    const openPerson = vi.fn()
 
-    await selectSuggestion(movie, resolveCredit, { openSearch, openDetail })
+    await selectSuggestion(movie, resolveCredit, { openSearch, openTitle, openPerson })
 
     expect(openSearch).toHaveBeenCalledWith('Dune')
-    expect(openDetail).not.toHaveBeenCalled()
+    expect(openTitle).not.toHaveBeenCalled()
   })
 })

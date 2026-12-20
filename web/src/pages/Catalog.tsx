@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, PasswordRequiredError, type WatchlistItem } from '../api'
-import { EpisodeList } from '../components/EpisodeList'
 import { MainNav } from '../components/MainNav'
 import { WatchlistCard } from '../components/WatchlistCard'
 
@@ -94,17 +93,11 @@ export function CatalogView({
   )
 }
 
-interface SelectedTitle {
-  type: 'movie' | 'series'
-  metaId: string
-}
-
 export function Catalog({ navigate }: CatalogProps) {
   const [items, setItems] = useState<WatchlistItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [removingKey, setRemovingKey] = useState<string | null>(null)
-  const [selected, setSelected] = useState<SelectedTitle | null>(null)
 
   const [locked, setLocked] = useState(false)
   const [password, setPassword] = useState('')
@@ -155,11 +148,6 @@ export function Catalog({ navigate }: CatalogProps) {
         setError(err instanceof Error ? err.message : 'Unable to load watchlist.')
       }
     }
-  }
-
-  function closeDetail() {
-    setSelected(null)
-    void refreshWatchlist()
   }
 
   async function removeItem(item: WatchlistItem) {
@@ -234,16 +222,9 @@ export function Catalog({ navigate }: CatalogProps) {
         error={error}
         removingKey={removingKey}
         onNavigate={navigate}
-        onOpen={(item) => setSelected({ type: item.type, metaId: item.metaId })}
+        onOpen={(item) => navigate(`/title/${item.type}/${encodeURIComponent(item.metaId)}`)}
         onRemove={(item) => void removeItem(item)}
       />
-      {selected && (
-        <EpisodeList
-          type={selected.type}
-          id={selected.metaId}
-          onClose={closeDetail}
-        />
-      )}
     </>
   )
 }

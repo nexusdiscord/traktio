@@ -6,7 +6,6 @@ import {
   type SearchResult,
 } from '../api'
 import { CreditCard } from '../components/CastDetail'
-import { DetailDialog, type DialogView } from '../components/EpisodeList'
 import { MainNav } from '../components/MainNav'
 
 interface SearchProps {
@@ -279,7 +278,6 @@ export function Search({ navigate, search }: SearchProps) {
   const [actionError, setActionError] = useState('')
   const [filter, setFilter] = useState<SearchFilter>('all')
   const [resolvingKey, setResolvingKey] = useState<string | null>(null)
-  const [selected, setSelected] = useState<DialogView | null>(null)
 
   const [sessionChecked, setSessionChecked] = useState(false)
   const [locked, setLocked] = useState(false)
@@ -318,7 +316,6 @@ export function Search({ navigate, search }: SearchProps) {
     let active = true
     setActionError('')
     setResolvingKey(null)
-    setSelected(null)
     setFilter('all')
     setError('')
 
@@ -383,7 +380,7 @@ export function Search({ navigate, search }: SearchProps) {
 
   async function selectResult(result: SearchResult) {
     if (result.kind === 'person') {
-      setSelected({ kind: 'person', id: result.tmdbId, name: result.name })
+      navigate(`/person/${result.tmdbId}`)
       return
     }
     if (resolvingKey) return
@@ -392,11 +389,7 @@ export function Search({ navigate, search }: SearchProps) {
     setActionError('')
     try {
       const resolved = await api.resolveCredit(result.type, result.tmdbId)
-      setSelected({
-        kind: 'title',
-        type: resolved.title.type,
-        id: resolved.title.id,
-      })
+      navigate(`/title/${resolved.title.type}/${encodeURIComponent(resolved.title.id)}`)
     } catch (err) {
       if (err instanceof PasswordRequiredError) {
         setLocked(true)
@@ -471,12 +464,6 @@ export function Search({ navigate, search }: SearchProps) {
         onSelectResult={(result) => void selectResult(result)}
         onLoadMore={() => void loadMore()}
       />
-      {selected && (
-        <DetailDialog
-          initialView={selected}
-          onClose={() => setSelected(null)}
-        />
-      )}
     </>
   )
 }
