@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemCastMember, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, SimilarTitles, TitleDetail, TrailerThumbnails, WatchedButton, WatchlistButton } from '../../web/src/components/EpisodeList'
+import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, FollowButton, ProductionCompanyCard, SeasonEpisodesPanel, SimilarTitles, TitleDetail, TrailerThumbnails, WatchedButton, WatchlistButton } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -321,5 +321,13 @@ describe('WatchedButton', () => {
     expect(renderToStaticMarkup(<WatchedButton watched={false} />)).toContain('Mark watched')
     expect(renderToStaticMarkup(<WatchedButton watched />)).toContain('Mark unwatched')
     expect(renderToStaticMarkup(<WatchedButton watched={false} busy />)).toContain('disabled')
+  })
+})
+
+describe('FollowButton', () => {
+  it('toggles between follow labels', () => {
+    expect(renderToStaticMarkup(<FollowButton following={false} />)).toContain('Follow')
+    expect(renderToStaticMarkup(<FollowButton following />)).toContain('Unfollow')
+    expect(renderToStaticMarkup(<FollowButton following={false} busy />)).toContain('disabled')
   })
 })

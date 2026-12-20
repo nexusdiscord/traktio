@@ -305,6 +305,7 @@ export interface ItemResponse {
     nextEpisode?: NextEpisode | null
     watchlisted: boolean
     watched: boolean
+    following?: boolean
     state?: 'in_progress' | 'watched'
     updatedAt?: string
   }
@@ -419,6 +420,11 @@ export const api = {
     jsonRequest<{ watched: boolean }>(`/api/items/${type}/${encodeURIComponent(id)}/watched`, {
       method: 'PUT',
       body: JSON.stringify(videoIds && videoIds.length > 0 ? { watched, videoIds } : { watched }),
+    }),
+  setSeriesFollow: (id: string, following: boolean) =>
+    jsonRequest<{ following: boolean }>(`/api/items/series/${encodeURIComponent(id)}/follow`, {
+      method: 'PUT',
+      body: JSON.stringify({ following }),
     }),
   getPerson: (id: number) =>
     jsonRequest<PersonResponse>(`/api/people/${id}`),

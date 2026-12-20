@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { getPrimaryTokenValue, getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db/tokens'
 import { clearMdblistChecks, clearTmdbChecks, getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
-import { listFollowedSeries } from '../db/calendar'
+import { getSeriesFollow, listFollowedSeries, setSeriesFollow } from '../db/calendar'
 import { addToWatchlist, isInWatchlist, isItemWatched, listWatchlistItems, removeFromWatchlist, removeWatchedFromWatchlist } from '../db/watchlist'
 import { buildCalendarPayload } from '../domain/calendar'
 import { getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
@@ -58,6 +58,9 @@ const apiKeyBodySchema = z.object({
 }).strict()
 const autoSyncBodySchema = z.object({
   enabled: z.boolean(),
+}).strict()
+const followBodySchema = z.object({
+  following: z.boolean(),
 }).strict()
 const watchedBodySchema = z.object({
   watched: z.boolean(),
@@ -400,6 +403,21 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         }
       }),
     })
+  })
+
+  router.put('/items/:type/:id/follow', gate, async (c) => {
+    const params = parseTitleParams(c)
+    if (!params || params.type !== 'series') return c.json({ error: 'invalid media type' }, 400)
+    const parsedBody = followBodySchema.safeParse(await getJsonBody(c))
+    if (!parsedBody.success) return c.json({ error: 'invalid request' }, 400)
+    setSeriesFollow(
+      deps.db,
+      getPrimaryTrackingId(deps.db),
+      params.id,
+      parsedBody.data.following,
+      deps.clock().toISOString(),
+    )
+    return c.json({ following: parsedBody.data.following })
   })
 
   router.put('/items/:type/:id/watched', gate, async (c) => {
@@ -755,6 +773,10 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         nextEpisode: cached?.nextEpisode ?? null,
         watchlisted,
         watched,
+        ...(type === 'series' ? {
+          following: getSeriesFollow(deps.db, tokenId, metaId)
+            ?? rows.some((row) => row.state === 'watched'),
+        } : {}),
         ...(markedState ? {
           state: markedState,
           updatedAt: markedUpdatedAt,

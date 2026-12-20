@@ -105,6 +105,22 @@ describe('web API client', () => {
     }))
   })
 
+  it('follows a series for the calendar', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ following: true }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.setSeriesFollow('tt1', true)
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/items/series/tt1/follow', expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ following: true }),
+    }))
+  })
+
   it('logs out through the session endpoint', async () => {    const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,

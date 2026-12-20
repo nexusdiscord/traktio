@@ -33,12 +33,32 @@ export function WatchedButton({
   )
 }
 
+export function FollowButton({
+  following,
+  busy = false,
+  onToggle,
+}: {
+  following: boolean
+  busy?: boolean
+  onToggle?: () => void
+}) {
+  return (
+    <button
+      className="text-button follow-button"
+      type="button"
+      disabled={busy}
+      onClick={() => onToggle?.()}
+    >
+      {busy ? 'Saving…' : following ? 'Unfollow' : 'Follow'}
+    </button>
+  )
+}
+
 export function EpisodeRow({
   episode,
   onToggleWatched,
   watchedBusy = false,
-}: {
-  episode: ItemResponse['episodes'][number]
+}: {  episode: ItemResponse['episodes'][number]
   onToggleWatched?: (episode: ItemResponse['episodes'][number]) => void
   watchedBusy?: boolean
 }) {
@@ -396,6 +416,7 @@ export function TitleDetail({
   const [watchlistError, setWatchlistError] = useState('')
   const [markBusy, setMarkBusy] = useState<string | null>(null)
   const [markError, setMarkError] = useState('')
+  const [followBusy, setFollowBusy] = useState(false)
   const tabId = (key: string) => `season-tab-${idPrefix}-${key}`
   const panelId = `season-episodes-${idPrefix}`
 
@@ -458,6 +479,22 @@ export function TitleDetail({
       }
     } finally {
       setWatchlistBusy(false)
+    }
+  }
+
+  async function toggleFollow() {
+    if (!data || followBusy) return
+    setFollowBusy(true)
+    setMarkError('')
+    try {
+      const result = await api.setSeriesFollow(id, !data.item.following)
+      setData((current) => current
+        ? { ...current, item: { ...current.item, following: result.following } }
+        : current)
+    } catch (err) {
+      setMarkError(err instanceof Error ? err.message : 'Unable to update follow state.')
+    } finally {
+      setFollowBusy(false)
     }
   }
 
@@ -539,6 +576,13 @@ export function TitleDetail({
                 busy={markBusy === 'title'}
                 onToggle={() => void toggleWatched(!data.item.watched)}
               />
+              {type === 'series' && (
+                <FollowButton
+                  following={data.item.following ?? false}
+                  busy={followBusy}
+                  onToggle={() => void toggleFollow()}
+                />
+              )}
               {watchlistError && (
                 <p className="watchlist-error" role="alert">{watchlistError}</p>
               )}
