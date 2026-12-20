@@ -89,8 +89,23 @@ describe('web API client', () => {
     }))
   })
 
-  it('logs out through the session endpoint', async () => {
+  it('marks a title watched with optional episode ids', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ watched: true }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.markWatched('series', 'tt1', true, ['tt1:1:1'])
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/items/series/tt1/watched', expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ watched: true, videoIds: ['tt1:1:1'] }),
+    }))
+  })
+
+  it('logs out through the session endpoint', async () => {    const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({ unlocked: false }),

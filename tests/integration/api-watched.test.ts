@@ -1,0 +1,100 @@
+import { afterEach, describe, expect, it } from 'bun:test'
+import { createApp } from '../../src/app'
+import { getMetaMark } from '../../src/db/library'
+import { getProgress } from '../../src/db/progress'
+import { createTestContext } from '../helpers/context'
+import request from '../helpers/http'
+
+describe('watched API', () => {
+  let closeDb: (() => void) | undefined
+
+  afterEach(() => {
+    closeDb?.()
+    closeDb = undefined
+  })
+
+  async function setup(publicDashboard = true) {
+    const ctx = await createTestContext()
+    ctx.deps.config.publicDashboard = publicDashboard
+    closeDb = () => ctx.db.close()
+    const app = createApp(ctx.deps)
+    return { ...ctx, app, agent: request.agent(app) }
+  }
+
+  it('marks a movie watched and unwatched', async () => {
+    const { agent, db } = await setup()
+
+    const mark = await agent.put('/api/items/movie/tt1/watched').send({ watched: true })
+
+    expect(mark.status).toBe(200)
+    expect(mark.body).toEqual({ watched: true })
+    expect(getProgress(db, 1, 'tt1')?.state).toBe('watched')
+
+    const unmark = await agent.put('/api/items/movie/tt1/watched').send({ watched: false })
+
+    expect(unmark.status).toBe(200)
+    expect(getProgress(db, 1, 'tt1')?.state).toBe('in_progress')
+  })
+
+  it('marks individual episodes by video id', async () => {
+    const { agent, db } = await setup()
+
+    const res = await agent.put('/api/items/series/tt2/watched')
+      .send({ watched: true, videoIds: ['tt2:1:1', 'tt2:1:2'] })
+
+    expect(res.status).toBe(200)
+    expect(getProgress(db, 1, 'tt2:1:1')?.state).toBe('watched')
+    expect(getProgress(db, 1, 'tt2:1:2')?.state).toBe('watched')
+    expect(getProgress(db, 1, 'tt2:1:3')).toBeNull()
+
+    const unmark = await agent.put('/api/items/series/tt2/watched')
+      .send({ watched: false, videoIds: ['tt2:1:1'] })
+
+    expect(unmark.status).toBe(200)
+    expect(getProgress(db, 1, 'tt2:1:1')?.state).toBe('in_progress')
+  })
+
+  it('marks a whole series with meta marks', async () => {
+    const { agent, db } = await setup()
+
+    const mark = await agent.put('/api/items/series/tt3/watched').send({ watched: true })
+
+    expect(mark.status).toBe(200)
+    expect(getMetaMark(db, 1, 'tt3')).toBe('watched')
+
+    const unmark = await agent.put('/api/items/series/tt3/watched').send({ watched: false })
+
+    expect(unmark.status).toBe(200)
+    expect(getMetaMark(db, 1, 'tt3')).toBe('unwatched')
+  })
+
+  it('rejects video ids from another title', async () => {
+    const { agent } = await setup()
+
+    const res = await agent.put('/api/items/series/tt2/watched')
+      .send({ watched: true, videoIds: ['tt9:1:1'] })
+
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ error: 'invalid video id' })
+  })
+
+  it('rejects invalid types and bodies', async () => {
+    const { agent } = await setup()
+
+    expect((await agent.put('/api/items/person/tt1/watched').send({ watched: true })).status).toBe(400)
+    for (const body of [{}, { watched: 'yes' }, { watched: true, videoIds: 'tt1' }]) {
+      const res = await agent.put('/api/items/movie/tt1/watched').send(body)
+      expect(res.status).toBe(400)
+      expect(res.body).toEqual({ error: 'invalid request' })
+    }
+  })
+
+  it('requires the dashboard password when the dashboard is private', async () => {
+    const { app } = await setup(false)
+
+    const res = await request(app).put('/api/items/movie/tt1/watched').send({ watched: true })
+
+    expect(res.status).toBe(403)
+    expect(res.body).toEqual({ error: 'password required', gate: 'password' })
+  })
+})

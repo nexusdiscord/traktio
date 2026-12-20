@@ -12,7 +12,36 @@ import { Toast } from './Toast'
 
 const CAST_PAGE_SIZE = 6
 
-export function EpisodeRow({ episode }: { episode: ItemResponse['episodes'][number] }) {
+export function WatchedButton({
+  watched,
+  busy = false,
+  onToggle,
+}: {
+  watched: boolean
+  busy?: boolean
+  onToggle?: () => void
+}) {
+  return (
+    <button
+      className="text-button watched-button"
+      type="button"
+      disabled={busy}
+      onClick={() => onToggle?.()}
+    >
+      {busy ? 'Saving…' : watched ? 'Mark unwatched' : 'Mark watched'}
+    </button>
+  )
+}
+
+export function EpisodeRow({
+  episode,
+  onToggleWatched,
+  watchedBusy = false,
+}: {
+  episode: ItemResponse['episodes'][number]
+  onToggleWatched?: (episode: ItemResponse['episodes'][number]) => void
+  watchedBusy?: boolean
+}) {
   const percent = episode.progress !== undefined
     ? Math.round(episode.progress * 100)
     : progressPercent(episode.positionMs, episode.durationMs)
@@ -38,6 +67,16 @@ export function EpisodeRow({ episode }: { episode: ItemResponse['episodes'][numb
         {episode.overview && <p className="episode-overview">{episode.overview}</p>}
         <ProgressBar value={percent} label={`Progress for ${episode.title ?? episode.videoId}`} />
         <small>{episode.state === 'watched' ? 'Watched' : `${percent}% complete`}</small>
+        {onToggleWatched && (
+          <button
+            className="text-button episode-watched-button"
+            type="button"
+            disabled={watchedBusy}
+            onClick={() => onToggleWatched(episode)}
+          >
+            {watchedBusy ? 'Saving…' : episode.state === 'watched' ? 'Mark unwatched' : 'Mark watched'}
+          </button>
+        )}
       </div>
     </article>
   )
@@ -48,11 +87,15 @@ export function SeasonEpisodesPanel({
   labelledBy,
   episodes,
   panelId = 'season-episodes',
+  onToggleWatched,
+  watchedBusyVideoId = null,
 }: {
   seasonLabel: string
   labelledBy: string
   episodes: ItemResponse['episodes'][number][]
   panelId?: string
+  onToggleWatched?: (episode: ItemResponse['episodes'][number]) => void
+  watchedBusyVideoId?: string | null
 }) {
   return (
     <div
@@ -64,7 +107,12 @@ export function SeasonEpisodesPanel({
       <SeasonRatingChart seasonLabel={seasonLabel} episodes={episodes} />
       <div className="episode-list">
         {episodes.map((episode) => (
-          <EpisodeRow episode={episode} key={episode.videoId} />
+          <EpisodeRow
+            episode={episode}
+            key={episode.videoId}
+            onToggleWatched={onToggleWatched}
+            watchedBusy={watchedBusyVideoId === episode.videoId}
+          />
         ))}
       </div>
     </div>
@@ -344,6 +392,8 @@ export function TitleDetail({
   const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
   const [watchlistBusy, setWatchlistBusy] = useState(false)
   const [watchlistError, setWatchlistError] = useState('')
+  const [markBusy, setMarkBusy] = useState<string | null>(null)
+  const [markError, setMarkError] = useState('')
   const tabId = (key: string) => `season-tab-${idPrefix}-${key}`
   const panelId = `season-episodes-${idPrefix}`
 
@@ -409,8 +459,22 @@ export function TitleDetail({
     }
   }
 
-  async function openSimilar(title: SimilarTitle) {
-    if (!onOpenTitle || resolvingSimilarKey) return
+  async function toggleWatched(watched: boolean, videoIds?: string[]) {
+    if (markBusy) return
+    const key = videoIds && videoIds.length > 0 ? videoIds.join(',') : 'title'
+    setMarkBusy(key)
+    setMarkError('')
+    try {
+      await api.markWatched(type, id, watched, videoIds)
+      setData(await api.getItem(type, id))
+    } catch (err) {
+      setMarkError(err instanceof Error ? err.message : 'Unable to update watched state.')
+    } finally {
+      setMarkBusy(null)
+    }
+  }
+
+  async function openSimilar(title: SimilarTitle) {    if (!onOpenTitle || resolvingSimilarKey) return
     const key = `${title.mediaType}:${title.tmdbId}`
     setResolvingSimilarKey(key)
     setSimilarError('')
@@ -467,6 +531,11 @@ export function TitleDetail({
                 watched={data.item.watched}
                 busy={watchlistBusy}
                 onToggle={() => void toggleWatchlist()}
+              />
+              <WatchedButton
+                watched={data.item.watched}
+                busy={markBusy === 'title'}
+                onToggle={() => void toggleWatched(!data.item.watched)}
               />
               {watchlistError && (
                 <p className="watchlist-error" role="alert">{watchlistError}</p>
@@ -580,6 +649,7 @@ export function TitleDetail({
             error={similarError}
             onDismissError={() => setSimilarError('')}
           />
+          <Toast message={markError} onClose={() => setMarkError('')} />
           {type === 'series' && seasons.length > 0 && activeSeason ? (
             <section className="detail-section detail-episodes">
               <h3>Episodes</h3>
@@ -618,6 +688,8 @@ export function TitleDetail({
                 labelledBy={tabId(activeSeason.key)}
                 panelId={panelId}
                 episodes={activeSeason.episodes}
+                onToggleWatched={(episode) => void toggleWatched(episode.state !== 'watched', [episode.videoId])}
+                watchedBusyVideoId={markBusy}
               />
             </section>
           ) : type === 'series' ? (

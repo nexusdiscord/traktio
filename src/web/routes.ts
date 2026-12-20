@@ -24,6 +24,7 @@ import { fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTi
 import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
 import type { MediaType } from '../domain/progress'
+import { applyLibraryEvent } from '../domain/library'
 import { dayInTimeZone } from '../domain/time'
 import type { AppEnv, Deps } from '../deps'
 import {
@@ -57,6 +58,10 @@ const apiKeyBodySchema = z.object({
 }).strict()
 const autoSyncBodySchema = z.object({
   enabled: z.boolean(),
+}).strict()
+const watchedBodySchema = z.object({
+  watched: z.boolean(),
+  videoIds: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
 }).strict()
 const historyQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -395,6 +400,26 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         }
       }),
     })
+  })
+
+  router.put('/items/:type/:id/watched', gate, async (c) => {
+    const params = parseTitleParams(c)
+    if (!params) return c.json({ error: 'invalid media type' }, 400)
+    const parsedBody = watchedBodySchema.safeParse(await getJsonBody(c))
+    if (!parsedBody.success) return c.json({ error: 'invalid request' }, 400)
+    const videoIds = parsedBody.data.videoIds ?? []
+    if (!videoIds.every((videoId) => videoId === params.id || videoId.startsWith(`${params.id}:`))) {
+      return c.json({ error: 'invalid video id' }, 400)
+    }
+    await applyLibraryEvent(deps, {
+      tokenId: getPrimaryTrackingId(deps.db),
+      type: params.type,
+      metaId: params.id,
+      action: parsedBody.data.watched ? 'watched' : 'unwatched',
+      videoIds,
+      now: deps.clock().toISOString(),
+    })
+    return c.json({ watched: parsedBody.data.watched })
   })
 
   router.put('/watchlist/:type/:id', gate, (c) => {

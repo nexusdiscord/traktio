@@ -415,6 +415,11 @@ export const api = {
     jsonRequest<{ results: SimilarTitle[] }>(`/api/items/${type}/${encodeURIComponent(id)}/similar`),
   getTrailers: (type: 'movie' | 'series', id: string) =>
     jsonRequest<{ trailers: TitleTrailer[] }>(`/api/items/${type}/${encodeURIComponent(id)}/trailers`),
+  markWatched: (type: 'movie' | 'series', id: string, watched: boolean, videoIds?: string[]) =>
+    jsonRequest<{ watched: boolean }>(`/api/items/${type}/${encodeURIComponent(id)}/watched`, {
+      method: 'PUT',
+      body: JSON.stringify(videoIds && videoIds.length > 0 ? { watched, videoIds } : { watched }),
+    }),
   getPerson: (id: number) =>
     jsonRequest<PersonResponse>(`/api/people/${id}`),
   getCompany: (id: number) =>

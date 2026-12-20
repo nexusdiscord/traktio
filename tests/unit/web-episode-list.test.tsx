@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ItemCastMember, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, SimilarTitles, TitleDetail, TrailerThumbnails, WatchlistButton } from '../../web/src/components/EpisodeList'
+import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, ProductionCompanyCard, SeasonEpisodesPanel, SimilarTitles, TitleDetail, TrailerThumbnails, WatchedButton, WatchlistButton } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -30,6 +30,26 @@ describe('EpisodeRow', () => {
     const html = renderToStaticMarkup(<EpisodeRow episode={{ ...episode, overview: null }} />)
 
     expect(html).not.toContain('episode-overview')
+  })
+
+  it('offers a watched toggle when a handler is provided', () => {
+    const onToggleWatched = () => undefined
+    const unwatched = renderToStaticMarkup(<EpisodeRow episode={episode} onToggleWatched={onToggleWatched} />)
+    expect(unwatched).toContain('Mark watched')
+
+    const watched = renderToStaticMarkup(
+      <EpisodeRow episode={{ ...episode, state: 'watched' }} onToggleWatched={onToggleWatched} />,
+    )
+    expect(watched).toContain('Mark unwatched')
+
+    const busy = renderToStaticMarkup(
+      <EpisodeRow episode={episode} onToggleWatched={onToggleWatched} watchedBusy />,
+    )
+    expect(busy).toContain('disabled')
+  })
+
+  it('omits the watched toggle without a handler', () => {
+    expect(renderToStaticMarkup(<EpisodeRow episode={episode} />)).not.toContain('Mark watched')
   })
 })
 
@@ -292,5 +312,13 @@ describe('TrailerThumbnails', () => {
 
   it('renders nothing without trailers', () => {
     expect(renderToStaticMarkup(<TrailerThumbnails trailers={[]} />)).toBe('')
+  })
+})
+
+describe('WatchedButton', () => {
+  it('toggles between watched labels', () => {
+    expect(renderToStaticMarkup(<WatchedButton watched={false} />)).toContain('Mark watched')
+    expect(renderToStaticMarkup(<WatchedButton watched />)).toContain('Mark unwatched')
+    expect(renderToStaticMarkup(<WatchedButton watched={false} busy />)).toContain('disabled')
   })
 })
