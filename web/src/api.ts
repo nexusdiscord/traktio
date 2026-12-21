@@ -77,6 +77,7 @@ export interface WatchStats {
   }
   topActors: Array<{ name: string; count: number }>
   topDirectors: Array<{ name: string; count: number }>
+  weeklyActivity: Array<{ weekStart: string; count: number }>
 }
 
 export interface SessionResponse {
