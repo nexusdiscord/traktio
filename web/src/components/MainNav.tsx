@@ -4,7 +4,7 @@ export type MainNavKey = 'dashboard' | 'catalog' | 'calendar' | 'settings'
 
 const MAIN_NAV_ITEMS: Array<{ key: MainNavKey; label: string; path: string }> = [
   { key: 'dashboard', label: 'Dashboard', path: '/' },
-  { key: 'catalog', label: 'Catalog', path: '/catalog' },
+  { key: 'catalog', label: 'Catalogs', path: '/catalog' },
   { key: 'calendar', label: 'Calendar', path: '/calendar' },
 ]
 

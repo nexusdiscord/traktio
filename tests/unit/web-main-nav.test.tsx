@@ -11,7 +11,7 @@ describe('MainNav', () => {
     expect(html).toContain('href="/"')
     expect(html).toContain('>Dashboard<')
     expect(html).toContain('href="/catalog"')
-    expect(html).toContain('>Catalog<')
+    expect(html).toContain('>Catalogs<')
     expect(html).toContain('href="/calendar"')
     expect(html).toContain('>Calendar<')
     expect(html).toContain('role="search"')
