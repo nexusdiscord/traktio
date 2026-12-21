@@ -726,7 +726,6 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .stats-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: #ddd; font-size: 11px; }
 .stats-list-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats-list-value { flex: 0 0 auto; color: #f5c518; font-size: 11px; }
-.weekday-activity-card { margin-bottom: 12px; }
 .weekday-activity-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 12px; }
 .weekday-chart { display: flex; align-items: flex-end; gap: 8px; padding: 10px 2px 2px; }
 .weekday-bar-column { display: grid; grid-template-rows: 96px auto; gap: 6px; flex: 1 1 0; min-width: 0; }

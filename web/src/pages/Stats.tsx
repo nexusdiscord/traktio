@@ -117,9 +117,8 @@ function StatsCards({ stats }: { stats: WatchStats }) {
     : 0
 
   return (
-    <>
+    <div className="stats-grid">
       <WeekdayActivityCard stats={stats} />
-      <div className="stats-grid">
       <article className="stats-card">
         <span className="card-kicker">ESTIMATED</span>
         <h2 className="stats-card-title">Total watch time</h2>
@@ -337,8 +336,7 @@ function StatsCards({ stats }: { stats: WatchStats }) {
           </ul>
         )}
       </article>
-      </div>
-    </>
+    </div>
   )
 }
 

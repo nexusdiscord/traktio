@@ -125,6 +125,7 @@ describe('StatsView', () => {
     expect(html).toContain('Top directors')
     expect(html).toContain('Director A')
     expect(html).toContain('Activity by weekday')
+    expect(html).toContain('<div class="stats-grid"><article class="stats-card weekday-activity-card">')
     expect(html).toContain('10 watched · All time')
     expect(html).toContain('title="Tuesday: 4 watched"')
     expect(html).toContain('style="height:100%"')
