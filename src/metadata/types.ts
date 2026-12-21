@@ -128,6 +128,7 @@ export interface MetaDetails {
   genres: string[]
   runtime: number | null
   releaseDate: string | null
+  digitalReleaseDate?: string
   directors: MetaPerson[]
   cast: MetaCastMember[]
   productionCompanies: MetaProductionCompany[]
