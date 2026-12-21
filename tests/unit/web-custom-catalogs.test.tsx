@@ -8,7 +8,6 @@ const catalogs: CustomCatalog[] = [
     id: 1,
     tokenId: 1,
     name: 'Test Picks',
-    type: 'movie',
     enabled: true,
     position: 0,
     createdAt: '2026-12-21T00:00:00.000Z',
@@ -34,7 +33,7 @@ describe('CatalogPickerModal', () => {
     expect(html).toContain('Watchlist')
     expect(html).toContain('Built-in')
     expect(html).toContain('Test Picks')
-    expect(html).toContain('Movies · 3 titles')
+    expect(html).toContain('Movies &amp; series · 3 titles')
     expect(html).toContain('aria-label="Close"')
   })
 

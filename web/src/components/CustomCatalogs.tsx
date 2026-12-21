@@ -462,9 +462,7 @@ export function CatalogPickerModal({
               onClick={() => onSelect(catalog)}
             >
               <span>{catalog.name}</span>
-              <small>
-                {catalog.type === 'movie' ? 'Movies' : 'Series'} · {catalog.itemCount} titles
-              </small>
+              <small>Movies &amp; series · {catalog.itemCount} titles</small>
             </button>
           ))}
         </div>

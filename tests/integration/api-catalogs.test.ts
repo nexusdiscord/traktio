@@ -164,7 +164,8 @@ describe('custom catalogs API', () => {
       ],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     stubGlobal('fetch', fetchMock)
-    const { agent } = await setup()
+    const { agent, deps } = await setup()
+    deps.config.mdblistApiKey = 'MDB-KEY'
     const catalog = (await agent.post('/api/catalogs').send({ name: 'Imported' })).body.catalog
 
     const res = await agent.post(`/api/catalogs/${catalog.id}/import`)
@@ -190,7 +191,8 @@ describe('custom catalogs API', () => {
       ],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     stubGlobal('fetch', fetchMock)
-    const { agent } = await setup()
+    const { agent, deps } = await setup()
+    deps.config.mdblistApiKey = 'MDB-KEY'
     const catalog = (await agent.post('/api/catalogs').send({ name: 'Imported' })).body.catalog
 
     const res = await agent.post(`/api/catalogs/${catalog.id}/import`)
