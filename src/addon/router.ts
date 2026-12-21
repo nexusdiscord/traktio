@@ -3,6 +3,7 @@ import { cors } from 'hono/cors'
 import { parse as parseQueryString } from 'node:querystring'
 import type { AddonInterface } from 'stremio-addon-sdk'
 import { listCustomCatalogs } from '../db/catalogs'
+import { isWatchlistEnabled } from '../db/settings'
 import { findPrimaryTrackingIdByRawToken } from '../db/tokens'
 import type { AppEnv, Deps } from '../deps'
 import { sqliteErrorFields, type Logger } from '../logger'
@@ -73,6 +74,9 @@ function configuredManifest(addon: AddonInterface, config: string | undefined, d
   if (typeof token === 'string') {
     const tokenId = findPrimaryTrackingIdByRawToken(deps.db, token, deps.clock().toISOString())
     if (tokenId !== null) {
+      const baseCatalogs = isWatchlistEnabled(deps.db)
+        ? manifest.catalogs
+        : manifest.catalogs.filter((entry) => !entry.id.startsWith('traktio-watchlist-'))
       const custom = listCustomCatalogs(deps.db, tokenId)
         .filter((catalog) => catalog.enabled)
         .map((catalog) => ({
@@ -80,7 +84,7 @@ function configuredManifest(addon: AddonInterface, config: string | undefined, d
         id: `traktio-custom-${catalog.id}`,
         name: catalog.name,
       }))
-      if (custom.length > 0) configured.catalogs = [...manifest.catalogs, ...custom]
+      configured.catalogs = [...baseCatalogs, ...custom]
     }
   }
   return configured

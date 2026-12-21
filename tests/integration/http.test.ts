@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
 import { upsertProgress } from '../../src/db/progress'
 import { createCustomCatalog, setCatalogEnabled } from '../../src/db/catalogs'
+import { setWatchlistEnabled } from '../../src/db/settings'
 import { buildConfigSegment } from '../../src/domain/install'
 import { createTestContext } from '../helpers/context'
 
@@ -77,6 +78,43 @@ describe('HTTP addon and web routes', () => {
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
       expect(res.body.catalogs.map((entry: { name: string }) => entry.name)).not.toContain('Hidden Picks')
+    } finally {
+      ctx.db.close()
+    }
+  })
+
+  it('menyembunyikan Watchlist dari manifest saat dinonaktifkan', async () => {
+    const ctx = await createTestContext()
+    try {
+      const app = createApp(ctx.deps)
+      const { token } = ctx.newToken()
+      setWatchlistEnabled(ctx.db, false, '2026-12-21T00:00:00.000Z')
+
+      const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
+
+      expect(res.status).toBe(200)
+      expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
+        .not.toContain('traktio-watchlist-movie')
+      expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
+        .not.toContain('traktio-watchlist-series')
+      expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
+        .toContain('traktio-continue-movie')
+    } finally {
+      ctx.db.close()
+    }
+  })
+
+  it('menampilkan kembali Watchlist di manifest saat diaktifkan', async () => {
+    const ctx = await createTestContext()
+    try {
+      const app = createApp(ctx.deps)
+      const { token } = ctx.newToken()
+      setWatchlistEnabled(ctx.db, true, '2026-12-21T00:00:00.000Z')
+
+      const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
+
+      expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
+        .toEqual(expect.arrayContaining(['traktio-watchlist-movie', 'traktio-watchlist-series']))
     } finally {
       ctx.db.close()
     }
