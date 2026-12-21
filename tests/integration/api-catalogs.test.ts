@@ -177,6 +177,35 @@ describe('custom catalogs API', () => {
     expect(res.status).toBe(502)
   })
 
+  it('reports the watchlist as enabled by default', async () => {
+    const { agent } = await setup()
+
+    expect((await agent.get('/api/catalogs')).body.watchlistEnabled).toBe(true)
+  })
+
+  it('hides and restores the watchlist without touching its items', async () => {
+    const { agent, db } = await setup()
+    cacheTitle(db, 'tt1', 'movie', 'Kept Movie')
+    db.query(`INSERT INTO watchlist_items (token_id, meta_id, type, added_at) VALUES (1, 'tt1', 'movie', '2026-12-01T00:00:00.000Z')`).run()
+
+    const hidden = await agent.patch('/api/watchlist').send({ enabled: false })
+
+    expect(hidden.status).toBe(200)
+    expect(hidden.body).toEqual({ enabled: false })
+    expect((await agent.get('/api/catalogs')).body.watchlistEnabled).toBe(false)
+    expect((await agent.get('/api/watchlist')).body.items.map((item: { metaId: string }) => item.metaId)).toEqual(['tt1'])
+
+    const restored = await agent.patch('/api/watchlist').send({ enabled: true })
+    expect(restored.body).toEqual({ enabled: true })
+    expect((await agent.get('/api/catalogs')).body.watchlistEnabled).toBe(true)
+  })
+
+  it('rejects an invalid watchlist visibility payload', async () => {
+    const { agent } = await setup()
+
+    expect((await agent.patch('/api/watchlist').send({ enabled: 'nope' })).status).toBe(400)
+  })
+
   it('requires the dashboard password when the dashboard is private', async () => {
     const { app } = await setup(false)
 

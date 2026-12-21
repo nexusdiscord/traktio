@@ -26,11 +26,13 @@ import {
   getTmdbKeyStatus,
   getWatchlistPosition,
   isTraktAutoSyncEnabled,
+  isWatchlistEnabled,
   removeStoredMdblistApiKey,
   removeStoredTmdbApiKey,
   saveMdblistApiKey,
   saveTmdbApiKey,
   setTraktAutoSyncEnabled,
+  setWatchlistEnabled,
   setWatchlistPosition,
 } from '../db/settings'
 import { averageEpisodeRating } from '../metadata/scores'
@@ -97,6 +99,9 @@ const catalogImportSchema = z.object({
 }).strict()
 const catalogItemSchema = z.object({
   metaId: z.string().trim().min(1).max(200),
+}).strict()
+const watchlistVisibilitySchema = z.object({
+  enabled: z.boolean(),
 }).strict()
 const watchedBodySchema = z.object({
   watched: z.boolean(),
@@ -439,6 +444,13 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     })
   })
 
+  router.patch('/watchlist', gate, async (c) => {
+    const parsed = watchlistVisibilitySchema.safeParse(await getJsonBody(c))
+    if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
+    setWatchlistEnabled(deps.db, parsed.data.enabled, deps.clock().toISOString())
+    return c.json({ enabled: parsed.data.enabled })
+  })
+
   router.get('/watchlist', gate, async (c) => {
     const tokenId = getPrimaryTrackingId(deps.db)
     removeWatchedFromWatchlist(deps.db, tokenId)
@@ -481,6 +493,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     return c.json({
       catalogs: listCustomCatalogs(deps.db, getPrimaryTrackingId(deps.db), type),
       watchlistPosition: getWatchlistPosition(deps.db),
+      watchlistEnabled: isWatchlistEnabled(deps.db),
     })
   })
 
@@ -531,6 +544,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     return c.json({
       catalogs: listCustomCatalogs(deps.db, tokenId),
       watchlistPosition: getWatchlistPosition(deps.db),
+      watchlistEnabled: isWatchlistEnabled(deps.db),
     })
   })
 
