@@ -7,6 +7,7 @@ export interface CustomCatalogRecord {
   tokenId: number
   name: string
   type: CatalogType
+  enabled: boolean
   createdAt: string
   updatedAt: string
   itemCount: number
@@ -23,6 +24,7 @@ interface CatalogRow {
   token_id: number
   name: string
   type: CatalogType
+  enabled: number
   created_at: string
   updated_at: string
   item_count: number
@@ -34,6 +36,7 @@ function toRecord(row: CatalogRow): CustomCatalogRecord {
     tokenId: row.token_id,
     name: row.name,
     type: row.type,
+    enabled: row.enabled !== 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     itemCount: row.item_count,
@@ -41,7 +44,7 @@ function toRecord(row: CatalogRow): CustomCatalogRecord {
 }
 
 const SELECT_CATALOG = `
-  SELECT c.id, c.token_id, c.name, c.type, c.created_at, c.updated_at,
+  SELECT c.id, c.token_id, c.name, c.type, c.enabled, c.created_at, c.updated_at,
     COUNT(i.meta_id) AS item_count
   FROM custom_catalogs c
   LEFT JOIN custom_catalog_items i ON i.catalog_id = c.id
@@ -52,7 +55,7 @@ export function listCustomCatalogs(db: Database, tokenId: number, type?: Catalog
     ${SELECT_CATALOG}
     WHERE c.token_id = ? AND (? IS NULL OR c.type = ?)
     GROUP BY c.id
-    ORDER BY c.created_at ASC, c.id ASC
+    ORDER BY c.position ASC, c.id ASC
   `).all(tokenId, type ?? null, type ?? null) as CatalogRow[]
   return rows.map(toRecord)
 }
@@ -73,11 +76,38 @@ export function createCustomCatalog(
   type: CatalogType,
   now: string,
 ): CustomCatalogRecord {
+  const next = db.query(
+    'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM custom_catalogs WHERE token_id = ?',
+  ).get(tokenId) as { next: number }
   const info = db.query(`
-    INSERT INTO custom_catalogs (token_id, name, type, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(tokenId, name, type, now, now)
+    INSERT INTO custom_catalogs (token_id, name, type, created_at, updated_at, position)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(tokenId, name, type, now, now, next.next)
   return getCustomCatalog(db, Number(info.lastInsertRowid))!
+}
+
+export function setCatalogEnabled(
+  db: Database,
+  tokenId: number,
+  id: number,
+  enabled: boolean,
+  now: string,
+): boolean {
+  return db.query('UPDATE custom_catalogs SET enabled = ?, updated_at = ? WHERE id = ? AND token_id = ?')
+    .run(enabled ? 1 : 0, now, id, tokenId).changes > 0
+}
+
+export function reorderCatalogs(db: Database, tokenId: number, ids: number[]): boolean {
+  const owned = new Set(listCustomCatalogs(db, tokenId).map((catalog) => catalog.id))
+  if (ids.some((id) => !owned.has(id))) return false
+  const apply = db.transaction(() => {
+    ids.forEach((id, index) => {
+      db.query('UPDATE custom_catalogs SET position = ? WHERE id = ? AND token_id = ?')
+        .run(index, id, tokenId)
+    })
+  })
+  apply()
+  return true
 }
 
 export function renameCustomCatalog(

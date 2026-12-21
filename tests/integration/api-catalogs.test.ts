@@ -1,8 +1,13 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, vi } from 'bun:test'
 import { createApp } from '../../src/app'
 import { upsertItem } from '../../src/db/items'
 import { createTestContext } from '../helpers/context'
 import request from '../helpers/http'
+
+const originalFetch = globalThis.fetch
+const stubGlobal = (name: string, value: unknown) => {
+  ;(globalThis as unknown as Record<string, unknown>)[name] = value
+}
 
 describe('custom catalogs API', () => {
   let closeDb: (() => void) | undefined
@@ -10,6 +15,7 @@ describe('custom catalogs API', () => {
   afterEach(() => {
     closeDb?.()
     closeDb = undefined
+    globalThis.fetch = originalFetch
   })
 
   async function setup(publicDashboard = true) {
@@ -96,6 +102,79 @@ describe('custom catalogs API', () => {
 
     expect((await agent.get(`/api/catalogs/${catalog.id}/items`)).status).toBe(404)
     expect((await agent.delete(`/api/catalogs/${catalog.id}`)).status).toBe(404)
+  })
+
+  it('updates enabled state and reorders catalogs', async () => {
+    const { agent } = await setup()
+    const a = (await agent.post('/api/catalogs').send({ name: 'A', type: 'movie' })).body.catalog
+    const b = (await agent.post('/api/catalogs').send({ name: 'B', type: 'movie' })).body.catalog
+
+    const disabled = await agent.patch(`/api/catalogs/${a.id}`).send({ enabled: false })
+
+    expect(disabled.body.catalog.enabled).toBe(false)
+
+    const reordered = await agent.post('/api/catalogs/reorder').send({ ids: [b.id, a.id] })
+
+    expect(reordered.status).toBe(200)
+    expect((await agent.get('/api/catalogs')).body.catalogs.map((catalog: { name: string }) => catalog.name))
+      .toEqual(['B', 'A'])
+  })
+
+  it('applies bulk actions', async () => {
+    const { agent } = await setup()
+    const a = (await agent.post('/api/catalogs').send({ name: 'A', type: 'movie' })).body.catalog
+    const b = (await agent.post('/api/catalogs').send({ name: 'B', type: 'series' })).body.catalog
+
+    const disabled = await agent.post('/api/catalogs/bulk').send({ ids: [a.id, b.id], action: 'disable' })
+    expect(disabled.status).toBe(200)
+    expect(disabled.body.catalogs.every((catalog: { enabled: boolean }) => !catalog.enabled)).toBe(true)
+
+    const enabled = await agent.post('/api/catalogs/bulk').send({ ids: [a.id], action: 'enable' })
+    expect(enabled.body.catalogs.find((catalog: { id: number }) => catalog.id === a.id).enabled).toBe(true)
+
+    const deleted = await agent.post('/api/catalogs/bulk').send({ ids: [b.id], action: 'delete' })
+    expect(deleted.body.catalogs.map((catalog: { name: string }) => catalog.name)).toEqual(['A'])
+  })
+
+  it('imports an MDBList playlist by URL', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      items: [
+        { imdb_id: 'tt1', mediatype: 'movie' },
+        { imdb_id: 'tt2', mediatype: 'show' },
+        { imdb_id: 'tt3', mediatype: 'movie' },
+      ],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    stubGlobal('fetch', fetchMock)
+    const { agent, db, deps } = await setup()
+    deps.config.mdblistApiKey = 'MDB-KEY'
+    cacheTitle(db, 'tt1', 'movie', 'One')
+    const catalog = (await agent.post('/api/catalogs').send({ name: 'Imported', type: 'movie' })).body.catalog
+
+    const res = await agent.post(`/api/catalogs/${catalog.id}/import`)
+      .send({ url: 'https://mdblist.com/lists/someone/best-of' })
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ imported: 2, skipped: 1 })
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]))
+    expect(url.pathname).toBe('/lists/someone/best-of/items')
+    expect(url.searchParams.get('unified')).toBe('true')
+    expect(url.searchParams.get('apikey')).toBe('MDB-KEY')
+    expect((await agent.get(`/api/catalogs/${catalog.id}/items`)).body.items.map((item: { metaId: string }) => item.metaId).sort())
+      .toEqual(['tt1', 'tt3'])
+  })
+
+  it('validates import URLs and requires an MDBList key', async () => {
+    const { agent, deps } = await setup()
+    const catalog = (await agent.post('/api/catalogs').send({ name: 'Imported', type: 'movie' })).body.catalog
+
+    expect((await agent.post(`/api/catalogs/${catalog.id}/import`).send({ url: 'not-a-url' })).status).toBe(400)
+
+    deps.config.mdblistApiKey = 'MDB-KEY'
+    const failing = vi.fn().mockResolvedValue(new Response('nope', { status: 500 }))
+    stubGlobal('fetch', failing)
+    const res = await agent.post(`/api/catalogs/${catalog.id}/import`)
+      .send({ url: 'https://mdblist.com/lists/someone/best-of' })
+    expect(res.status).toBe(502)
   })
 
   it('requires the dashboard password when the dashboard is private', async () => {

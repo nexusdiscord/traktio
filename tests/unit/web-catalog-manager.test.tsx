@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { CustomCatalog } from '../../web/src/api'
+import { CatalogManager, type CatalogManagerProps } from '../../web/src/components/CatalogManager'
+
+function catalog(id: number, name: string, enabled: boolean, itemCount: number): CustomCatalog {
+  return {
+    id,
+    tokenId: 1,
+    name,
+    type: 'movie',
+    enabled,
+    createdAt: '2026-12-21T00:00:00.000Z',
+    updatedAt: '2026-12-21T00:00:00.000Z',
+    itemCount,
+  }
+}
+
+const catalogs = [catalog(1, 'Alpha', true, 2), catalog(2, 'Beta', false, 0)]
+
+const props: CatalogManagerProps = {
+  catalogs,
+  activeId: 1,
+  selectedIds: [],
+  hideDisabled: false,
+  onToggleSelected: () => undefined,
+  onToggleAll: () => undefined,
+  onToggleHideDisabled: () => undefined,
+  onBulk: () => undefined,
+  onSetEnabled: () => undefined,
+  onOpen: () => undefined,
+  onDelete: () => undefined,
+  onMove: () => undefined,
+  onDrop: () => undefined,
+}
+
+describe('CatalogManager', () => {
+  it('renders catalog rows with type, count, and enabled state', () => {
+    const html = renderToStaticMarkup(<CatalogManager {...props} />)
+
+    expect(html).toContain('Select all (2)')
+    expect(html).toContain('Alpha')
+    expect(html).toContain('Movies · 2 titles')
+    expect(html).toContain('>On<')
+    expect(html).toContain('>Off<')
+    expect(html).toContain('aria-label="Select Beta"')
+    expect(html).toContain('aria-label="Move Beta up"')
+  })
+
+  it('hides disabled catalogs when the filter is on', () => {
+    const html = renderToStaticMarkup(<CatalogManager {...props} hideDisabled />)
+
+    expect(html).toContain('Alpha')
+    expect(html).not.toContain('Beta')
+  })
+
+  it('checks select all only when every catalog is selected', () => {
+    const all = renderToStaticMarkup(<CatalogManager {...props} selectedIds={[1, 2]} />)
+    const some = renderToStaticMarkup(<CatalogManager {...props} selectedIds={[1]} />)
+
+    expect(all.match(/checked=""/g)?.length).toBe(3)
+    expect(some.match(/checked=""/g)?.length).toBe(1)
+  })
+})

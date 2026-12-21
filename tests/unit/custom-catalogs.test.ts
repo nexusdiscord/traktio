@@ -9,8 +9,10 @@ import {
   getCustomCatalog,
   listCatalogItems,
   listCustomCatalogs,
+  reorderCatalogs,
   removeCatalogItem,
   renameCustomCatalog,
+  setCatalogEnabled,
 } from '../../src/db/catalogs'
 
 const NOW = '2026-12-21T00:00:00.000Z'
@@ -41,14 +43,26 @@ describe('custom catalogs repository', () => {
     expect(getCustomCatalog(db, created.id)).toBeNull()
   })
 
+  it('keeps enabled state and manual order', () => {
+    const a = createCustomCatalog(db, 1, 'A', 'movie', NOW)
+    const b = createCustomCatalog(db, 1, 'B', 'movie', NOW)
+
+    expect(listCustomCatalogs(db, 1).map((catalog) => catalog.name)).toEqual(['A', 'B'])
+    expect(setCatalogEnabled(db, 1, a.id, false, NOW)).toBe(true)
+    expect(listCustomCatalogs(db, 1)[0]?.enabled).toBe(false)
+
+    reorderCatalogs(db, 1, [b.id, a.id])
+
+    expect(listCustomCatalogs(db, 1).map((catalog) => catalog.name)).toEqual(['B', 'A'])
+  })
+
   it('rejects duplicate names for the same token', () => {
     createCustomCatalog(db, 1, 'Picks', 'movie', NOW)
 
     expect(() => createCustomCatalog(db, 1, 'Picks', 'series', NOW)).toThrow()
   })
 
-  it('adds and removes items with increasing positions and cascades on delete', () => {
-    const catalog = createCustomCatalog(db, 1, 'Picks', 'movie', NOW)
+  it('adds and removes items with increasing positions and cascades on delete', () => {    const catalog = createCustomCatalog(db, 1, 'Picks', 'movie', NOW)
 
     addCatalogItem(db, catalog.id, 'tt1', NOW)
     addCatalogItem(db, catalog.id, 'tt2', NOW)

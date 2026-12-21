@@ -73,7 +73,9 @@ function configuredManifest(addon: AddonInterface, config: string | undefined, d
   if (typeof token === 'string') {
     const tokenId = findPrimaryTrackingIdByRawToken(deps.db, token, deps.clock().toISOString())
     if (tokenId !== null) {
-      const custom = listCustomCatalogs(deps.db, tokenId).map((catalog) => ({
+      const custom = listCustomCatalogs(deps.db, tokenId)
+        .filter((catalog) => catalog.enabled)
+        .map((catalog) => ({
         type: catalog.type,
         id: `traktio-custom-${catalog.id}`,
         name: catalog.name,

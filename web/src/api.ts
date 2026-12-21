@@ -264,6 +264,7 @@ export interface CustomCatalog {
   tokenId: number
   name: string
   type: 'movie' | 'series'
+  enabled: boolean
   createdAt: string
   updatedAt: string
   itemCount: number
@@ -467,6 +468,26 @@ export const api = {
     jsonRequest<{ catalog: CustomCatalog }>(`/api/catalogs/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ name }),
+    }),
+  updateCatalog: (id: number, patch: { name?: string; enabled?: boolean }) =>
+    jsonRequest<{ catalog: CustomCatalog }>(`/api/catalogs/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  reorderCatalogs: (ids: number[]) =>
+    jsonRequest<{ catalogs: CustomCatalog[] }>('/api/catalogs/reorder', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
+  bulkCatalogs: (ids: number[], action: 'enable' | 'disable' | 'delete') =>
+    jsonRequest<{ catalogs: CustomCatalog[] }>('/api/catalogs/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ ids, action }),
+    }),
+  importCatalog: (id: number, url: string) =>
+    jsonRequest<{ imported: number; skipped: number }>(`/api/catalogs/${id}/import`, {
+      method: 'POST',
+      body: JSON.stringify({ url }),
     }),
   deleteCatalog: (id: number) =>
     jsonRequest<{ deleted: boolean }>(`/api/catalogs/${id}`, { method: 'DELETE' }),

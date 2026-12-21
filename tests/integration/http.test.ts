@@ -5,7 +5,7 @@ import request from '../helpers/http'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
 import { upsertProgress } from '../../src/db/progress'
-import { createCustomCatalog } from '../../src/db/catalogs'
+import { createCustomCatalog, setCatalogEnabled } from '../../src/db/catalogs'
 import { buildConfigSegment } from '../../src/domain/install'
 import { createTestContext } from '../helpers/context'
 
@@ -61,6 +61,22 @@ describe('HTTP addon and web routes', () => {
       const catalog = res.body.catalogs.find((entry: { name: string }) => entry.name === 'My Picks')
       expect(catalog).toMatchObject({ type: 'movie' })
       expect(catalog.id).toMatch(/^traktio-custom-\d+$/)
+    } finally {
+      ctx.db.close()
+    }
+  })
+
+  it('tidak menampilkan catalog disabled di manifest', async () => {
+    const ctx = await createTestContext()
+    try {
+      const app = createApp(ctx.deps)
+      const { token, tokenId } = ctx.newToken()
+      const catalog = createCustomCatalog(ctx.db, tokenId, 'Hidden Picks', 'movie', '2026-12-01T00:00:00.000Z')
+      setCatalogEnabled(ctx.db, tokenId, catalog.id, false, '2026-12-01T00:00:00.000Z')
+
+      const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
+
+      expect(res.body.catalogs.map((entry: { name: string }) => entry.name)).not.toContain('Hidden Picks')
     } finally {
       ctx.db.close()
     }

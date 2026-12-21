@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type CustomCatalog, type CustomCatalogItem } from '../api'
 import { LoadingState } from './LoadingState'
+import { CatalogManager } from './CatalogManager'
 import { Toast } from './Toast'
 import { WatchlistCard } from './WatchlistCard'
 
@@ -24,6 +25,9 @@ export function CustomCatalogs({
   const [metaInput, setMetaInput] = useState('')
   const [renameValue, setRenameValue] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [hideDisabled, setHideDisabled] = useState(false)
+  const [importUrl, setImportUrl] = useState('')
 
   const active = catalogs.find((catalog) => catalog.id === activeId) ?? null
 
@@ -124,15 +128,96 @@ export function CustomCatalogs({
     }
   }
 
-  async function deleteCatalog() {
-    if (!active) return
+  async function deleteCatalog(catalog: CustomCatalog) {
     setError('')
     try {
-      await api.deleteCatalog(active.id)
-      setActiveId(null)
+      await api.deleteCatalog(catalog.id)
+      if (catalog.id === activeId) setActiveId(null)
       await reload()
     } catch (err) {
       setError(message(err, 'Unable to delete the catalog.'))
+    }
+  }
+
+  function toggleSelected(id: number) {
+    setSelectedIds((ids) => ids.includes(id) ? ids.filter((entry) => entry !== id) : [...ids, id])
+  }
+
+  function toggleAll() {
+    setSelectedIds((ids) => ids.length === catalogs.length ? [] : catalogs.map((catalog) => catalog.id))
+  }
+
+  async function bulk(action: 'enable' | 'disable' | 'delete') {
+    if (selectedIds.length === 0 || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.bulkCatalogs(selectedIds, action)
+      setCatalogs(result.catalogs)
+      setSelectedIds([])
+      if (!result.catalogs.some((catalog) => catalog.id === activeId)) {
+        setActiveId(result.catalogs[0]?.id ?? null)
+      }
+    } catch (err) {
+      setError(message(err, 'Unable to update the catalogs.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function setEnabled(catalog: CustomCatalog, enabled: boolean) {
+    setError('')
+    try {
+      const result = await api.updateCatalog(catalog.id, { enabled })
+      setCatalogs((current) => current.map((entry) => entry.id === catalog.id ? result.catalog : entry))
+    } catch (err) {
+      setError(message(err, 'Unable to update the catalog.'))
+    }
+  }
+
+  async function reorder(ids: number[]) {
+    setError('')
+    try {
+      setCatalogs((await api.reorderCatalogs(ids)).catalogs)
+    } catch (err) {
+      setError(message(err, 'Unable to reorder the catalogs.'))
+    }
+  }
+
+  function move(id: number, direction: -1 | 1) {
+    const ids = catalogs.map((catalog) => catalog.id)
+    const index = ids.indexOf(id)
+    const target = index + direction
+    if (index < 0 || target < 0 || target >= ids.length) return
+    const next = [...ids]
+    const swap = next[index]!
+    next[index] = next[target]!
+    next[target] = swap
+    void reorder(next)
+  }
+
+  function drop(draggedId: number, targetId: number) {
+    const ids = catalogs.map((catalog) => catalog.id).filter((id) => id !== draggedId)
+    const targetIndex = ids.indexOf(targetId)
+    if (targetIndex < 0) return
+    ids.splice(targetIndex, 0, draggedId)
+    void reorder(ids)
+  }
+
+  async function importPlaylist(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!active || !importUrl.trim() || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await api.importCatalog(active.id, importUrl.trim())
+      setImportUrl('')
+      setItems((await api.getCatalogItems(active.id)).items)
+      await reload(active.id)
+    } catch (err) {
+      setError(message(err, 'Unable to import the playlist.'))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -181,20 +266,22 @@ export function CustomCatalogs({
         </div>
       ) : (
         <>
-          <div className="person-tabs catalog-tabs" role="tablist" aria-label="Custom catalogs">
-            {catalogs.map((catalog) => (
-              <button
-                className="person-tab"
-                key={catalog.id}
-                type="button"
-                role="tab"
-                aria-selected={catalog.id === activeId}
-                onClick={() => setActiveId(catalog.id)}
-              >
-                {catalog.name} <span>{catalog.itemCount}</span>
-              </button>
-            ))}
-          </div>
+          <CatalogManager
+            catalogs={catalogs}
+            activeId={activeId}
+            selectedIds={selectedIds}
+            hideDisabled={hideDisabled}
+            busy={busy}
+            onToggleSelected={toggleSelected}
+            onToggleAll={toggleAll}
+            onToggleHideDisabled={() => setHideDisabled((value) => !value)}
+            onBulk={(action) => void bulk(action)}
+            onSetEnabled={(catalog, enabled) => void setEnabled(catalog, enabled)}
+            onOpen={(catalog) => setActiveId(catalog.id)}
+            onDelete={(catalog) => void deleteCatalog(catalog)}
+            onMove={move}
+            onDrop={drop}
+          />
           {active && (
             <div className="catalog-panel">
               <div className="catalog-panel-head">
@@ -219,7 +306,7 @@ export function CustomCatalogs({
                       <button className="text-button" type="button" onClick={() => setRenameValue(null)}>Cancel</button>
                     </form>
                   )}
-                  <button className="text-button" type="button" onClick={() => void deleteCatalog()}>
+                  <button className="text-button" type="button" onClick={() => void deleteCatalog(active)}>
                     Delete
                   </button>
                 </div>
@@ -234,6 +321,18 @@ export function CustomCatalogs({
                 />
                 <button className="load-more-button" type="submit" disabled={busy || !metaInput.trim()}>
                   Add title
+                </button>
+              </form>
+
+              <form className="catalog-import-form" onSubmit={importPlaylist}>
+                <input
+                  aria-label="MDBList URL"
+                  placeholder="MDBList list URL, e.g. https://mdblist.com/lists/user/list"
+                  value={importUrl}
+                  onChange={(event) => setImportUrl(event.target.value)}
+                />
+                <button className="load-more-button" type="submit" disabled={busy || !importUrl.trim()}>
+                  Import MDBList
                 </button>
               </form>
 

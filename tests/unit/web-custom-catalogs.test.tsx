@@ -9,6 +9,7 @@ const catalogs: CustomCatalog[] = [
     tokenId: 1,
     name: 'Test Picks',
     type: 'movie',
+    enabled: true,
     createdAt: '2026-12-21T00:00:00.000Z',
     updatedAt: '2026-12-21T00:00:00.000Z',
     itemCount: 3,

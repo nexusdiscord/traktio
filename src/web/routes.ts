@@ -13,6 +13,8 @@ import {
   listCustomCatalogs,
   removeCatalogItem,
   renameCustomCatalog,
+  reorderCatalogs,
+  setCatalogEnabled,
 } from '../db/catalogs'
 import { addToWatchlist, isInWatchlist, isItemWatched, isMetaCompleted, listWatchlistItems, removeFromWatchlist, removeWatchedFromWatchlist } from '../db/watchlist'
 import { buildCalendarPayload } from '../domain/calendar'
@@ -78,7 +80,18 @@ const catalogBodySchema = z.object({
   type: z.enum(['movie', 'series']),
 }).strict()
 const catalogPatchSchema = z.object({
-  name: z.string().trim().min(1).max(60),
+  name: z.string().trim().min(1).max(60).optional(),
+  enabled: z.boolean().optional(),
+}).strict().refine((value) => value.name !== undefined || value.enabled !== undefined)
+const catalogOrderSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(200),
+}).strict()
+const catalogBulkSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(200),
+  action: z.enum(['enable', 'disable', 'delete']),
+}).strict()
+const catalogImportSchema = z.object({
+  url: z.string().trim().min(1).max(500),
 }).strict()
 const catalogItemSchema = z.object({
   metaId: z.string().trim().min(1).max(200),
@@ -153,6 +166,18 @@ function parseTitleParams(c: Context<AppEnv>): { type: MediaType; id: string } |
   const id = c.req.param('id')
   if ((type !== 'movie' && type !== 'series') || !id) return null
   return { type, id }
+}
+
+function parseMdblistUrl(value: string): { username: string; slug: string } | null {
+  try {
+    const url = new URL(value)
+    if (url.hostname !== 'mdblist.com' && url.hostname !== 'www.mdblist.com') return null
+    const [lists, username, slug] = url.pathname.split('/').filter(Boolean)
+    if (lists !== 'lists' || !username || !slug) return null
+    return { username, slug }
+  } catch {
+    return null
+  }
 }
 
 export function createApiRouter(deps: Deps): Hono<AppEnv> {
@@ -480,8 +505,92 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!catalog) return c.json({ error: 'not found' }, 404)
     const parsed = catalogPatchSchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
-    renameCustomCatalog(deps.db, catalog.tokenId, catalog.id, parsed.data.name, deps.clock().toISOString())
+    const now = deps.clock().toISOString()
+    if (parsed.data.name !== undefined) {
+      renameCustomCatalog(deps.db, catalog.tokenId, catalog.id, parsed.data.name, now)
+    }
+    if (parsed.data.enabled !== undefined) {
+      setCatalogEnabled(deps.db, catalog.tokenId, catalog.id, parsed.data.enabled, now)
+    }
     return c.json({ catalog: getCustomCatalog(deps.db, catalog.id) })
+  })
+
+  router.post('/catalogs/reorder', gate, async (c) => {
+    const parsed = catalogOrderSchema.safeParse(await getJsonBody(c))
+    if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
+    const tokenId = getPrimaryTrackingId(deps.db)
+    if (!reorderCatalogs(deps.db, tokenId, parsed.data.ids)) {
+      return c.json({ error: 'not found' }, 404)
+    }
+    return c.json({ catalogs: listCustomCatalogs(deps.db, tokenId) })
+  })
+
+  router.post('/catalogs/bulk', gate, async (c) => {
+    const parsed = catalogBulkSchema.safeParse(await getJsonBody(c))
+    if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
+    const tokenId = getPrimaryTrackingId(deps.db)
+    const owned = new Set(listCustomCatalogs(deps.db, tokenId).map((catalog) => catalog.id))
+    if (parsed.data.ids.some((id) => !owned.has(id))) {
+      return c.json({ error: 'not found' }, 404)
+    }
+    const now = deps.clock().toISOString()
+    const apply = deps.db.transaction(() => {
+      for (const id of parsed.data.ids) {
+        if (parsed.data.action === 'delete') deleteCustomCatalog(deps.db, tokenId, id)
+        else setCatalogEnabled(deps.db, tokenId, id, parsed.data.action === 'enable', now)
+      }
+    })
+    apply()
+    return c.json({ catalogs: listCustomCatalogs(deps.db, tokenId) })
+  })
+
+  router.post('/catalogs/:id/import', gate, async (c) => {
+    const catalog = ownedCatalog(c)
+    if (!catalog) return c.json({ error: 'not found' }, 404)
+    const parsed = catalogImportSchema.safeParse(await getJsonBody(c))
+    if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
+    const source = parseMdblistUrl(parsed.data.url)
+    if (!source) return c.json({ error: 'invalid MDBList URL' }, 400)
+    const apiKey = getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey)
+    if (!apiKey) return c.json({ error: 'MDBList is not configured' }, 503)
+
+    const url = new URL(
+      `https://api.mdblist.com/lists/${encodeURIComponent(source.username)}/${encodeURIComponent(source.slug)}/items`,
+    )
+    url.searchParams.set('apikey', apiKey)
+    url.searchParams.set('unified', 'true')
+    url.searchParams.set('limit', '1000')
+    let payload: unknown
+    try {
+      const res = await fetch(url, { signal: c.req.raw.signal })
+      if (!res.ok) return c.json({ error: 'Unable to load the MDBList playlist' }, 502)
+      payload = await res.json()
+    } catch {
+      return c.json({ error: 'Unable to load the MDBList playlist' }, 502)
+    }
+    const items = Array.isArray(payload)
+      ? payload
+      : typeof payload === 'object' && payload !== null && Array.isArray((payload as { items?: unknown }).items)
+        ? (payload as { items: unknown[] }).items
+        : null
+    if (!items) return c.json({ error: 'Unable to load the MDBList playlist' }, 502)
+
+    const now = deps.clock().toISOString()
+    let imported = 0
+    let skipped = 0
+    for (const entry of items) {
+      const record = typeof entry === 'object' && entry !== null ? entry as Record<string, unknown> : null
+      const imdbId = typeof record?.imdb_id === 'string' ? record.imdb_id.trim() : ''
+      const media = typeof record?.mediatype === 'string' ? record.mediatype : null
+      const itemType = media === 'movie' ? 'movie' : media === 'show' || media === 'series' ? 'series' : null
+      if (!imdbId || (itemType !== null && itemType !== catalog.type)) {
+        skipped += 1
+        continue
+      }
+      addCatalogItem(deps.db, catalog.id, imdbId, now)
+      imported += 1
+    }
+    return c.json({ imported, skipped })
   })
 
   router.delete('/catalogs/:id', gate, (c) => {
