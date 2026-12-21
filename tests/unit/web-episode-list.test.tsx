@@ -236,12 +236,15 @@ describe('DetailFacts', () => {
   it('shows the digital release date for movies after the release date', () => {
     const html = renderToStaticMarkup(<DetailFacts type="movie" details={details} />)
 
+    expect(html).toContain('<dt>Released</dt><dd>Mar 4, 2026</dd>')
     expect(html).toContain('<dt>Digital release</dt><dd>Nov 10, 2026</dd>')
     expect(html.indexOf('<dt>Released</dt>')).toBeLessThan(html.indexOf('<dt>Digital release</dt>'))
   })
 
   it('omits the digital release date for series or when unavailable', () => {
-    expect(renderToStaticMarkup(<DetailFacts type="series" details={details} />)).not.toContain('Digital release')
+    const seriesHtml = renderToStaticMarkup(<DetailFacts type="series" details={details} />)
+    expect(seriesHtml).not.toContain('Digital release')
+    expect(seriesHtml).toContain('<dt>Released</dt><dd>Mar 4, 2026</dd>')
 
     const { digitalReleaseDate: _digitalReleaseDate, ...withoutDate } = details
     expect(renderToStaticMarkup(<DetailFacts type="movie" details={withoutDate} />)).not.toContain('Digital release')

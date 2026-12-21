@@ -406,10 +406,11 @@ export function DetailFacts({
   onSelectDirector?: (tmdbId: number, name: string) => void
   onSelectCreator?: (tmdbId: number, name: string) => void
 }) {
+  const releaseDate = formatAirDate(details.releaseDate)
   const digitalReleaseDate = type === 'movie' ? formatAirDate(details.digitalReleaseDate) : null
   const hasFacts = details.genres.length > 0 ||
     details.runtime !== null ||
-    details.releaseDate !== null ||
+    releaseDate !== null ||
     details.directors.length > 0 ||
     digitalReleaseDate !== null
   if (!hasFacts) return null
@@ -427,10 +428,10 @@ export function DetailFacts({
           <dd>{details.runtime} min</dd>
         </div>
       )}
-      {details.releaseDate !== null && (
+      {releaseDate && (
         <div>
           <dt>Released</dt>
-          <dd>{details.releaseDate}</dd>
+          <dd>{releaseDate}</dd>
         </div>
       )}
       {digitalReleaseDate && (
