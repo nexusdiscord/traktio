@@ -43,7 +43,7 @@ describe('migrate', () => {
       .toEqual(['meta_id', 'token_id'])
     expect(watchlistColumns.filter((column) => column.notnull === 1).map((column) => column.name).sort())
       .toEqual(['added_at', 'meta_id', 'token_id', 'type'])
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(24)
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(25)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {
@@ -535,7 +535,7 @@ describe('migrate', () => {
     db = openDatabase(':memory:')
     const priorMigrations = tempDir()
     for (const filename of readdirSync(path.join(import.meta.dir, '../../src/db/migrations'))) {
-      if (!/^\d+_.*\.sql$/.test(filename) || filename.startsWith('024_')) continue
+      if (!/^\d+_.*\.sql$/.test(filename) || /^02[4-9]_/.test(filename)) continue
       copyFileSync(
         path.join(import.meta.dir, '../../src/db/migrations', filename),
         path.join(priorMigrations, filename),
@@ -556,7 +556,7 @@ describe('migrate', () => {
 
     await migrate(db)
 
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(24)
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(25)
     const catalogs = db.query('SELECT name, type FROM custom_catalogs ORDER BY id').all() as Array<{ name: string; type: string }>
     expect(catalogs).toEqual([
       { name: 'Mixed', type: 'movie' },

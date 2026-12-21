@@ -129,3 +129,23 @@ export function setWatchlistPosition(
       updated_at = excluded.updated_at
   `).run(position, now)
 }
+
+export function isWatchlistEnabled(db: Database): boolean {
+  const row = db.query('SELECT watchlist_enabled FROM app_settings WHERE singleton_id = 1')
+    .get() as { watchlist_enabled: number } | undefined
+  return row ? row.watchlist_enabled !== 0 : true
+}
+
+export function setWatchlistEnabled(
+  db: Database,
+  enabled: boolean,
+  now = new Date().toISOString(),
+): void {
+  db.query(`
+    INSERT INTO app_settings (singleton_id, watchlist_enabled, updated_at)
+    VALUES (1, ?, ?)
+    ON CONFLICT(singleton_id) DO UPDATE SET
+      watchlist_enabled = excluded.watchlist_enabled,
+      updated_at = excluded.updated_at
+  `).run(enabled ? 1 : 0, now)
+}

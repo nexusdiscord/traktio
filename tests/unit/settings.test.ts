@@ -15,6 +15,10 @@ import {
   saveMdblistApiKey,
   saveTmdbApiKey,
   setTraktAutoSyncEnabled,
+  getWatchlistPosition,
+  setWatchlistPosition,
+  isWatchlistEnabled,
+  setWatchlistEnabled,
 } from '../../src/db/settings'
 
 let db: Database
@@ -83,6 +87,25 @@ describe('MDBList API key settings', () => {
     expect(getStoredMdblistApiKey(db)).toBeNull()
     expect(getMdblistKeyStatus(db, 'env-key')).toEqual({ configured: true, source: 'environment' })
     expect(getMdblistKeyStatus(db)).toEqual({ configured: false, source: null })
+  })
+})
+
+describe('Watchlist visibility setting', () => {
+  it('defaults to enabled without an app settings row', () => {
+    expect(isWatchlistEnabled(db)).toBe(true)
+  })
+
+  it('persists disabling while preserving stored keys and position', () => {
+    saveTmdbApiKey(db, 'tmdb-key', '2026-12-17T00:00:00.000Z')
+    setWatchlistPosition(db, 3, '2026-12-17T00:00:00.000Z')
+
+    setWatchlistEnabled(db, false, '2026-12-21T00:00:00.000Z')
+    expect(isWatchlistEnabled(db)).toBe(false)
+    expect(getStoredTmdbApiKey(db)).toBe('tmdb-key')
+    expect(getWatchlistPosition(db)).toBe(3)
+
+    setWatchlistEnabled(db, true, '2026-12-21T01:00:00.000Z')
+    expect(isWatchlistEnabled(db)).toBe(true)
   })
 })
 
