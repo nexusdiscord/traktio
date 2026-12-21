@@ -75,10 +75,11 @@ function configuredManifest(addon: AddonInterface, config: string | undefined, d
     if (tokenId !== null) {
       const custom = listCustomCatalogs(deps.db, tokenId)
         .filter((catalog) => catalog.enabled)
-        .flatMap((catalog) => [
-          { type: 'movie' as const, id: `traktio-custom-${catalog.id}-movie`, name: catalog.name },
-          { type: 'series' as const, id: `traktio-custom-${catalog.id}-series`, name: catalog.name },
-        ])
+        .map((catalog) => ({
+        type: catalog.type,
+        id: `traktio-custom-${catalog.id}`,
+        name: catalog.name,
+      }))
       if (custom.length > 0) configured.catalogs = [...manifest.catalogs, ...custom]
     }
   }

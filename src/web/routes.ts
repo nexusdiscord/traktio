@@ -79,6 +79,7 @@ const followBodySchema = z.object({
 }).strict()
 const catalogBodySchema = z.object({
   name: z.string().trim().min(1).max(60),
+  type: z.enum(['movie', 'series']),
 }).strict()
 const catalogPatchSchema = z.object({
   name: z.string().trim().min(1).max(60).optional(),
@@ -96,7 +97,6 @@ const catalogImportSchema = z.object({
 }).strict()
 const catalogItemSchema = z.object({
   metaId: z.string().trim().min(1).max(200),
-  type: z.enum(['movie', 'series']),
 }).strict()
 const watchedBodySchema = z.object({
   watched: z.boolean(),
@@ -476,8 +476,10 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
   }
 
   router.get('/catalogs', gate, (c) => {
+    const rawType = c.req.query('type')
+    const type = rawType === 'movie' || rawType === 'series' ? rawType : undefined
     return c.json({
-      catalogs: listCustomCatalogs(deps.db, getPrimaryTrackingId(deps.db)),
+      catalogs: listCustomCatalogs(deps.db, getPrimaryTrackingId(deps.db), type),
       watchlistPosition: getWatchlistPosition(deps.db),
     })
   })
@@ -495,6 +497,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         deps.db,
         tokenId,
         parsed.data.name,
+        parsed.data.type,
         deps.clock().toISOString(),
       ),
     }, 201)
@@ -589,11 +592,11 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       const imdbId = typeof record?.imdb_id === 'string' ? record.imdb_id.trim() : ''
       const media = typeof record?.mediatype === 'string' ? record.mediatype : null
       const itemType = media === 'movie' ? 'movie' : media === 'show' || media === 'series' ? 'series' : null
-      if (!imdbId || itemType === null) {
+      if (!imdbId || (itemType !== null && itemType !== catalog.type)) {
         skipped += 1
         continue
       }
-      addCatalogItem(deps.db, catalog.id, imdbId, itemType, now)
+      addCatalogItem(deps.db, catalog.id, imdbId, now)
       imported += 1
     }
     return c.json({ imported, skipped })
@@ -617,7 +620,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           name: cached?.name ?? entry.metaId,
           poster: cached?.poster ?? null,
           releaseInfo: cached?.releaseInfo ?? null,
-          type: entry.type,
+          type: cached?.type ?? catalog.type,
         }
       }),
     })
@@ -628,9 +631,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!catalog) return c.json({ error: 'not found' }, 404)
     const parsed = catalogItemSchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
-    const meta = await deps.metadata.ensure(parsed.data.type, parsed.data.metaId)
-    if (!meta || meta.type !== parsed.data.type) return c.json({ error: 'title not found' }, 400)
-    addCatalogItem(deps.db, catalog.id, parsed.data.metaId, parsed.data.type, deps.clock().toISOString())
+    const meta = await deps.metadata.ensure(catalog.type, parsed.data.metaId)
+    if (!meta || meta.type !== catalog.type) return c.json({ error: 'title not found' }, 400)
+    addCatalogItem(deps.db, catalog.id, parsed.data.metaId, deps.clock().toISOString())
     return c.json({ added: true })
   })
 

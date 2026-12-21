@@ -43,7 +43,7 @@ describe('migrate', () => {
       .toEqual(['meta_id', 'token_id'])
     expect(watchlistColumns.filter((column) => column.notnull === 1).map((column) => column.name).sort())
       .toEqual(['added_at', 'meta_id', 'token_id', 'type'])
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(23)
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(24)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {
@@ -529,6 +529,44 @@ describe('migrate', () => {
     expect(tables).toEqual(expect.arrayContaining(['a', 'b']))
     expect(tables).not.toContain('c')
     expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(2)
+  })
+
+  it('mengembalikan katalog per tipe saat membatalkan katalog campuran', async () => {
+    db = openDatabase(':memory:')
+    const priorMigrations = tempDir()
+    for (const filename of readdirSync(path.join(import.meta.dir, '../../src/db/migrations'))) {
+      if (!/^\d+_.*\.sql$/.test(filename) || filename.startsWith('024_')) continue
+      copyFileSync(
+        path.join(import.meta.dir, '../../src/db/migrations', filename),
+        path.join(priorMigrations, filename),
+      )
+    }
+    await migrate(db, priorMigrations)
+    db.query(`INSERT INTO tokens (token_hash, created_at) VALUES (?, ?)`).run('h', '2026-11-19T00:00:00.000Z')
+    db.query(`INSERT INTO custom_catalogs (token_id, name, created_at, updated_at, enabled, position)
+      VALUES (1, 'Mixed', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 1, 0)`).run()
+    db.query(`INSERT INTO custom_catalogs (token_id, name, created_at, updated_at, enabled, position)
+      VALUES (1, 'Shows', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 1, 1)`).run()
+    const mixedId = (db.query("SELECT id FROM custom_catalogs WHERE name = 'Mixed'").get() as { id: number }).id
+    const showsId = (db.query("SELECT id FROM custom_catalogs WHERE name = 'Shows'").get() as { id: number }).id
+    db.query(`INSERT INTO custom_catalog_items (catalog_id, meta_id, type, position, added_at)
+      VALUES (?, 'tt1', 'movie', 0, '2026-12-01T00:00:00.000Z'),
+             (?, 'tt2', 'series', 1, '2026-12-01T00:00:00.000Z'),
+             (?, 'tt3', 'series', 0, '2026-12-01T00:00:00.000Z')`).run(mixedId, mixedId, showsId)
+
+    await migrate(db)
+
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(24)
+    const catalogs = db.query('SELECT name, type FROM custom_catalogs ORDER BY id').all() as Array<{ name: string; type: string }>
+    expect(catalogs).toEqual([
+      { name: 'Mixed', type: 'movie' },
+      { name: 'Shows', type: 'series' },
+    ])
+    const itemColumns = db.query('PRAGMA table_info(custom_catalog_items)').all() as Array<{ name: string }>
+    expect(itemColumns.some((column) => column.name === 'type')).toBe(false)
+    const items = db.query('SELECT catalog_id, meta_id FROM custom_catalog_items ORDER BY catalog_id, position')
+      .all() as Array<{ catalog_id: number; meta_id: string }>
+    expect(items.map((item) => item.meta_id)).toEqual(['tt1', 'tt3'])
   })
 
   it('mengaktifkan WAL untuk database berbasis file', async () => {

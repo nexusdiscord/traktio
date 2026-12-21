@@ -8,6 +8,7 @@ function catalog(id: number, name: string, enabled: boolean, itemCount: number):
     id,
     tokenId: 1,
     name,
+    type: 'movie',
     enabled,
     position: 0,
     createdAt: '2026-12-21T00:00:00.000Z',
@@ -40,7 +41,7 @@ describe('CatalogManager', () => {
 
     expect(html).toContain('Select all (2)')
     expect(html).toContain('Alpha')
-    expect(html).toContain('Movies &amp; series · 2 titles')
+    expect(html).toContain('Movies · 2 titles')
     expect(html).toContain('>On<')
     expect(html).toContain('>Off<')
     expect(html).toContain('aria-label="Select Beta"')

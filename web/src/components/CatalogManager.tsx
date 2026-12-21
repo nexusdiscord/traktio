@@ -66,7 +66,9 @@ export function CatalogManager({
         {visible.map((catalog) => {
           const fullIndex = catalogs.findIndex((entry) => entry.id === catalog.id)
           const locked = lockedIds.includes(catalog.id)
-          const typeLabel = 'Movies & series'
+          const typeLabel = catalog.id === 0
+            ? 'Movies & series'
+            : catalog.type === 'movie' ? 'Movies' : 'Series'
           return (
             <li
               className={`catalog-manager-row${catalog.enabled ? '' : ' is-disabled'}${catalog.id === activeId ? ' is-active' : ''}`}

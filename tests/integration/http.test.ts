@@ -53,14 +53,14 @@ describe('HTTP addon and web routes', () => {
     try {
       const app = createApp(ctx.deps)
       const { token, tokenId } = ctx.newToken()
-      createCustomCatalog(ctx.db, tokenId, 'My Picks', '2026-12-01T00:00:00.000Z')
+      createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
 
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
       expect(res.status).toBe(200)
-      const pickEntries = res.body.catalogs.filter((entry: { name: string }) => entry.name === 'My Picks')
-      expect(pickEntries.map((entry: { type: string }) => entry.type).sort()).toEqual(['movie', 'series'])
-      for (const entry of pickEntries) expect(entry.id).toMatch(/^traktio-custom-\d+-(movie|series)$/)
+      const catalog = res.body.catalogs.find((entry: { name: string }) => entry.name === 'My Picks')
+      expect(catalog).toMatchObject({ type: 'movie' })
+      expect(catalog.id).toMatch(/^traktio-custom-\d+$/)
     } finally {
       ctx.db.close()
     }
@@ -71,7 +71,7 @@ describe('HTTP addon and web routes', () => {
     try {
       const app = createApp(ctx.deps)
       const { token, tokenId } = ctx.newToken()
-      const catalog = createCustomCatalog(ctx.db, tokenId, 'Hidden Picks', '2026-12-01T00:00:00.000Z')
+      const catalog = createCustomCatalog(ctx.db, tokenId, 'Hidden Picks', 'movie', '2026-12-01T00:00:00.000Z')
       setCatalogEnabled(ctx.db, tokenId, catalog.id, false, '2026-12-01T00:00:00.000Z')
 
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
