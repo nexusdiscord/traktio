@@ -710,14 +710,14 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .stats-facts dd { margin: 0; color: #eee; font-size: 12px; font-weight: 600; text-align: right; }
 .stats-split { display: grid; gap: 5px; margin-top: 2px; }
 .stats-split-bar { height: 4px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .14); }
-.stats-split-movie { display: block; height: 100%; border-radius: inherit; background: #f5f5f1; }
+.stats-split-movie { display: block; height: 100%; border-radius: inherit; background: rgba(255, 255, 255, .78); }
 .stats-bar-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .stats-bar-row { display: grid; gap: 4px; }
 .stats-bar-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: #eee; font-size: 11px; }
 .stats-bar-label > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats-bar-value { flex: 0 0 auto; color: #999; font-size: 10px; }
-.stats-bar-track { height: 4px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .1); }
-.stats-bar-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #e50914, #ff7a7f); }
+.stats-bar-track { height: 4px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .14); }
+.stats-bar-fill { display: block; height: 100%; border-radius: inherit; background: rgba(255, 255, 255, .78); }
 .stats-years { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 0; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .stats-years div { display: grid; gap: 2px; }
 .stats-years dt { color: #888; font-size: 9px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
@@ -729,8 +729,8 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .weekday-activity-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 12px; }
 .weekday-chart { display: flex; align-items: flex-end; gap: 8px; padding: 10px 2px 2px; }
 .weekday-bar-column { display: grid; grid-template-rows: 96px auto; gap: 6px; flex: 1 1 0; min-width: 0; }
-.weekday-bar-track { display: flex; align-items: flex-end; height: 96px; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, .035); }
-.weekday-bar-fill { display: block; width: 100%; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #ff7a7f, #e50914); transition: height .2s ease; }
+.weekday-bar-track { display: flex; align-items: flex-end; height: 96px; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, .14); }
+.weekday-bar-fill { display: block; width: 100%; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, .78); transition: height .2s ease; }
 .weekday-bar-column:hover .weekday-bar-fill { filter: brightness(1.15); }
 .weekday-bar-label { min-height: 14px; color: #999; font-size: 9px; line-height: 1.2; text-align: center; white-space: nowrap; }
 @media (max-width: 900px) {
