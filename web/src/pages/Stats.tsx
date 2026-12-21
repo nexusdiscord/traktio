@@ -68,7 +68,7 @@ function StatsCards({ stats }: { stats: WatchStats }) {
 
   return (
     <div className="stats-grid">
-      <article className="stats-card stats-card-wide">
+      <article className="stats-card">
         <span className="card-kicker">ESTIMATED</span>
         <h2 className="stats-card-title">Total watch time</h2>
         <p className="stats-big">{formatWatchTime(stats.watchTime.minutes)}</p>

@@ -698,9 +698,8 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .stats-period-button:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .stats-period-button[aria-pressed="true"] { background: rgba(255, 255, 255, .16); color: #fff; }
 .stats-period-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; align-items: start; }
-.stats-card { display: grid; gap: 8px; min-width: 0; padding: 16px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 4px; background: rgba(255, 255, 255, .025); }
-.stats-card-wide { grid-column: span 2; }
+.stats-grid { column-count: 3; column-gap: 12px; }
+.stats-card { display: grid; gap: 8px; min-width: 0; margin: 0 0 12px; padding: 16px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 6px; background: rgba(255, 255, 255, .025); break-inside: avoid; page-break-inside: avoid; -webkit-column-break-inside: avoid; }
 .stats-card-title { margin: 0; color: #ddd; font-size: 12px; font-weight: 600; letter-spacing: .01em; }
 .stats-big { margin: 0; color: #fff; font: 700 clamp(24px, 3vw, 32px) Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: -.8px; line-height: 1.05; }
 .stats-sub { margin: 0; color: #999; font-size: 10px; line-height: 1.45; }
@@ -727,11 +726,15 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .stats-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: #ddd; font-size: 11px; }
 .stats-list-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats-list-value { flex: 0 0 auto; color: #f5c518; font-size: 11px; }
+@media (max-width: 900px) {
+  .stats-grid { column-count: 2; }
+}
 @media (max-width: 760px) {
-  .stats-card-wide { grid-column: auto; }
   .stats-heading { align-items: flex-start; flex-direction: column; }
 }
+@media (max-width: 560px) {
+  .stats-grid { column-count: 1; }
+}
 @media (max-width: 480px) {
-  .stats-grid { grid-template-columns: 1fr; }
   .stats-card { padding: 13px; }
 }
