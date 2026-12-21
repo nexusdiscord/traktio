@@ -95,9 +95,15 @@ describe('watch stats API', () => {
     })
     expect(res.body.ratings.average).toBeNull()
     expect(res.body.completion.rate).toBeNull()
-    expect(res.body.weeklyActivity).toHaveLength(12)
-    expect(res.body.weeklyActivity.every((week: { count: number }) => week.count === 0)).toBe(true)
-    expect(res.body.weeklyActivity[11]).toEqual({ weekStart: '2026-11-16', count: 0 })
+    expect(res.body.weekdayActivity).toEqual([
+      { weekday: 'Monday', count: 0 },
+      { weekday: 'Tuesday', count: 0 },
+      { weekday: 'Wednesday', count: 0 },
+      { weekday: 'Thursday', count: 0 },
+      { weekday: 'Friday', count: 0 },
+      { weekday: 'Saturday', count: 0 },
+      { weekday: 'Sunday', count: 0 },
+    ])
   })
 
   it('returns aggregated all-time stats and filters by month', async () => {
@@ -122,20 +128,25 @@ describe('watch stats API', () => {
     expect(month.body.watchTime.minutes).toBe(100)
     expect(month.body.topGenres).toEqual([{ name: 'Drama', count: 1, share: 100 }])
     expect(year.body.totals.titles).toBe(2)
-    expect(all.body.weeklyActivity).toHaveLength(12)
-    expect(all.body.weeklyActivity[0]).toEqual({ weekStart: '2026-08-31', count: 0 })
-    expect(all.body.weeklyActivity[9]).toEqual({ weekStart: '2026-11-02', count: 0 })
-    expect(all.body.weeklyActivity[10]).toEqual({ weekStart: '2026-11-09', count: 1 })
-    expect(all.body.weeklyActivity[11]).toEqual({ weekStart: '2026-11-16', count: 0 })
-    expect(month.body.weeklyActivity).toHaveLength(6)
-    expect(month.body.weeklyActivity).toEqual([
-      { weekStart: '2026-10-26', count: 0 },
-      { weekStart: '2026-11-02', count: 0 },
-      { weekStart: '2026-11-09', count: 1 },
-      { weekStart: '2026-11-16', count: 0 },
-      { weekStart: '2026-11-23', count: 0 },
-      { weekStart: '2026-11-30', count: 0 },
+    expect(all.body.weekdayActivity).toHaveLength(7)
+    expect(all.body.weekdayActivity).toEqual([
+      { weekday: 'Monday', count: 0 },
+      { weekday: 'Tuesday', count: 1 },
+      { weekday: 'Wednesday', count: 0 },
+      { weekday: 'Thursday', count: 0 },
+      { weekday: 'Friday', count: 0 },
+      { weekday: 'Saturday', count: 1 },
+      { weekday: 'Sunday', count: 0 },
     ])
-    expect(all.body.weeklyActivity.reduce((sum: number, week: { count: number }) => sum + week.count, 0)).toBe(2)
+    expect(year.body.weekdayActivity).toEqual(all.body.weekdayActivity)
+    expect(month.body.weekdayActivity).toEqual([
+      { weekday: 'Monday', count: 0 },
+      { weekday: 'Tuesday', count: 1 },
+      { weekday: 'Wednesday', count: 0 },
+      { weekday: 'Thursday', count: 0 },
+      { weekday: 'Friday', count: 0 },
+      { weekday: 'Saturday', count: 0 },
+      { weekday: 'Sunday', count: 0 },
+    ])
   })
 })
