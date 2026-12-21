@@ -14,6 +14,8 @@ describe('MainNav', () => {
     expect(html).toContain('>Catalogs<')
     expect(html).toContain('href="/calendar"')
     expect(html).toContain('>Calendar<')
+    expect(html).toContain('href="/stats"')
+    expect(html).toContain('>Stats<')
     expect(html).toContain('role="search"')
     expect(html).toContain('aria-label="Search movies, series, and actors"')
     expect(html).toContain('action="/search"')
@@ -36,6 +38,13 @@ describe('MainNav', () => {
 
     expect(html.match(/aria-current="page"/g)?.length).toBe(1)
     expect(html).toMatch(/href="\/configure"[^>]*aria-current="page"/)
+  })
+
+  it('marks Stats active on the stats page', () => {
+    const html = renderToStaticMarkup(<MainNav active="stats" />)
+
+    expect(html.match(/aria-current="page"/g)?.length).toBe(1)
+    expect(html).toMatch(/href="\/stats"[^>]*aria-current="page"/)
   })
 
   it('keeps the brand inside the pill', () => {

@@ -385,4 +385,20 @@ describe('web API client', () => {
       body: JSON.stringify({ enabled: false }),
     }))
   })
+
+  it('loads watch stats for a period', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ period: 'month', totals: { titles: 1 } }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const result = await api.getStats('month')
+
+    expect(result.period).toBe('month')
+    expect(fetchMock).toHaveBeenCalledWith('/api/stats?period=month', expect.objectContaining({
+      credentials: 'same-origin',
+    }))
+  })
 })

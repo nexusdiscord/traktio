@@ -7,7 +7,7 @@ import type { AppEnv, Deps } from './deps'
 import { sqliteErrorFields } from './logger'
 import { createApiRouter } from './web/routes'
 
-const SPA_PATHS = new Set(['/', '/configure', '/dashboard', '/calendar', '/catalog', '/search'])
+const SPA_PATHS = new Set(['/', '/configure', '/dashboard', '/calendar', '/catalog', '/stats', '/search'])
 const SPA_PREFIXES = ['/title/', '/person/', '/company/']
 
 function getErrorStatus(error: unknown): 400 | 413 | 500 {

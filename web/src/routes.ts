@@ -2,6 +2,7 @@ export type Route =
   | { kind: 'dashboard' }
   | { kind: 'catalog' }
   | { kind: 'calendar' }
+  | { kind: 'stats' }
   | { kind: 'search' }
   | { kind: 'configure' }
   | { kind: 'title'; type: 'movie' | 'series'; id: string }
@@ -13,6 +14,7 @@ const MAIN_ROUTES: Record<string, Route> = {
   '/dashboard': { kind: 'dashboard' },
   '/catalog': { kind: 'catalog' },
   '/calendar': { kind: 'calendar' },
+  '/stats': { kind: 'stats' },
   '/search': { kind: 'search' },
   '/configure': { kind: 'configure' },
 }

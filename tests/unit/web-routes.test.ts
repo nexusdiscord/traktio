@@ -7,6 +7,7 @@ describe('parseRoute', () => {
     expect(parseRoute('/dashboard')).toEqual({ kind: 'dashboard' })
     expect(parseRoute('/catalog')).toEqual({ kind: 'catalog' })
     expect(parseRoute('/calendar')).toEqual({ kind: 'calendar' })
+    expect(parseRoute('/stats')).toEqual({ kind: 'stats' })
     expect(parseRoute('/search')).toEqual({ kind: 'search' })
     expect(parseRoute('/configure')).toEqual({ kind: 'configure' })
   })

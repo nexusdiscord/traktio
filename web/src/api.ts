@@ -22,6 +22,59 @@ export class PasswordRequiredError extends ApiError {
   }
 }
 
+export type StatsPeriod = 'all' | 'year' | 'month'
+
+export interface WatchStats {
+  period: StatsPeriod
+  totals: {
+    titles: number
+    movies: number
+    series: number
+    episodes: number
+    inProgress: number
+  }
+  watchTime: {
+    minutes: number
+    knownTitles: number
+    estimatedTitles: number
+  }
+  topGenres: Array<{ name: string; count: number; share: number }>
+  decades: Array<{ decade: string; count: number }>
+  releaseYears: {
+    oldest: number | null
+    newest: number | null
+    average: number | null
+  }
+  ratings: {
+    average: number | null
+    ratedCount: number
+    top: Array<{
+      metaId: string
+      type: 'movie' | 'series'
+      name: string
+      poster: string | null
+      year: number | null
+      rating: number
+    }>
+  }
+  activity: {
+    currentStreak: number
+    longestStreak: number
+    busiestMonth: { month: string; count: number } | null
+    busiestWeekday: { weekday: string; count: number } | null
+    thisMonth: number
+  }
+  completion: {
+    completed: number
+    inProgress: number
+    rate: number | null
+    watchlist: number
+    catalogs: number
+  }
+  topActors: Array<{ name: string; count: number }>
+  topDirectors: Array<{ name: string; count: number }>
+}
+
 export interface SessionResponse {
   public: boolean
   passwordRequired: boolean
@@ -462,6 +515,8 @@ export const api = {
     jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number; watchlistEnabled: boolean }>(
       `/api/catalogs${type ? `?type=${type}` : ''}`,
     ),
+  getStats: (period: StatsPeriod = 'all') =>
+    jsonRequest<WatchStats>(`/api/stats?period=${period}`),
   setWatchlistEnabled: (enabled: boolean) =>
     jsonRequest<{ enabled: boolean }>('/api/watchlist', {
       method: 'PATCH',
