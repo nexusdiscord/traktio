@@ -346,14 +346,7 @@ export function CustomCatalogs({
               {watchlistLoading ? (
                 <LoadingState label="Loading watchlist." />
               ) : watchlistItems.length === 0 ? (
-                <div className="empty-state">
-                  <span className="empty-icon">?</span>
-                  <h3>Watchlist is empty</h3>
-                  <p>
-                    Open a movie or series detail page and choose Add to watchlist.
-                    Saved titles appear here and in Stremio.
-                  </p>
-                </div>
+                <p className="recent-empty">No titles in the watchlist yet.</p>
               ) : (
                 <div className="watchlist-grid">
                   {watchlistItems.map((item) => {

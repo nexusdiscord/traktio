@@ -61,13 +61,13 @@ describe('CatalogView', () => {
     expect(html).not.toContain('watchlist-grid')
   })
 
-  it('renders an empty state explaining how to add titles', () => {
+  it('renders a simple empty state for the watchlist', () => {
     const html = renderToStaticMarkup(<CatalogView items={[]} />)
 
     expect(html).toContain('0 watchlist titles')
-    expect(html).toContain('Watchlist is empty')
-    expect(html).toContain('Add to watchlist')
-    expect(html).toContain('Stremio')
+    expect(html).toContain('No titles in the watchlist yet.')
+    expect(html).not.toContain('Watchlist is empty')
+    expect(html).not.toContain('empty-state')
   })
 
   it('renders errors and disables the card being removed', () => {
