@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle, type TitleTrailer } from '../api'
+import { api, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle, type TitleTrailer } from '../api'
 import { formatAirDate, formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
 import { CreditCard } from './CastDetail'
 import { AddToCatalog } from './CustomCatalogs'
@@ -422,8 +422,6 @@ export function TitleDetail({
   const [resolvingSimilarKey, setResolvingSimilarKey] = useState<string | null>(null)
   const [trailers, setTrailers] = useState<TitleTrailer[]>([])
   const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
-  const [watchlistBusy, setWatchlistBusy] = useState(false)
-  const [watchlistError, setWatchlistError] = useState('')
   const [markBusy, setMarkBusy] = useState<string | null>(null)
   const [markError, setMarkError] = useState('')
   const [followBusy, setFollowBusy] = useState(false)
@@ -462,35 +460,6 @@ export function TitleDetail({
       .catch(() => { if (active) setTrailers([]) })
     return () => { active = false }
   }, [type, id])
-
-  async function toggleWatchlist() {
-    if (!data || data.item.watched || watchlistBusy) return
-    setWatchlistBusy(true)
-    setWatchlistError('')
-    try {
-      if (data.item.watchlisted) {
-        await api.removeFromWatchlist(type, id)
-        setData((current) => current
-          ? { ...current, item: { ...current.item, watchlisted: false } }
-          : current)
-      } else {
-        await api.addToWatchlist(type, id)
-        setData((current) => current
-          ? { ...current, item: { ...current.item, watchlisted: true } }
-          : current)
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setData((current) => current
-          ? { ...current, item: { ...current.item, watchlisted: false, watched: true } }
-          : current)
-      } else {
-        setWatchlistError(err instanceof Error ? err.message : 'Unable to update watchlist.')
-      }
-    } finally {
-      setWatchlistBusy(false)
-    }
-  }
 
   async function toggleFollow() {
     if (!data || followBusy) return
@@ -577,14 +546,6 @@ export function TitleDetail({
                 )}
                 {data.item.completed && <WatchedBadge />}
               </div>
-              {!data.item.watchlisted && !(data.item.completed ?? data.item.watched) && (
-                <WatchlistButton
-                  watchlisted={false}
-                  watched={false}
-                  busy={watchlistBusy}
-                  onToggle={() => void toggleWatchlist()}
-                />
-              )}
               <div className="detail-secondary-actions">
                 <WatchedButton
                   watched={data.item.completed ?? data.item.watched}
@@ -600,9 +561,6 @@ export function TitleDetail({
                 )}
                 <AddToCatalog metaId={id} type={type} />
               </div>
-              {watchlistError && (
-                <p className="watchlist-error" role="alert">{watchlistError}</p>
-              )}
             </div>
             <div className="detail-head">
               <span className="card-kicker">{type === 'series' ? 'SERIES DETAILS' : 'MOVIE DETAILS'}</span>

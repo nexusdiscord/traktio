@@ -18,11 +18,19 @@ const catalogs: CustomCatalog[] = [
 describe('CatalogPickerModal', () => {
   it('lists catalogs to choose from', () => {
     const html = renderToStaticMarkup(
-      <CatalogPickerModal catalogs={catalogs} onSelect={() => undefined} onClose={() => undefined} />,
+      <CatalogPickerModal
+        catalogs={catalogs}
+        includeWatchlist
+        onSelect={() => undefined}
+        onSelectWatchlist={() => undefined}
+        onClose={() => undefined}
+      />,
     )
 
     expect(html).toContain('role="dialog"')
     expect(html).toContain('aria-modal="true"')
+    expect(html).toContain('Watchlist')
+    expect(html).toContain('Built-in')
     expect(html).toContain('Test Picks')
     expect(html).toContain('Movies · 3 titles')
     expect(html).toContain('aria-label="Close"')

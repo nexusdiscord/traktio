@@ -272,12 +272,16 @@ export function CustomCatalogs({
 export function CatalogPickerModal({
   catalogs,
   busyId = null,
+  includeWatchlist = false,
   onSelect,
+  onSelectWatchlist,
   onClose,
 }: {
   catalogs: CustomCatalog[]
   busyId?: number | null
+  includeWatchlist?: boolean
   onSelect: (catalog: CustomCatalog) => void
+  onSelectWatchlist?: () => void
   onClose: () => void
 }) {
   useEffect(() => {
@@ -299,12 +303,24 @@ export function CatalogPickerModal({
           <button type="button" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="catalog-modal-list">
+          {includeWatchlist && (
+            <button
+              className="catalog-modal-option"
+              type="button"
+              autoFocus
+              disabled={busyId !== null}
+              onClick={() => onSelectWatchlist?.()}
+            >
+              <span>Watchlist</span>
+              <small>Built-in · removed when watched</small>
+            </button>
+          )}
           {catalogs.map((catalog, index) => (
             <button
               className="catalog-modal-option"
               key={catalog.id}
               type="button"
-              autoFocus={index === 0}
+              autoFocus={!includeWatchlist && index === 0}
               disabled={busyId !== null}
               onClick={() => onSelect(catalog)}
             >
@@ -343,7 +359,19 @@ export function AddToCatalog({
     return () => { mounted = false }
   }, [type])
 
-  if (catalogs.length === 0) return null
+  async function addToWatchlist() {
+    if (busyId !== null) return
+    setBusyId(-1)
+    try {
+      await api.addToWatchlist(type, metaId)
+      setOpen(false)
+      setToast('Added to watchlist.')
+    } catch (err) {
+      setToast(message(err, 'Unable to add to the watchlist.'))
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   async function add(catalog: CustomCatalog) {
     if (busyId !== null) return
@@ -368,7 +396,9 @@ export function AddToCatalog({
         <CatalogPickerModal
           catalogs={catalogs}
           busyId={busyId}
+          includeWatchlist
           onSelect={(catalog) => void add(catalog)}
+          onSelectWatchlist={() => void addToWatchlist()}
           onClose={() => setOpen(false)}
         />
       )}
