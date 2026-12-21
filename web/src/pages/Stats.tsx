@@ -57,36 +57,10 @@ function formatHour(hour: number): string {
   return `${String(hour).padStart(2, '0')}:00`
 }
 
-const SHORT_MONTHS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-] as const
-
-const WEEKLY_CONTEXT: Record<StatsPeriod, string> = {
-  all: 'Last 12 weeks',
-  year: 'Each week this year',
-  month: 'Each week this month',
-}
-
-function weekLabels(weeks: Array<{ weekStart: string }>): string[] {
-  if (weeks.length <= 12) {
-    return weeks.map(({ weekStart }) => {
-      const [, month, day] = weekStart.split('-').map(Number)
-      return `${SHORT_MONTHS[(month ?? 1) - 1] ?? ''} ${day}`
-    })
-  }
-  const activeYear = weeks[weeks.length - 1]?.weekStart.slice(0, 4)
-  let previous = ''
-  return weeks.map((week, index) => {
-    const [year, month] = week.weekStart.split('-')
-    const key = `${year}-${month}`
-    const changed = index > 0 && key !== previous
-    previous = key
-    if (changed || (index === 0 && year === activeYear)) {
-      return SHORT_MONTHS[Number(month) - 1] ?? ''
-    }
-    return ''
-  })
+const PERIOD_CONTEXT: Record<StatsPeriod, string> = {
+  all: 'All time',
+  year: 'This year',
+  month: 'This month',
 }
 
 function barHeight(count: number, max: number): string {
@@ -98,35 +72,34 @@ function barWidth(count: number, max: number): string {
   return `${Math.max(4, Math.round((count / Math.max(1, max)) * 100))}%`
 }
 
-function WeeklyActivityCard({ stats }: { stats: WatchStats }) {
-  const weekly = stats.weeklyActivity
-  const labels = weekLabels(weekly)
-  const maxWeekly = Math.max(1, ...weekly.map((week) => week.count))
-  const weeklyTotal = weekly.reduce((sum, week) => sum + week.count, 0)
-  const context = WEEKLY_CONTEXT[stats.period]
+function WeekdayActivityCard({ stats }: { stats: WatchStats }) {
+  const weekdays = stats.weekdayActivity
+  const maxWeekday = Math.max(1, ...weekdays.map((day) => day.count))
+  const weekdayTotal = weekdays.reduce((sum, day) => sum + day.count, 0)
+  const context = PERIOD_CONTEXT[stats.period]
 
   return (
-    <article className="stats-card weekly-activity-card">
+    <article className="stats-card weekday-activity-card">
       <span className="card-kicker">WEEKLY</span>
-      <div className="weekly-activity-heading">
-        <h2 className="stats-card-title">Weekly activity</h2>
-        <p className="stats-sub">{weeklyTotal} watched · {context}</p>
+      <div className="weekday-activity-heading">
+        <h2 className="stats-card-title">Activity by weekday</h2>
+        <p className="stats-sub">{weekdayTotal} watched · {context}</p>
       </div>
       <div
-        className="weekly-chart"
+        className="weekday-chart"
         role="img"
-        aria-label={`Weekly watched activity: ${weeklyTotal} watched, ${context}`}
+        aria-label={`Watched activity by weekday: ${weekdayTotal} watched, ${context}`}
       >
-        {weekly.map((week, index) => (
-          <div className="weekly-bar-column" key={week.weekStart}>
-            <div className="weekly-bar-track">
+        {weekdays.map((day) => (
+          <div className="weekday-bar-column" key={day.weekday}>
+            <div className="weekday-bar-track">
               <span
-                className="weekly-bar-fill"
-                style={{ height: barHeight(week.count, maxWeekly) }}
-                title={`${week.weekStart}: ${week.count} watched`}
+                className="weekday-bar-fill"
+                style={{ height: barHeight(day.count, maxWeekday) }}
+                title={`${day.weekday}: ${day.count} watched`}
               />
             </div>
-            <span className="weekly-bar-label">{labels[index]}</span>
+            <span className="weekday-bar-label">{day.weekday.slice(0, 3)}</span>
           </div>
         ))}
       </div>
@@ -145,7 +118,7 @@ function StatsCards({ stats }: { stats: WatchStats }) {
 
   return (
     <>
-      <WeeklyActivityCard stats={stats} />
+      <WeekdayActivityCard stats={stats} />
       <div className="stats-grid">
       <article className="stats-card">
         <span className="card-kicker">ESTIMATED</span>

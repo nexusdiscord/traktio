@@ -726,14 +726,14 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .stats-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: #ddd; font-size: 11px; }
 .stats-list-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats-list-value { flex: 0 0 auto; color: #f5c518; font-size: 11px; }
-.weekly-activity-card { margin-bottom: 12px; }
-.weekly-activity-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 12px; }
-.weekly-chart { display: flex; align-items: flex-end; gap: 4px; padding: 10px 2px 2px; overflow-x: auto; }
-.weekly-bar-column { display: grid; grid-template-rows: 96px auto; gap: 6px; flex: 1 0 10px; min-width: 10px; }
-.weekly-bar-track { display: flex; align-items: flex-end; height: 96px; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, .035); }
-.weekly-bar-fill { display: block; width: 100%; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #ff7a7f, #e50914); transition: height .2s ease; }
-.weekly-bar-column:hover .weekly-bar-fill { filter: brightness(1.15); }
-.weekly-bar-label { min-height: 14px; color: #999; font-size: 9px; line-height: 1.2; text-align: center; white-space: nowrap; }
+.weekday-activity-card { margin-bottom: 12px; }
+.weekday-activity-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 12px; }
+.weekday-chart { display: flex; align-items: flex-end; gap: 8px; padding: 10px 2px 2px; }
+.weekday-bar-column { display: grid; grid-template-rows: 96px auto; gap: 6px; flex: 1 1 0; min-width: 0; }
+.weekday-bar-track { display: flex; align-items: flex-end; height: 96px; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, .035); }
+.weekday-bar-fill { display: block; width: 100%; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #ff7a7f, #e50914); transition: height .2s ease; }
+.weekday-bar-column:hover .weekday-bar-fill { filter: brightness(1.15); }
+.weekday-bar-label { min-height: 14px; color: #999; font-size: 9px; line-height: 1.2; text-align: center; white-space: nowrap; }
 @media (max-width: 900px) {
   .stats-grid { column-count: 2; }
 }

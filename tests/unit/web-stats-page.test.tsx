@@ -50,19 +50,14 @@ const stats: WatchStats = {
   },
   topActors: [{ name: 'Actor A', count: 2 }],
   topDirectors: [{ name: 'Director A', count: 1 }],
-  weeklyActivity: [
-    { weekStart: '2026-09-28', count: 0 },
-    { weekStart: '2026-10-05', count: 0 },
-    { weekStart: '2026-10-12', count: 2 },
-    { weekStart: '2026-10-19', count: 0 },
-    { weekStart: '2026-10-26', count: 1 },
-    { weekStart: '2026-11-02', count: 0 },
-    { weekStart: '2026-11-09', count: 4 },
-    { weekStart: '2026-11-16', count: 0 },
-    { weekStart: '2026-11-23', count: 2 },
-    { weekStart: '2026-11-30', count: 1 },
-    { weekStart: '2026-12-07', count: 0 },
-    { weekStart: '2026-12-14', count: 3 },
+  weekdayActivity: [
+    { weekday: 'Monday', count: 2 },
+    { weekday: 'Tuesday', count: 4 },
+    { weekday: 'Wednesday', count: 0 },
+    { weekday: 'Thursday', count: 3 },
+    { weekday: 'Friday', count: 1 },
+    { weekday: 'Saturday', count: 0 },
+    { weekday: 'Sunday', count: 0 },
   ],
 }
 
@@ -129,54 +124,52 @@ describe('StatsView', () => {
     expect(html).toContain('Actor A')
     expect(html).toContain('Top directors')
     expect(html).toContain('Director A')
-    expect(html).toContain('Weekly activity')
-    expect(html).toContain('13 watched · Last 12 weeks')
-    expect(html).toContain('title="2026-12-14: 3 watched"')
+    expect(html).toContain('Activity by weekday')
+    expect(html).toContain('10 watched · All time')
+    expect(html).toContain('title="Tuesday: 4 watched"')
+    expect(html).toContain('style="height:100%"')
     expect(html).toContain('style="height:75%"')
+    expect(html).toContain('style="height:25%"')
     expect(html).toContain('style="height:0%"')
-    expect(html).toContain('Sep 28')
-    expect(html).toContain('Dec 14')
+    expect(html).toContain('>Mon<')
+    expect(html).toContain('>Sun<')
+    expect(html).not.toContain('Weekly activity')
   })
 
-  it('labels month transitions for a full year of weekly buckets', () => {
-    const weeklyActivity = Array.from({ length: 14 }, (_, index) => ({
-      weekStart: new Date(Date.UTC(2025, 11, 29 + index * 7)).toISOString().slice(0, 10),
-      count: index === 0 ? 2 : index === 1 ? 1 : index === 5 ? 3 : 0,
-    }))
-    const html = render({
+  it('updates the weekday chart context for year and month periods', () => {
+    const year = render({
       period: 'year',
-      stats: { ...stats, period: 'year', weeklyActivity },
+      stats: { ...stats, period: 'year' },
+    })
+    const month = render({
+      period: 'month',
+      stats: { ...stats, period: 'month' },
     })
 
-    expect(html).toContain('6 watched · Each week this year')
-    expect(html).toContain('title="2025-12-29: 2 watched"')
-    expect(html).toContain('>Jan<')
-    expect(html).toContain('>Feb<')
-    expect(html).not.toContain('Dec 29')
-    expect(html).not.toContain('Jan 5')
+    expect(year).toContain('10 watched · This year')
+    expect(month).toContain('10 watched · This month')
   })
 
-  it('labels every weekly bucket when a month spans fewer than a dozen weeks', () => {
+  it('renders seven flat bars when weekday activity is empty', () => {
     const html = render({
-      period: 'month',
       stats: {
         ...stats,
-        period: 'month',
-        weeklyActivity: [
-          { weekStart: '2026-11-30', count: 0 },
-          { weekStart: '2026-12-07', count: 0 },
-          { weekStart: '2026-12-14', count: 3 },
-          { weekStart: '2026-12-21', count: 0 },
-          { weekStart: '2026-12-28', count: 0 },
+        weekdayActivity: [
+          { weekday: 'Monday', count: 0 },
+          { weekday: 'Tuesday', count: 0 },
+          { weekday: 'Wednesday', count: 0 },
+          { weekday: 'Thursday', count: 0 },
+          { weekday: 'Friday', count: 0 },
+          { weekday: 'Saturday', count: 0 },
+          { weekday: 'Sunday', count: 0 },
         ],
       },
     })
 
-    expect(html).toContain('3 watched · Each week this month')
-    expect(html).toContain('Nov 30')
-    expect(html).toContain('Dec 14')
-    expect(html).toContain('style="height:100%"')
-    expect(html).toContain('style="height:0%"')
+    expect(html.match(/class="weekday-bar-column"/g)).toHaveLength(7)
+    expect(html.match(/style="height:0%"/g)).toHaveLength(7)
+    expect(html).toContain('0 watched · All time')
+    expect(html).not.toContain('NaN')
   })
 
   it('marks the selected period button', () => {
