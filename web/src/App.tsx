@@ -6,6 +6,7 @@ import { CompanyPage } from './pages/CompanyPage'
 import { Dashboard } from './pages/Dashboard'
 import { PersonPage } from './pages/PersonPage'
 import { Search } from './pages/Search'
+import { Stats } from './pages/Stats'
 import { TitlePage } from './pages/TitlePage'
 import { parseRoute } from './routes'
 
@@ -48,6 +49,7 @@ export default function App() {
 
   if (route.kind === 'configure') return <Configure navigate={navigate} />
   if (route.kind === 'calendar') return <Calendar navigate={navigate} />
+  if (route.kind === 'stats') return <Stats navigate={navigate} />
   if (route.kind === 'catalog') return <Catalog navigate={navigate} />
   if (route.kind === 'search') return <Search navigate={navigate} search={location.search} />
   if (route.kind === 'title') {

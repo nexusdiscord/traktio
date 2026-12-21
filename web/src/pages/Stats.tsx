@@ -1,0 +1,430 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import {
+  api,
+  PasswordRequiredError,
+  type StatsPeriod,
+  type WatchStats,
+} from '../api'
+import { MainNav } from '../components/MainNav'
+import { LoadingState } from '../components/LoadingState'
+
+interface StatsProps {
+  navigate: (path: string) => void
+}
+
+interface StatsHeaderProps {
+  onNavigate?: (path: string) => void
+}
+
+function StatsHeader({ onNavigate }: StatsHeaderProps) {
+  return (
+    <header className="topbar dashboard-topbar">
+      <MainNav navigate={onNavigate} active="stats" />
+    </header>
+  )
+}
+
+const PERIOD_OPTIONS: Array<{ value: StatsPeriod; label: string }> = [
+  { value: 'all', label: 'All time' },
+  { value: 'year', label: 'This year' },
+  { value: 'month', label: 'This month' },
+]
+
+function formatWatchTime(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return '0m'
+  const total = Math.round(minutes)
+  const hours = Math.floor(total / 60)
+  const mins = total % 60
+  if (hours <= 0) return `${mins}m`
+  if (mins === 0) return `${hours}h`
+  return `${hours}h ${mins}m`
+}
+
+function formatDays(count: number): string {
+  return `${count} ${count === 1 ? 'day' : 'days'}`
+}
+
+function formatRating(value: number | null): string {
+  return value === null ? '—' : value.toFixed(1)
+}
+
+function formatYear(value: number | null): string {
+  if (value === null) return '—'
+  return Number.isInteger(value) ? `${value}` : value.toFixed(1)
+}
+
+function barWidth(count: number, max: number): string {
+  return `${Math.max(4, Math.round((count / Math.max(1, max)) * 100))}%`
+}
+
+function StatsCards({ stats }: { stats: WatchStats }) {
+  const maxGenre = Math.max(1, ...stats.topGenres.map((genre) => genre.count))
+  const maxDecade = Math.max(1, ...stats.decades.map((decade) => decade.count))
+  const maxActor = Math.max(1, ...stats.topActors.map((actor) => actor.count))
+  const maxDirector = Math.max(1, ...stats.topDirectors.map((director) => director.count))
+  const movieShare = stats.totals.titles > 0
+    ? Math.round((stats.totals.movies / stats.totals.titles) * 100)
+    : 0
+
+  return (
+    <div className="stats-grid">
+      <article className="stats-card stats-card-wide">
+        <span className="card-kicker">ESTIMATED</span>
+        <h2 className="stats-card-title">Total watch time</h2>
+        <p className="stats-big">{formatWatchTime(stats.watchTime.minutes)}</p>
+        <p className="stats-sub">
+          {stats.watchTime.knownTitles} of {stats.totals.titles} titles had a known runtime
+          {stats.watchTime.estimatedTitles > 0
+            ? ` · ${stats.watchTime.estimatedTitles} estimated from metadata`
+            : ''}
+        </p>
+      </article>
+
+      <article className="stats-card">
+        <span className="card-kicker">COUNTS</span>
+        <h2 className="stats-card-title">Titles watched</h2>
+        <p className="stats-big">{stats.totals.titles}</p>
+        <dl className="stats-facts">
+          <div><dt>Movies</dt><dd>{stats.totals.movies}</dd></div>
+          <div><dt>Series</dt><dd>{stats.totals.series}</dd></div>
+          <div><dt>Episodes</dt><dd>{stats.totals.episodes}</dd></div>
+          <div><dt>In progress</dt><dd>{stats.totals.inProgress}</dd></div>
+        </dl>
+        <div className="stats-split">
+          <div className="stats-split-bar" aria-hidden="true">
+            <span className="stats-split-movie" style={{ width: `${movieShare}%` }} />
+          </div>
+          <p className="stats-sub">Movie vs series</p>
+        </div>
+      </article>
+
+      <article className="stats-card">
+        <span className="card-kicker">TASTE</span>
+        <h2 className="stats-card-title">Top genres</h2>
+        {stats.topGenres.length === 0 ? (
+          <p className="stats-empty">No genre data yet.</p>
+        ) : (
+          <ul className="stats-bar-list">
+            {stats.topGenres.map((genre) => (
+              <li className="stats-bar-row" key={genre.name}>
+                <div className="stats-bar-label">
+                  <span>{genre.name}</span>
+                  <span className="stats-bar-value">{genre.count} · {genre.share}%</span>
+                </div>
+                <div className="stats-bar-track">
+                  <span className="stats-bar-fill" style={{ width: barWidth(genre.count, maxGenre) }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+
+      <article className="stats-card">
+        <span className="card-kicker">ERA</span>
+        <h2 className="stats-card-title">Release decades</h2>
+        {stats.decades.length === 0 ? (
+          <p className="stats-empty">No release years yet.</p>
+        ) : (
+          <ul className="stats-bar-list">
+            {stats.decades.map((entry) => (
+              <li className="stats-bar-row" key={entry.decade}>
+                <div className="stats-bar-label">
+                  <span>{entry.decade}</span>
+                  <span className="stats-bar-value">{entry.count}</span>
+                </div>
+                <div className="stats-bar-track">
+                  <span className="stats-bar-fill" style={{ width: barWidth(entry.count, maxDecade) }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <dl className="stats-years">
+          <div><dt>Oldest</dt><dd>{formatYear(stats.releaseYears.oldest)}</dd></div>
+          <div><dt>Newest</dt><dd>{formatYear(stats.releaseYears.newest)}</dd></div>
+          <div><dt>Average</dt><dd>{formatYear(stats.releaseYears.average)}</dd></div>
+        </dl>
+      </article>
+
+      <article className="stats-card">
+        <span className="card-kicker">TMDB</span>
+        <h2 className="stats-card-title">Ratings</h2>
+        <p className="stats-big">{formatRating(stats.ratings.average)}</p>
+        <p className="stats-sub">{stats.ratings.ratedCount} rated titles</p>
+        {stats.ratings.top.length > 0 && (
+          <ol className="stats-list">
+            {stats.ratings.top.map((entry) => (
+              <li key={`${entry.type}:${entry.metaId}`}>
+                <span className="stats-list-name">
+                  {entry.name}{entry.year !== null ? ` (${entry.year})` : ''}
+                </span>
+                <strong className="stats-list-value">{entry.rating.toFixed(1)}</strong>
+              </li>
+            ))}
+          </ol>
+        )}
+      </article>
+
+      <article className="stats-card">
+        <span className="card-kicker">HABITS</span>
+        <h2 className="stats-card-title">Activity</h2>
+        <dl className="stats-facts">
+          <div><dt>Current streak</dt><dd>{formatDays(stats.activity.currentStreak)}</dd></div>
+          <div><dt>Longest streak</dt><dd>{formatDays(stats.activity.longestStreak)}</dd></div>
+          <div>
+            <dt>Busiest month</dt>
+            <dd>
+              {stats.activity.busiestMonth
+                ? `${stats.activity.busiestMonth.month} · ${stats.activity.busiestMonth.count}`
+                : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt>Busiest weekday</dt>
+            <dd>
+              {stats.activity.busiestWeekday
+                ? `${stats.activity.busiestWeekday.weekday} · ${stats.activity.busiestWeekday.count}`
+                : '—'}
+            </dd>
+          </div>
+          <div><dt>This month</dt><dd>{stats.activity.thisMonth}</dd></div>
+        </dl>
+      </article>
+
+      <article className="stats-card">
+        <span className="card-kicker">PROGRESS</span>
+        <h2 className="stats-card-title">Completion</h2>
+        <p className="stats-big">
+          {stats.completion.rate === null ? '—' : `${stats.completion.rate}%`}
+        </p>
+        <p className="stats-sub">Completed vs in progress</p>
+        <dl className="stats-facts">
+          <div><dt>Completed</dt><dd>{stats.completion.completed}</dd></div>
+          <div><dt>In progress</dt><dd>{stats.completion.inProgress}</dd></div>
+          <div><dt>Watchlist</dt><dd>{stats.completion.watchlist}</dd></div>
+          <div><dt>Catalogs</dt><dd>{stats.completion.catalogs}</dd></div>
+        </dl>
+      </article>
+
+      <article className="stats-card">
+        <span className="card-kicker">PEOPLE</span>
+        <h2 className="stats-card-title">Top actors</h2>
+        {stats.topActors.length === 0 ? (
+          <p className="stats-empty">No cast data yet.</p>
+        ) : (
+          <ul className="stats-bar-list">
+            {stats.topActors.map((actor) => (
+              <li className="stats-bar-row" key={actor.name}>
+                <div className="stats-bar-label">
+                  <span>{actor.name}</span>
+                  <span className="stats-bar-value">{actor.count}</span>
+                </div>
+                <div className="stats-bar-track">
+                  <span className="stats-bar-fill" style={{ width: barWidth(actor.count, maxActor) }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+
+      <article className="stats-card">
+        <span className="card-kicker">PEOPLE</span>
+        <h2 className="stats-card-title">Top directors</h2>
+        {stats.topDirectors.length === 0 ? (
+          <p className="stats-empty">No director data yet.</p>
+        ) : (
+          <ul className="stats-bar-list">
+            {stats.topDirectors.map((director) => (
+              <li className="stats-bar-row" key={director.name}>
+                <div className="stats-bar-label">
+                  <span>{director.name}</span>
+                  <span className="stats-bar-value">{director.count}</span>
+                </div>
+                <div className="stats-bar-track">
+                  <span
+                    className="stats-bar-fill"
+                    style={{ width: barWidth(director.count, maxDirector) }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+    </div>
+  )
+}
+
+export interface StatsViewProps {
+  stats: WatchStats | null
+  period: StatsPeriod
+  loading?: boolean
+  error?: string
+  onPeriod: (period: StatsPeriod) => void
+  onNavigate?: (path: string) => void
+}
+
+export function StatsView({
+  stats,
+  period,
+  loading = false,
+  error = '',
+  onPeriod,
+  onNavigate,
+}: StatsViewProps) {
+  const emptyHistory = stats !== null &&
+    stats.totals.titles === 0 &&
+    stats.totals.inProgress === 0
+
+  return (
+    <main className="page-shell dashboard-page stats-page">
+      <StatsHeader onNavigate={onNavigate} />
+
+      {error && <div className="dashboard-error" role="alert">{error}</div>}
+
+      <section className="dashboard-section stats-section">
+        <div className="section-heading stats-heading">
+          <div>
+            <span className="card-kicker">WATCH STATISTICS</span>
+            <h1>Stats</h1>
+          </div>
+          <div className="stats-period" role="group" aria-label="Stats period">
+            {PERIOD_OPTIONS.map((option) => (
+              <button
+                className="stats-period-button"
+                key={option.value}
+                type="button"
+                aria-pressed={period === option.value}
+                onClick={() => onPeriod(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {loading ? (
+          <LoadingState label="Loading stats." />
+        ) : emptyHistory ? (
+          <p className="recent-empty">No watch activity yet.</p>
+        ) : stats ? (
+          <StatsCards stats={stats} />
+        ) : null}
+      </section>
+
+      <footer className="site-footer">
+        <span>traktio <span className="muted">·</span> watch stats</span>
+        <span>Estimated watch time and activity</span>
+      </footer>
+    </main>
+  )
+}
+
+export function Stats({ navigate }: StatsProps) {
+  const [period, setPeriod] = useState<StatsPeriod>('all')
+  const [stats, setStats] = useState<WatchStats | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const [locked, setLocked] = useState(false)
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    const load = async () => {
+      setLoading(true)
+      try {
+        const session = await api.getSession()
+        if (!active) return
+        if (session.passwordRequired && !session.unlocked) {
+          setLocked(true)
+          setError('')
+          return
+        }
+        const next = await api.getStats(period)
+        if (!active) return
+        setStats(next)
+        setLocked(false)
+        setError('')
+      } catch (err) {
+        if (!active) return
+        if (err instanceof PasswordRequiredError) {
+          setLocked(true)
+          setError('')
+        } else {
+          setError(err instanceof Error ? err.message : 'Unable to load stats.')
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void load()
+    return () => {
+      active = false
+    }
+  }, [period])
+
+  function changePeriod(next: StatsPeriod) {
+    if (next === period) return
+    setError('')
+    setPeriod(next)
+  }
+
+  async function unlock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await api.unlock(password)
+      setPassword('')
+      setLocked(false)
+      window.location.reload()
+    } catch (err) {
+      setError(err instanceof Error && err.message.includes('invalid')
+        ? 'Incorrect password.'
+        : err instanceof Error ? err.message : 'Unable to verify your password.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (locked) {
+    return (
+      <main className="page-shell centered-state dashboard-page locked-page">
+        <span className="brand"><span className="brand-mark">t</span><span>traktio</span></span>
+        <h1>Stats locked</h1>
+        <p>Enter your dashboard password to view your stats.</p>
+        <form className="stacked-form" onSubmit={unlock}>
+          <label htmlFor="stats-password">Password</label>
+          <input
+            id="stats-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            autoFocus
+          />
+          <button className="button button-primary full-width" disabled={busy || !password}>
+            {busy ? 'Checking…' : 'Unlock dashboard'}
+          </button>
+        </form>
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </main>
+    )
+  }
+
+  return (
+    <StatsView
+      stats={stats}
+      period={period}
+      loading={loading}
+      error={error}
+      onPeriod={changePeriod}
+      onNavigate={navigate}
+    />
+  )
+}
