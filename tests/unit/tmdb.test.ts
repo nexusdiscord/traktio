@@ -407,6 +407,17 @@ describe('TMDB movie artwork enrichment', () => {
         genres: [{ name: 'Drama' }],
         runtime: 128,
         release_date: '2026-03-04',
+        release_dates: {
+          results: [
+            {
+              iso_3166_1: 'US',
+              release_dates: [
+                { type: 4, release_date: '2026-12-24T00:00:00.000Z' },
+                { type: 4, release_date: '2026-11-10T00:00:00.000Z' },
+              ],
+            },
+          ],
+        },
         poster_path: '/movie-poster.jpg',
         backdrop_path: '/movie-backdrop.jpg',
         vote_average: 7.25,
@@ -426,7 +437,9 @@ describe('TMDB movie artwork enrichment', () => {
 
     const enriched = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
 
-    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/movie/456?append_to_response=credits')
+    const detailsUrl = new URL(String(fetchMock.mock.calls[1]?.[0]))
+    expect(detailsUrl.pathname).toBe('/3/movie/456')
+    expect(detailsUrl.searchParams.get('append_to_response')).toBe('credits,release_dates')
     expect(enriched.poster).toBe('https://image.tmdb.org/t/p/w500/movie-poster.jpg')
     expect(enriched.background).toBe('https://image.tmdb.org/t/p/w1280/movie-backdrop.jpg')
     expect(enriched.rating).toBe(7.3)
@@ -435,6 +448,7 @@ describe('TMDB movie artwork enrichment', () => {
       genres: ['Drama'],
       runtime: 128,
       releaseDate: '2026-03-04',
+      digitalReleaseDate: '2026-11-10',
       directors: [
         {
           tmdbId: 601,
@@ -447,6 +461,99 @@ describe('TMDB movie artwork enrichment', () => {
       productionCompanies: [{ tmdbId: 2001, name: 'Example Studio', logoUrl: null }],
       productionCountries: ['France'],
     })
+  })
+
+  it('prefers the earliest US digital release date', async () => {
+    const movie: MetaInfo = {
+      metaId: 'tt27165187',
+      type: 'movie',
+      name: 'Example Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    }
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 456 }] }))
+      .mockResolvedValueOnce(response({
+        overview: 'Movie overview.',
+        release_dates: {
+          results: [
+            { iso_3166_1: 'BR', release_dates: [{ type: 4, release_date: '2026-11-01T00:00:00.000Z' }] },
+            {
+              iso_3166_1: 'US',
+              release_dates: [
+                { type: 3, release_date: '2026-10-01T00:00:00.000Z' },
+                { type: 4, release_date: '2026-12-24T00:00:00.000Z' },
+                { type: 4, release_date: '2026-11-10T00:00:00.000Z' },
+              ],
+            },
+          ],
+        },
+      })))
+
+    const enriched = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
+
+    expect(enriched.details?.digitalReleaseDate).toBe('2026-11-10')
+  })
+
+  it('falls back to the earliest global digital release when the US has none', async () => {
+    const movie: MetaInfo = {
+      metaId: 'tt27165187',
+      type: 'movie',
+      name: 'Example Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    }
+    stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ movie_results: [{ id: 456 }] }))
+      .mockResolvedValueOnce(response({
+        overview: 'Movie overview.',
+        release_dates: {
+          results: [
+            { iso_3166_1: 'US', release_dates: [{ type: 3, release_date: '2026-10-01T00:00:00.000Z' }] },
+            { iso_3166_1: 'AR', release_dates: [{ type: 4, release_date: '2026-11-13T00:00:00.000Z' }] },
+            { iso_3166_1: 'DE', release_dates: [{ type: 4, release_date: '2026-09-28T00:00:00.000Z' }] },
+          ],
+        },
+      })))
+
+    const enriched = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
+
+    expect(enriched.details?.digitalReleaseDate).toBe('2026-09-28')
+  })
+
+  it('omits digital release date when release dates are missing or invalid', async () => {
+    const movie: MetaInfo = {
+      metaId: 'tt27165187',
+      type: 'movie',
+      name: 'Example Movie',
+      poster: null,
+      background: null,
+      releaseInfo: '2026',
+      videos: null,
+      fetchedAt: '2026-12-01T00:00:00.000Z',
+    }
+    const releaseDatePayloads = [
+      undefined,
+      { results: [null, { iso_3166_1: 'US', release_dates: [null, { type: 4, release_date: '2026-02-30T00:00:00.000Z' }] }] },
+    ]
+    for (const releaseDates of releaseDatePayloads) {
+      stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce(response({ movie_results: [{ id: 456 }] }))
+        .mockResolvedValueOnce(response({
+          overview: 'Movie overview.',
+          ...(releaseDates ? { release_dates: releaseDates } : {}),
+        })))
+
+      const enriched = await enrichMovieWithTmdb(movie, 'key', new AbortController().signal)
+
+      expect(enriched.details?.digitalReleaseDate).toBeUndefined()
+    }
   })
 
   it('marks permanent movie detail failures but retries transient ones', async () => {

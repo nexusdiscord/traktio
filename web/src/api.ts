@@ -359,6 +359,7 @@ export interface ItemDetails {
   genres: string[]
   runtime: number | null
   releaseDate: string | null
+  digitalReleaseDate?: string
   directors: ItemPerson[]
   cast: ItemCastMember[]
   productionCompanies: ItemProductionCompany[]

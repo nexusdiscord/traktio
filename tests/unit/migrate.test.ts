@@ -43,7 +43,7 @@ describe('migrate', () => {
       .toEqual(['meta_id', 'token_id'])
     expect(watchlistColumns.filter((column) => column.notnull === 1).map((column) => column.name).sort())
       .toEqual(['added_at', 'meta_id', 'token_id', 'type'])
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(25)
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(26)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {
@@ -256,6 +256,32 @@ describe('migrate', () => {
     expect(db.query('SELECT meta_id, tmdb_checked_at FROM items ORDER BY meta_id').all()).toEqual([
       { meta_id: 'tt-details', tmdb_checked_at: null },
       { meta_id: 'tt-plain', tmdb_checked_at: '2026-12-01T00:00:00.000Z' },
+    ])
+  })
+
+  it('resets TMDB checks only for movies with cached details when adding digital release dates', async () => {
+    db = openDatabase(':memory:')
+    const priorMigrations = tempDir()
+    for (const filename of readdirSync(path.join(import.meta.dir, '../../src/db/migrations'))) {
+      if (!/^\d+_.*\.sql$/.test(filename) || /^026_/.test(filename)) continue
+      copyFileSync(
+        path.join(import.meta.dir, '../../src/db/migrations', filename),
+        path.join(priorMigrations, filename),
+      )
+    }
+    await migrate(db, priorMigrations)
+    const insert = db.query(`INSERT INTO items (meta_id, type, name, videos_json, tmdb_checked_at, details_json, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    insert.run('tt-movie-details', 'movie', 'Movie With Details', '[]', '2026-12-01T00:00:00.000Z', '{"overview":"Cached."}', '2026-12-01T00:00:00.000Z')
+    insert.run('tt-movie-plain', 'movie', 'Movie Plain', '[]', '2026-12-01T00:00:00.000Z', null, '2026-12-01T00:00:00.000Z')
+    insert.run('tt-series-details', 'series', 'Series With Details', '[]', '2026-12-01T00:00:00.000Z', '{"overview":"Cached."}', '2026-12-01T00:00:00.000Z')
+
+    await migrate(db)
+
+    expect(db.query('SELECT meta_id, tmdb_checked_at FROM items ORDER BY meta_id').all()).toEqual([
+      { meta_id: 'tt-movie-details', tmdb_checked_at: null },
+      { meta_id: 'tt-movie-plain', tmdb_checked_at: '2026-12-01T00:00:00.000Z' },
+      { meta_id: 'tt-series-details', tmdb_checked_at: '2026-12-01T00:00:00.000Z' },
     ])
   })
 
@@ -556,7 +582,7 @@ describe('migrate', () => {
 
     await migrate(db)
 
-    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(25)
+    expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(26)
     const catalogs = db.query('SELECT name, type FROM custom_catalogs ORDER BY id').all() as Array<{ name: string; type: string }>
     expect(catalogs).toEqual([
       { name: 'Mixed', type: 'movie' },

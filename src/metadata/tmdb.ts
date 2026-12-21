@@ -183,17 +183,42 @@ function seriesStatus(value: unknown): SeriesStatus | null {
   }
 }
 
+function releaseDateValue(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  return validAirDate(value.slice(0, 10))
+}
+
+function extractDigitalReleaseDate(value: unknown): string | null {
+  if (!isRecord(value) || !Array.isArray(value.results)) return null
+  let earliestUs: string | null = null
+  let earliestAny: string | null = null
+  for (const country of value.results) {
+    if (!isRecord(country) || !Array.isArray(country.release_dates)) continue
+    const isUs = typeof country.iso_3166_1 === 'string' && country.iso_3166_1.toUpperCase() === 'US'
+    for (const release of country.release_dates) {
+      if (!isRecord(release) || release.type !== 4) continue
+      const date = releaseDateValue(release.release_date)
+      if (date === null) continue
+      if (earliestAny === null || date < earliestAny) earliestAny = date
+      if (isUs && (earliestUs === null || date < earliestUs)) earliestUs = date
+    }
+  }
+  return earliestUs ?? earliestAny
+}
+
 function mapMetaDetails(details: Record<string, unknown>, type: MediaType): MetaDetails | null {
   const credits = details.credits
   const runtime = type === 'movie'
     ? positiveInteger(details.runtime)
     : Array.isArray(details.episode_run_time) ? positiveInteger(details.episode_run_time[0]) : null
   const status = type === 'series' ? seriesStatus(details.status) : null
+  const digitalReleaseDate = type === 'movie' ? extractDigitalReleaseDate(details.release_dates) : null
   const mapped: MetaDetails = {
     overview: nonEmptyString(details.overview),
     genres: stringNames(details.genres),
     runtime,
     releaseDate: validAirDate(type === 'movie' ? details.release_date : details.first_air_date),
+    ...(digitalReleaseDate !== null ? { digitalReleaseDate } : {}),
     directors: type === 'movie' ? movieDirectors(credits) : personList(details.created_by),
     cast: castMembers(credits),
     productionCompanies: productionCompanies(details.production_companies),
@@ -204,6 +229,7 @@ function mapMetaDetails(details: Record<string, unknown>, type: MediaType): Meta
     mapped.genres.length > 0 ||
     mapped.runtime !== null ||
     mapped.releaseDate !== null ||
+    mapped.digitalReleaseDate !== undefined ||
     mapped.directors.length > 0 ||
     mapped.cast.length > 0 ||
     mapped.productionCompanies.length > 0 ||
@@ -905,7 +931,7 @@ export async function enrichMovieWithTmdb(
     let detailsPermanentFailure = false
     if (movieId !== null) {
       const detailsResult = await fetchJson(
-        apiUrl(`/movie/${movieId}?append_to_response=credits`, apiKey),
+        apiUrl(`/movie/${movieId}?append_to_response=credits,release_dates`, apiKey),
         controller.signal,
         meta.metaId,
         logger,
