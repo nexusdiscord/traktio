@@ -227,7 +227,7 @@ export function CastDetailView({
                 )}
               </div>
             )}
-            <Toast message={creditError} onClose={onDismissCreditError} />
+            <Toast message={creditError} variant="danger" onClose={onDismissCreditError} />
           </>
         )}
       </section>

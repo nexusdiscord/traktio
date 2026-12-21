@@ -361,7 +361,7 @@ export function SimilarTitles({
           )}
         </div>
       )}
-      <Toast message={error} onClose={onDismissError} />
+      <Toast message={error} variant="danger" onClose={onDismissError} />
     </section>
   )
 }
@@ -708,7 +708,7 @@ export function TitleDetail({
             error={similarError}
             onDismissError={() => setSimilarError('')}
           />
-          <Toast message={markError} onClose={() => setMarkError('')} />
+          <Toast message={markError} variant="danger" onClose={() => setMarkError('')} />
           {type === 'series' && seasons.length > 0 && activeSeason ? (
             <section className="detail-section detail-episodes">
               <h3>Episodes</h3>

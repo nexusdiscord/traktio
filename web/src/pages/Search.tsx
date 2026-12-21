@@ -211,7 +211,7 @@ export function SearchView({
               ))}
             </div>
 
-            <Toast message={actionError} onClose={onDismissActionError} />
+            <Toast message={actionError} variant="danger" onClose={onDismissActionError} />
 
             {filtered.length === 0 && (
               <div className="recent-empty">

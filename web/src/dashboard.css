@@ -585,7 +585,8 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
   background: linear-gradient(180deg, transparent 0%, rgba(8, 8, 8, .35) 40%, rgba(8, 8, 8, .85) 72%, #080808 96%);
 }
 
-.toast { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(460px, calc(100vw - 32px)); padding: 14px 16px; border: 1px solid #ff4d55; border-radius: 6px; background: #e50914; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.45; box-shadow: 0 16px 40px rgba(229, 9, 20, .35), 0 12px 30px rgba(0, 0, 0, .6); }
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(460px, calc(100vw - 32px)); padding: 14px 16px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 6px; background: #1c1c1c; color: #f5f5f1; font-size: 13px; font-weight: 600; line-height: 1.45; box-shadow: 0 16px 40px rgba(0, 0, 0, .45), 0 12px 30px rgba(0, 0, 0, .6); }
+.toast-danger { border-color: #ff4d55; background: #e50914; color: #fff; box-shadow: 0 16px 40px rgba(229, 9, 20, .35), 0 12px 30px rgba(0, 0, 0, .6); }
 .toast-message { min-width: 0; }
 .toast-close { flex: 0 0 auto; padding: 0 2px; border: 0; background: transparent; color: rgba(255, 255, 255, .8); font-size: 18px; line-height: 1; cursor: pointer; }
 .toast-close:hover { color: #fff; }

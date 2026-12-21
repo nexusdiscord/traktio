@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type CustomCatalog, type CustomCatalogItem, type WatchlistItem } from '../api'
 import { LoadingState } from './LoadingState'
 import { CatalogManager } from './CatalogManager'
-import { Toast } from './Toast'
+import { Toast, type ToastVariant } from './Toast'
 import { WatchlistCard } from './WatchlistCard'
 
 function message(error: unknown, fallback: string): string {
@@ -316,7 +316,7 @@ export function CustomCatalogs({
         />
       )}
 
-      <Toast message={error} onClose={() => setError('')} />
+      <Toast message={error} variant="danger" onClose={() => setError('')} />
 
       <>
           <CatalogManager
@@ -701,7 +701,7 @@ export function AddToCatalog({
   const [catalogs, setCatalogs] = useState<CustomCatalog[]>([])
   const [open, setOpen] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null)
 
   useEffect(() => {
     let mounted = true
@@ -720,9 +720,9 @@ export function AddToCatalog({
     try {
       await api.addToWatchlist(type, metaId)
       setOpen(false)
-      setToast('Added to watchlist.')
+      setToast({ message: 'Added to watchlist.', variant: 'normal' })
     } catch (err) {
-      setToast(message(err, 'Unable to add to the watchlist.'))
+      setToast({ message: message(err, 'Unable to add to the watchlist.'), variant: 'danger' })
     } finally {
       setBusyId(null)
     }
@@ -734,9 +734,9 @@ export function AddToCatalog({
     try {
       await api.addCatalogItem(catalog.id, metaId)
       setOpen(false)
-      setToast(`Added to ${catalog.name}.`)
+      setToast({ message: `Added to ${catalog.name}.`, variant: 'normal' })
     } catch (err) {
-      setToast(message(err, 'Unable to add to the catalog.'))
+      setToast({ message: message(err, 'Unable to add to the catalog.'), variant: 'danger' })
     } finally {
       setBusyId(null)
     }
@@ -757,7 +757,11 @@ export function AddToCatalog({
           onClose={() => setOpen(false)}
         />
       )}
-      <Toast message={toast} onClose={() => setToast('')} />
+      <Toast
+        message={toast?.message}
+        variant={toast?.variant}
+        onClose={() => setToast(null)}
+      />
     </>
   )
 }
