@@ -627,11 +627,17 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .media-card-dismiss:hover { background: rgba(0, 0, 0, .92); color: #fff; }
 .media-card-dismiss:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-.catalog-create-form, .catalog-add-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
-.catalog-create-form input, .catalog-add-form input, .catalog-rename input { min-height: 32px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 4px; background: rgba(255, 255, 255, .04); color: #eee; font-size: 11px; }
-.catalog-create-form input { flex: 1 1 200px; max-width: 320px; }
-.catalog-create-form select, .add-to-catalog select { min-height: 32px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 4px; background: #121212; color: #eee; font-size: 11px; }
-.catalog-create-form .load-more-button, .catalog-add-form .load-more-button, .add-to-catalog .load-more-button { margin-top: 0; }
+.catalog-add-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.catalog-add-form input, .catalog-rename input { min-height: 32px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 4px; background: rgba(255, 255, 255, .04); color: #eee; font-size: 11px; }
+.add-to-catalog select { min-height: 32px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 4px; background: #121212; color: #eee; font-size: 11px; }
+.catalog-add-form .load-more-button, .add-to-catalog .load-more-button { margin-top: 0; }
+.catalog-create-modal-form { display: grid; gap: 12px; }
+.catalog-create-field { display: grid; gap: 6px; color: #999; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.catalog-create-field input, .catalog-create-field select { min-height: 34px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 4px; background: rgba(255, 255, 255, .04); color: #eee; font: 500 12px Geist, ui-sans-serif, system-ui, sans-serif; text-transform: none; letter-spacing: normal; }
+.catalog-create-field select { background: #121212; }
+.catalog-create-field input:focus, .catalog-create-field select:focus { outline: none; border-color: rgba(255, 255, 255, .4); }
+.catalog-create-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.catalog-create-actions .load-more-button { margin-top: 0; }
 .catalog-tabs { margin-top: 4px; }
 .catalog-panel { margin-top: 4px; margin-bottom: 18px; }
 .catalog-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 12px; }

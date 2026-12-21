@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { CustomCatalog } from '../../web/src/api'
-import { CatalogPickerModal } from '../../web/src/components/CustomCatalogs'
+import { CatalogPickerModal, CreateCatalogModal } from '../../web/src/components/CustomCatalogs'
 
 const catalogs: CustomCatalog[] = [
   {
@@ -16,6 +16,31 @@ const catalogs: CustomCatalog[] = [
     itemCount: 3,
   },
 ]
+
+describe('CreateCatalogModal', () => {
+  it('renders a catalog creation form in a modal', () => {
+    const html = renderToStaticMarkup(
+      <CreateCatalogModal
+        name=""
+        type="movie"
+        busy={false}
+        onNameChange={() => undefined}
+        onTypeChange={() => undefined}
+        onSubmit={() => undefined}
+        onClose={() => undefined}
+      />,
+    )
+
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('aria-label="Create catalog"')
+    expect(html).toContain('New catalog name')
+    expect(html).toContain('Catalog type')
+    expect(html).toContain('Movies')
+    expect(html).toContain('Series')
+    expect(html).toContain('Create catalog')
+    expect(html).toContain('Cancel')
+  })
+})
 
 describe('CatalogPickerModal', () => {
   it('lists catalogs to choose from', () => {

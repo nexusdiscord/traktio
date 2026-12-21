@@ -30,6 +30,7 @@ export function CustomCatalogs({
   const [error, setError] = useState('')
   const [newName, setNewName] = useState('')
   const [newType, setNewType] = useState<'movie' | 'series'>('movie')
+  const [creating, setCreating] = useState(false)
   const [metaInput, setMetaInput] = useState('')
   const [renameValue, setRenameValue] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -89,8 +90,7 @@ export function CustomCatalogs({
     return () => { mounted = false }
   }, [activeId])
 
-  async function createCatalog(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function createCatalog() {
     const name = newName.trim()
     if (!name || busy) return
     setBusy(true)
@@ -98,6 +98,7 @@ export function CustomCatalogs({
     try {
       const result = await api.createCatalog(name, newType)
       setNewName('')
+      setCreating(false)
       await reload(result.catalog.id)
     } catch (err) {
       setError(message(err, 'Unable to create the catalog.'))
@@ -248,26 +249,20 @@ export function CustomCatalogs({
 
   return (
     <div className="catalogs-body">
-      <form className="catalog-create-form" onSubmit={createCatalog}>
-        <input
-          aria-label="New catalog name"
-          placeholder="New catalog name"
-          maxLength={60}
-          value={newName}
-          onChange={(event) => setNewName(event.target.value)}
+      <button className="load-more-button" type="button" onClick={() => setCreating(true)}>
+        New catalog
+      </button>
+      {creating && (
+        <CreateCatalogModal
+          name={newName}
+          type={newType}
+          busy={busy}
+          onNameChange={setNewName}
+          onTypeChange={setNewType}
+          onSubmit={() => void createCatalog()}
+          onClose={() => setCreating(false)}
         />
-        <select
-          aria-label="Catalog type"
-          value={newType}
-          onChange={(event) => setNewType(event.target.value === 'series' ? 'series' : 'movie')}
-        >
-          <option value="movie">Movies</option>
-          <option value="series">Series</option>
-        </select>
-        <button className="load-more-button" type="submit" disabled={busy || !newName.trim()}>
-          Create catalog
-        </button>
-      </form>
+      )}
 
       <Toast message={error} onClose={() => setError('')} />
 
@@ -403,6 +398,84 @@ export function CustomCatalogs({
             </div>
           )}
         </>
+    </div>
+  )
+}
+
+export function CreateCatalogModal({
+  name,
+  type,
+  busy = false,
+  onNameChange,
+  onTypeChange,
+  onSubmit,
+  onClose,
+}: {
+  name: string
+  type: 'movie' | 'series'
+  busy?: boolean
+  onNameChange: (name: string) => void
+  onTypeChange: (type: 'movie' | 'series') => void
+  onSubmit: () => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  return (
+    <div
+      className="catalog-modal-backdrop"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
+      <div className="catalog-modal" role="dialog" aria-modal="true" aria-label="Create catalog">
+        <div className="catalog-modal-head">
+          <h3>New catalog</h3>
+          <button type="button" aria-label="Close" onClick={onClose}>×</button>
+        </div>
+        <form
+          className="catalog-create-modal-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            onSubmit()
+          }}
+        >
+          <label className="catalog-create-field">
+            <span>New catalog name</span>
+            <input
+              aria-label="New catalog name"
+              placeholder="New catalog name"
+              maxLength={60}
+              autoFocus
+              value={name}
+              onChange={(event) => onNameChange(event.target.value)}
+            />
+          </label>
+          <label className="catalog-create-field">
+            <span>Catalog type</span>
+            <select
+              aria-label="Catalog type"
+              value={type}
+              onChange={(event) => onTypeChange(event.target.value === 'series' ? 'series' : 'movie')}
+            >
+              <option value="movie">Movies</option>
+              <option value="series">Series</option>
+            </select>
+          </label>
+          <div className="catalog-create-actions">
+            <button className="load-more-button" type="submit" disabled={busy || !name.trim()}>
+              Create catalog
+            </button>
+            <button className="load-more-button" type="button" onClick={onClose}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }
