@@ -4,6 +4,16 @@ import { getPrimaryTokenValue, getPrimaryTrackingId, hasAnyToken, regeneratePrim
 import { clearMdblistChecks, clearTmdbChecks, getItem } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
 import { getSeriesFollow, listFollowedSeries, setSeriesFollow } from '../db/calendar'
+import {
+  addCatalogItem,
+  createCustomCatalog,
+  deleteCustomCatalog,
+  getCustomCatalog,
+  listCatalogItems,
+  listCustomCatalogs,
+  removeCatalogItem,
+  renameCustomCatalog,
+} from '../db/catalogs'
 import { addToWatchlist, isInWatchlist, isItemWatched, isMetaCompleted, listWatchlistItems, removeFromWatchlist, removeWatchedFromWatchlist } from '../db/watchlist'
 import { buildCalendarPayload } from '../domain/calendar'
 import { dismissContinueItem, getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
@@ -62,6 +72,16 @@ const autoSyncBodySchema = z.object({
 }).strict()
 const followBodySchema = z.object({
   following: z.boolean(),
+}).strict()
+const catalogBodySchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  type: z.enum(['movie', 'series']),
+}).strict()
+const catalogPatchSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+}).strict()
+const catalogItemSchema = z.object({
+  metaId: z.string().trim().min(1).max(200),
 }).strict()
 const watchedBodySchema = z.object({
   watched: z.boolean(),
@@ -419,6 +439,90 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         }
       }),
     })
+  })
+
+  const ownedCatalog = (c: Context<AppEnv>) => {
+    const rawId = c.req.param('id')
+    if (!rawId || !/^[1-9]\d*$/.test(rawId)) return null
+    const catalog = getCustomCatalog(deps.db, Number(rawId))
+    return catalog && catalog.tokenId === getPrimaryTrackingId(deps.db) ? catalog : null
+  }
+
+  router.get('/catalogs', gate, (c) => {
+    const rawType = c.req.query('type')
+    const type = rawType === 'movie' || rawType === 'series' ? rawType : undefined
+    return c.json({
+      catalogs: listCustomCatalogs(deps.db, getPrimaryTrackingId(deps.db), type),
+    })
+  })
+
+  router.post('/catalogs', gate, async (c) => {
+    const parsed = catalogBodySchema.safeParse(await getJsonBody(c))
+    if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
+    const tokenId = getPrimaryTrackingId(deps.db)
+    const duplicate = listCustomCatalogs(deps.db, tokenId).some(
+      (catalog) => catalog.name.toLowerCase() === parsed.data.name.toLowerCase(),
+    )
+    if (duplicate) return c.json({ error: 'catalog name already exists' }, 409)
+    return c.json({
+      catalog: createCustomCatalog(
+        deps.db,
+        tokenId,
+        parsed.data.name,
+        parsed.data.type,
+        deps.clock().toISOString(),
+      ),
+    }, 201)
+  })
+
+  router.patch('/catalogs/:id', gate, async (c) => {
+    const catalog = ownedCatalog(c)
+    if (!catalog) return c.json({ error: 'not found' }, 404)
+    const parsed = catalogPatchSchema.safeParse(await getJsonBody(c))
+    if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
+    renameCustomCatalog(deps.db, catalog.tokenId, catalog.id, parsed.data.name, deps.clock().toISOString())
+    return c.json({ catalog: getCustomCatalog(deps.db, catalog.id) })
+  })
+
+  router.delete('/catalogs/:id', gate, (c) => {
+    const catalog = ownedCatalog(c)
+    if (!catalog) return c.json({ error: 'not found' }, 404)
+    deleteCustomCatalog(deps.db, catalog.tokenId, catalog.id)
+    return c.json({ deleted: true })
+  })
+
+  router.get('/catalogs/:id/items', gate, (c) => {
+    const catalog = ownedCatalog(c)
+    if (!catalog) return c.json({ error: 'not found' }, 404)
+    return c.json({
+      items: listCatalogItems(deps.db, catalog.id).map((entry) => {
+        const cached = getItem(deps.db, entry.metaId)
+        return {
+          metaId: entry.metaId,
+          name: cached?.name ?? entry.metaId,
+          poster: cached?.poster ?? null,
+          releaseInfo: cached?.releaseInfo ?? null,
+          type: cached?.type ?? catalog.type,
+        }
+      }),
+    })
+  })
+
+  router.post('/catalogs/:id/items', gate, async (c) => {
+    const catalog = ownedCatalog(c)
+    if (!catalog) return c.json({ error: 'not found' }, 404)
+    const parsed = catalogItemSchema.safeParse(await getJsonBody(c))
+    if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
+    const meta = await deps.metadata.ensure(catalog.type, parsed.data.metaId)
+    if (!meta || meta.type !== catalog.type) return c.json({ error: 'title not found' }, 400)
+    addCatalogItem(deps.db, catalog.id, parsed.data.metaId, deps.clock().toISOString())
+    return c.json({ added: true })
+  })
+
+  router.delete('/catalogs/:id/items/:metaId', gate, (c) => {
+    const catalog = ownedCatalog(c)
+    if (!catalog) return c.json({ error: 'not found' }, 404)
+    return c.json({ removed: removeCatalogItem(deps.db, catalog.id, c.req.param('metaId')) })
   })
 
   router.put('/items/:type/:id/follow', gate, async (c) => {

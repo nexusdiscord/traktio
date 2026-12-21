@@ -72,7 +72,7 @@ export function createApp(deps: Deps): Hono<AppEnv> {
 
   app.get('/healthz', (c) => c.json({ ok: true }))
   app.route('/api', createApiRouter(deps))
-  app.route('/', createStremioRouter(createAddonInterface(deps), deps.logger))
+  app.route('/', createStremioRouter(createAddonInterface(deps), deps.logger, deps))
 
   app.get('*', async (c) => {
     const pathname = new URL(c.req.url).pathname

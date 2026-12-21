@@ -626,3 +626,20 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .media-card-dismiss { position: absolute; z-index: 3; top: 6px; right: 6px; display: grid; width: 22px; height: 22px; padding: 0; place-items: center; border: 1px solid rgba(255, 255, 255, .25); border-radius: 50%; background: rgba(0, 0, 0, .72); color: #ddd; font-size: 14px; line-height: 1; cursor: pointer; }
 .media-card-dismiss:hover { background: rgba(0, 0, 0, .92); color: #fff; }
 .media-card-dismiss:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.catalog-create-form, .catalog-add-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.catalog-create-form input, .catalog-add-form input, .catalog-rename input { min-height: 32px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 4px; background: rgba(255, 255, 255, .04); color: #eee; font-size: 11px; }
+.catalog-create-form input { flex: 1 1 200px; max-width: 320px; }
+.catalog-create-form select, .add-to-catalog select { min-height: 32px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 4px; background: #121212; color: #eee; font-size: 11px; }
+.catalog-create-form .load-more-button, .catalog-add-form .load-more-button, .add-to-catalog .load-more-button { margin-top: 0; }
+.catalog-tabs { margin-top: 4px; }
+.catalog-panel { margin-top: 4px; margin-bottom: 18px; }
+.catalog-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 12px; }
+.catalog-panel-head h3 { margin: 0; color: #eee; font-size: 14px; font-weight: 600; }
+.catalog-panel-head h3 small { margin-left: 6px; color: #888; font-size: 10px; font-weight: 500; }
+.catalog-panel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.catalog-rename { display: flex; align-items: center; gap: 6px; }
+.catalog-rename input { width: 140px; }
+.catalog-add-form input { flex: 1 1 180px; max-width: 280px; }
+.add-to-catalog { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.add-to-catalog select { max-width: 100%; }

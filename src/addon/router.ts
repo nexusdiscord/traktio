@@ -2,7 +2,9 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { parse as parseQueryString } from 'node:querystring'
 import type { AddonInterface } from 'stremio-addon-sdk'
-import type { AppEnv } from '../deps'
+import { listCustomCatalogs } from '../db/catalogs'
+import { findPrimaryTrackingIdByRawToken } from '../db/tokens'
+import type { AppEnv, Deps } from '../deps'
 import { sqliteErrorFields, type Logger } from '../logger'
 
 const JSON_CONTENT_TYPE = 'application/json; charset=utf-8'
@@ -54,7 +56,7 @@ function getCacheControl(response: unknown): string | null {
   return directives.length > 0 ? `${directives.join(', ')}, public` : null
 }
 
-function configuredManifest(addon: AddonInterface, config: string | undefined) {
+function configuredManifest(addon: AddonInterface, config: string | undefined, deps: Deps) {
   const manifest = addon.manifest
   if (!config || !(manifest.config?.length) ||
       !(manifest.behaviorHints?.configurationRequired || manifest.behaviorHints?.configurable)) {
@@ -63,10 +65,26 @@ function configuredManifest(addon: AddonInterface, config: string | undefined) {
   const configured = { ...manifest, behaviorHints: { ...manifest.behaviorHints } }
   delete configured.behaviorHints.configurationRequired
   delete configured.behaviorHints.configurable
+
+  const parsed = parseConfig(config)
+  const token = typeof parsed === 'object' && parsed !== null
+    ? (parsed as Record<string, unknown>).token
+    : undefined
+  if (typeof token === 'string') {
+    const tokenId = findPrimaryTrackingIdByRawToken(deps.db, token, deps.clock().toISOString())
+    if (tokenId !== null) {
+      const custom = listCustomCatalogs(deps.db, tokenId).map((catalog) => ({
+        type: catalog.type,
+        id: `traktio-custom-${catalog.id}`,
+        name: catalog.name,
+      }))
+      if (custom.length > 0) configured.catalogs = [...manifest.catalogs, ...custom]
+    }
+  }
   return configured
 }
 
-export function createStremioRouter(addon: AddonInterface, logger: Logger): Hono<AppEnv> {
+export function createStremioRouter(addon: AddonInterface, logger: Logger, deps: Deps): Hono<AppEnv> {
   const router = new Hono<AppEnv>()
   const resources = registeredResources(addon)
   const supportsConfig = (addon.manifest.config?.length ?? 0) > 0
@@ -78,7 +96,7 @@ export function createStremioRouter(addon: AddonInterface, logger: Logger): Hono
     if (segments.at(-1)?.toLowerCase() === 'manifest.json' &&
         (segments.length === 1 || (segments.length === 2 && supportsConfig))) {
       const configSegment = segments.length === 2 ? segments[0] : undefined
-      return c.json(configuredManifest(addon, configSegment), 200, { 'Content-Type': JSON_CONTENT_TYPE })
+      return c.json(configuredManifest(addon, configSegment, deps), 200, { 'Content-Type': JSON_CONTENT_TYPE })
     }
 
     const hasConfig = supportsConfig && !resources.has(decode(segments[0] ?? '')?.toLowerCase() ?? '') &&

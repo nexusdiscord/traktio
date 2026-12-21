@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle, type TitleTrailer } from '../api'
 import { formatAirDate, formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
 import { CreditCard } from './CastDetail'
+import { AddToCatalog } from './CustomCatalogs'
 import { ProgressBar } from './ProgressBar'
 import { WatchedBadge } from './WatchedBadge'
 import { LoadingState } from './LoadingState'
@@ -597,6 +598,7 @@ export function TitleDetail({
                     onToggle={() => void toggleFollow()}
                   />
                 )}
+                <AddToCatalog metaId={id} type={type} />
               </div>
               {watchlistError && (
                 <p className="watchlist-error" role="alert">{watchlistError}</p>

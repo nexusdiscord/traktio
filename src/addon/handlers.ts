@@ -1,5 +1,6 @@
 import { addonBuilder, type AddonInterface } from 'stremio-addon-sdk'
 import { recordEvent } from '../db/events'
+import { getCustomCatalog } from '../db/catalogs'
 import { getMetaMarkRecord } from '../db/library'
 import { getProgress, upsertProgress } from '../db/progress'
 import { findPrimaryTrackingIdByRawToken } from '../db/tokens'
@@ -7,7 +8,7 @@ import type { Deps } from '../deps'
 import { applyLibraryEvent, type LibraryEvent } from '../domain/library'
 import { applyPlayerEvent, parseVideoId, type MediaType, type ProgressRow } from '../domain/progress'
 import { enrichInBackground } from '../metadata/service'
-import { buildCatalogResponse, buildWatchlistCatalogResponse } from './catalog'
+import { buildCatalogResponse, buildCustomCatalogResponse, buildWatchlistCatalogResponse } from './catalog'
 import { withSuppressedManifestWarnings } from './linterFilter'
 import { manifest } from './manifest'
 
@@ -47,8 +48,18 @@ export function createAddonInterface(deps: Deps): AddonInterface {
 
   builder.defineCatalogHandler(async (args) => {
     const type = args.type
-    if ((type !== 'movie' && type !== 'series') ||
-        (!continueCatalogIds.has(args.id) && !watchlistCatalogIds.has(args.id))) {
+    if (type !== 'movie' && type !== 'series') return { metas: [] }
+
+    const customMatch = /^traktio-custom-(\d+)$/.exec(args.id)
+    if (customMatch) {
+      const tokenId = getRequestTokenId(deps, args.config)
+      if (tokenId === null) return { metas: [] }
+      const catalog = getCustomCatalog(deps.db, Number(customMatch[1]))
+      if (!catalog || catalog.tokenId !== tokenId || catalog.type !== type) return { metas: [] }
+      return buildCustomCatalogResponse(deps, catalog)
+    }
+
+    if (!continueCatalogIds.has(args.id) && !watchlistCatalogIds.has(args.id)) {
       return { metas: [] }
     }
     const tokenId = getRequestTokenId(deps, args.config)

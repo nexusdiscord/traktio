@@ -259,6 +259,24 @@ export interface TitleTrailer {
   type: string
 }
 
+export interface CustomCatalog {
+  id: number
+  tokenId: number
+  name: string
+  type: 'movie' | 'series'
+  createdAt: string
+  updatedAt: string
+  itemCount: number
+}
+
+export interface CustomCatalogItem {
+  metaId: string
+  name: string
+  poster: string | null
+  releaseInfo: string | null
+  type: 'movie' | 'series'
+}
+
 export interface SearchPersonResult {  kind: 'person'
   tmdbId: number
   name: string
@@ -436,6 +454,31 @@ export const api = {
     }),
   dismissContinue: (metaId: string) =>
     jsonRequest<{ dismissed: boolean }>(`/api/history/continue/${encodeURIComponent(metaId)}`, {
+      method: 'DELETE',
+    }),
+  getCatalogs: (type?: 'movie' | 'series') =>
+    jsonRequest<{ catalogs: CustomCatalog[] }>(`/api/catalogs${type ? `?type=${type}` : ''}`),
+  createCatalog: (name: string, type: 'movie' | 'series') =>
+    jsonRequest<{ catalog: CustomCatalog }>('/api/catalogs', {
+      method: 'POST',
+      body: JSON.stringify({ name, type }),
+    }),
+  renameCatalog: (id: number, name: string) =>
+    jsonRequest<{ catalog: CustomCatalog }>(`/api/catalogs/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
+  deleteCatalog: (id: number) =>
+    jsonRequest<{ deleted: boolean }>(`/api/catalogs/${id}`, { method: 'DELETE' }),
+  getCatalogItems: (id: number) =>
+    jsonRequest<{ items: CustomCatalogItem[] }>(`/api/catalogs/${id}/items`),
+  addCatalogItem: (id: number, metaId: string) =>
+    jsonRequest<{ added: boolean }>(`/api/catalogs/${id}/items`, {
+      method: 'POST',
+      body: JSON.stringify({ metaId }),
+    }),
+  removeCatalogItem: (id: number, metaId: string) =>
+    jsonRequest<{ removed: boolean }>(`/api/catalogs/${id}/items/${encodeURIComponent(metaId)}`, {
       method: 'DELETE',
     }),
   getPerson: (id: number) =>

@@ -1,0 +1,127 @@
+import type { Database } from 'bun:sqlite'
+
+export type CatalogType = 'movie' | 'series'
+
+export interface CustomCatalogRecord {
+  id: number
+  tokenId: number
+  name: string
+  type: CatalogType
+  createdAt: string
+  updatedAt: string
+  itemCount: number
+}
+
+export interface CustomCatalogItemRecord {
+  metaId: string
+  position: number
+  addedAt: string
+}
+
+interface CatalogRow {
+  id: number
+  token_id: number
+  name: string
+  type: CatalogType
+  created_at: string
+  updated_at: string
+  item_count: number
+}
+
+function toRecord(row: CatalogRow): CustomCatalogRecord {
+  return {
+    id: row.id,
+    tokenId: row.token_id,
+    name: row.name,
+    type: row.type,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    itemCount: row.item_count,
+  }
+}
+
+const SELECT_CATALOG = `
+  SELECT c.id, c.token_id, c.name, c.type, c.created_at, c.updated_at,
+    COUNT(i.meta_id) AS item_count
+  FROM custom_catalogs c
+  LEFT JOIN custom_catalog_items i ON i.catalog_id = c.id
+`
+
+export function listCustomCatalogs(db: Database, tokenId: number, type?: CatalogType): CustomCatalogRecord[] {
+  const rows = db.query(`
+    ${SELECT_CATALOG}
+    WHERE c.token_id = ? AND (? IS NULL OR c.type = ?)
+    GROUP BY c.id
+    ORDER BY c.created_at ASC, c.id ASC
+  `).all(tokenId, type ?? null, type ?? null) as CatalogRow[]
+  return rows.map(toRecord)
+}
+
+export function getCustomCatalog(db: Database, id: number): CustomCatalogRecord | null {
+  const row = db.query(`
+    ${SELECT_CATALOG}
+    WHERE c.id = ?
+    GROUP BY c.id
+  `).get(id) as CatalogRow | undefined
+  return row ? toRecord(row) : null
+}
+
+export function createCustomCatalog(
+  db: Database,
+  tokenId: number,
+  name: string,
+  type: CatalogType,
+  now: string,
+): CustomCatalogRecord {
+  const info = db.query(`
+    INSERT INTO custom_catalogs (token_id, name, type, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(tokenId, name, type, now, now)
+  return getCustomCatalog(db, Number(info.lastInsertRowid))!
+}
+
+export function renameCustomCatalog(
+  db: Database,
+  tokenId: number,
+  id: number,
+  name: string,
+  now: string,
+): boolean {
+  return db.query('UPDATE custom_catalogs SET name = ?, updated_at = ? WHERE id = ? AND token_id = ?')
+    .run(name, now, id, tokenId).changes > 0
+}
+
+export function deleteCustomCatalog(db: Database, tokenId: number, id: number): boolean {
+  return db.query('DELETE FROM custom_catalogs WHERE id = ? AND token_id = ?')
+    .run(id, tokenId).changes > 0
+}
+
+export function addCatalogItem(
+  db: Database,
+  catalogId: number,
+  metaId: string,
+  now: string,
+): void {
+  const row = db.query(
+    'SELECT COALESCE(MAX(position), -1) AS max FROM custom_catalog_items WHERE catalog_id = ?',
+  ).get(catalogId) as { max: number }
+  db.query(`
+    INSERT INTO custom_catalog_items (catalog_id, meta_id, position, added_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(catalog_id, meta_id) DO NOTHING
+  `).run(catalogId, metaId, row.max + 1, now)
+}
+
+export function removeCatalogItem(db: Database, catalogId: number, metaId: string): boolean {
+  return db.query('DELETE FROM custom_catalog_items WHERE catalog_id = ? AND meta_id = ?')
+    .run(catalogId, metaId).changes > 0
+}
+
+export function listCatalogItems(db: Database, catalogId: number): CustomCatalogItemRecord[] {
+  const rows = db.query(`
+    SELECT meta_id, position, added_at FROM custom_catalog_items
+    WHERE catalog_id = ?
+    ORDER BY position ASC, added_at ASC
+  `).all(catalogId) as Array<{ meta_id: string; position: number; added_at: string }>
+  return rows.map((row) => ({ metaId: row.meta_id, position: row.position, addedAt: row.added_at }))
+}

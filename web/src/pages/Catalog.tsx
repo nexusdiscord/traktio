@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { api, PasswordRequiredError, type WatchlistItem } from '../api'
 import { MainNav } from '../components/MainNav'
 import { LoadingState } from '../components/LoadingState'
+import { CustomCatalogs } from '../components/CustomCatalogs'
 import { WatchlistCard } from '../components/WatchlistCard'
 
 interface CatalogProps {
@@ -85,6 +86,10 @@ export function CatalogView({
           </div>
         )}
       </section>
+
+      <CustomCatalogs
+        onOpenTitle={(type, id) => onNavigate?.(`/title/${type}/${encodeURIComponent(id)}`)}
+      />
 
       <footer className="site-footer">
         <span>traktio <span className="muted">·</span> watchlist catalog</span>

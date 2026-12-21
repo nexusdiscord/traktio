@@ -3,6 +3,7 @@ import { manifest } from '../../src/addon/manifest'
 import { upsertProgress } from '../../src/db/progress'
 import { addToWatchlist } from '../../src/db/watchlist'
 import { upsertItem } from '../../src/db/items'
+import { addCatalogItem, createCustomCatalog } from '../../src/db/catalogs'
 import type { Deps } from '../../src/deps'
 import type { CachedMeta } from '../../src/metadata/types'
 import { createTestContext } from '../helpers/context'
@@ -284,5 +285,45 @@ describe('Traktio catalog handler', () => {
     ) as { metas: Array<{ id: string }> }
 
     expect(result.metas.map((item) => item.id)).toEqual(['tt-movie'])
+  })
+})
+
+describe('Traktio custom catalog handler', () => {
+  let cleanup: (() => void) | undefined
+
+  afterEach(() => cleanup?.())
+
+  it('mengembalikan item catalog buatan user', async () => {
+    const ctx = await createTestContext()
+    cleanup = () => ctx.db.close()
+    const { token, tokenId } = ctx.newToken()
+    upsertItem(ctx.db, cached)
+    const catalog = createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
+    addCatalogItem(ctx.db, catalog.id, 'tt1', '2026-12-01T00:00:00.000Z')
+
+    const res = await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}`, {}, { token })
+
+    expect(res).toEqual({
+      metas: [{
+        id: 'tt1',
+        type: 'movie',
+        name: 'Example Movie',
+        poster: 'https://img/poster.jpg',
+        releaseInfo: '2020',
+      }],
+    })
+  })
+
+  it('tidak membocorkan catalog milik token lain atau tipe lain', async () => {
+    const ctx = await createTestContext()
+    cleanup = () => ctx.db.close()
+    const { token } = ctx.newToken()
+    const other = ctx.newToken()
+    const catalog = createCustomCatalog(ctx.db, other.tokenId, 'Theirs', 'movie', '2026-12-01T00:00:00.000Z')
+
+    expect(await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}`, {}, { token }))
+      .toEqual({ metas: [] })
+    expect(await ctx.addon.get('catalog', 'series', `traktio-custom-${catalog.id}`, {}, { token: other.token }))
+      .toEqual({ metas: [] })
   })
 })
