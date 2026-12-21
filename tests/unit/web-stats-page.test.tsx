@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { WatchStats } from '../../web/src/api'
-import { StatsView } from '../../web/src/pages/Stats'
+import {
+  DEFAULT_STATS_CARD_ORDER,
+  normalizeStatsCardOrder,
+  reorderStatsCardOrder,
+  StatsView,
+  type StatsCardId,
+} from '../../web/src/pages/Stats'
 
 const stats: WatchStats = {
   period: 'all',
@@ -125,7 +131,7 @@ describe('StatsView', () => {
     expect(html).toContain('Top directors')
     expect(html).toContain('Director A')
     expect(html).toContain('Activity by weekday')
-    expect(html).toContain('<div class="stats-grid"><article class="stats-card weekday-activity-card">')
+    expect(html).toContain('<div class="stats-grid"><article class="stats-card weekday-activity-card" data-stats-card="weekday" draggable="true">')
     expect(html).toContain('10 watched · All time')
     expect(html).toContain('title="Tuesday: 4 watched"')
     expect(html).toContain('style="height:100%"')
@@ -171,6 +177,58 @@ describe('StatsView', () => {
     expect(html.match(/style="height:0%"/g)).toHaveLength(7)
     expect(html).toContain('0 watched · All time')
     expect(html).not.toContain('NaN')
+  })
+
+  it('normalizes stored card order for drag and drop', () => {
+    expect(DEFAULT_STATS_CARD_ORDER).toEqual([
+      'weekday',
+      'watchTime',
+      'titles',
+      'genres',
+      'decades',
+      'ratings',
+      'activity',
+      'completion',
+      'actors',
+      'directors',
+    ])
+    expect(normalizeStatsCardOrder(null)).toEqual(DEFAULT_STATS_CARD_ORDER)
+    expect(normalizeStatsCardOrder('bad')).toEqual(DEFAULT_STATS_CARD_ORDER)
+    expect(normalizeStatsCardOrder({ order: ['ratings'] })).toEqual(DEFAULT_STATS_CARD_ORDER)
+    expect(normalizeStatsCardOrder(['ratings', 'unknown', 'ratings', 42, 'activity'])).toEqual([
+      'ratings',
+      'activity',
+      ...DEFAULT_STATS_CARD_ORDER.filter((id) => id !== 'ratings' && id !== 'activity'),
+    ])
+  })
+
+  it('reorders cards by moving the dragged card before the target', () => {
+    const order: StatsCardId[] = ['weekday', 'watchTime', 'titles']
+
+    expect(reorderStatsCardOrder(order, 'titles', 'weekday')).toEqual([
+      'titles',
+      'weekday',
+      'watchTime',
+    ])
+    expect(reorderStatsCardOrder(order, 'weekday', 'titles')).toEqual([
+      'watchTime',
+      'weekday',
+      'titles',
+    ])
+    expect(reorderStatsCardOrder(order, 'weekday', 'weekday')).toEqual(order)
+    expect(reorderStatsCardOrder(order, 'weekday', 'missing' as never)).toEqual(order)
+  })
+
+  it('renders every stats card draggable with a grip in the default order', () => {
+    const html = render()
+    const renderedOrder = Array.from(
+      html.matchAll(/data-stats-card="([^"]+)"/g),
+      (match) => match[1],
+    )
+
+    expect(renderedOrder).toEqual(DEFAULT_STATS_CARD_ORDER)
+    expect(html.match(/draggable="true"/g)).toHaveLength(10)
+    expect(html.match(/class="stats-drag-handle"/g)).toHaveLength(10)
   })
 
   it('marks the selected period button', () => {

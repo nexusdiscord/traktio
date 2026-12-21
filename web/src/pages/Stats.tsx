@@ -1,4 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import {
   api,
   PasswordRequiredError,
@@ -72,14 +78,90 @@ function barWidth(count: number, max: number): string {
   return `${Math.max(4, Math.round((count / Math.max(1, max)) * 100))}%`
 }
 
-function WeekdayActivityCard({ stats }: { stats: WatchStats }) {
+export type StatsCardId =
+  | 'weekday'
+  | 'watchTime'
+  | 'titles'
+  | 'genres'
+  | 'decades'
+  | 'ratings'
+  | 'activity'
+  | 'completion'
+  | 'actors'
+  | 'directors'
+
+export const DEFAULT_STATS_CARD_ORDER: StatsCardId[] = [
+  'weekday',
+  'watchTime',
+  'titles',
+  'genres',
+  'decades',
+  'ratings',
+  'activity',
+  'completion',
+  'actors',
+  'directors',
+]
+
+const STATS_CARD_ORDER_KEY = 'traktio.stats.cardOrder'
+
+function isStatsCardId(value: unknown): value is StatsCardId {
+  return typeof value === 'string' && (DEFAULT_STATS_CARD_ORDER as string[]).includes(value)
+}
+
+export function normalizeStatsCardOrder(value: unknown): StatsCardId[] {
+  const valid: StatsCardId[] = []
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      if (isStatsCardId(entry) && !valid.includes(entry)) valid.push(entry)
+    }
+  }
+  for (const id of DEFAULT_STATS_CARD_ORDER) {
+    if (!valid.includes(id)) valid.push(id)
+  }
+  return valid
+}
+
+export function reorderStatsCardOrder(
+  order: StatsCardId[],
+  draggedId: StatsCardId,
+  targetId: StatsCardId,
+): StatsCardId[] {
+  if (draggedId === targetId) return order
+  if (!order.includes(draggedId) || !order.includes(targetId)) return order
+  const next = order.filter((id) => id !== draggedId)
+  next.splice(next.indexOf(targetId), 0, draggedId)
+  return next
+}
+
+function readStoredCardOrder(): StatsCardId[] {
+  if (typeof window === 'undefined') return [...DEFAULT_STATS_CARD_ORDER]
+  try {
+    const raw = window.localStorage.getItem(STATS_CARD_ORDER_KEY)
+    if (!raw) return [...DEFAULT_STATS_CARD_ORDER]
+    return normalizeStatsCardOrder(JSON.parse(raw))
+  } catch {
+    return [...DEFAULT_STATS_CARD_ORDER]
+  }
+}
+
+function storeCardOrder(order: StatsCardId[]) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(STATS_CARD_ORDER_KEY, JSON.stringify(order))
+  } catch {
+    // Ignore storage failures (private mode, quota, disabled storage).
+  }
+}
+
+function WeekdayActivityContent({ stats }: { stats: WatchStats }) {
   const weekdays = stats.weekdayActivity
   const maxWeekday = Math.max(1, ...weekdays.map((day) => day.count))
   const weekdayTotal = weekdays.reduce((sum, day) => sum + day.count, 0)
   const context = PERIOD_CONTEXT[stats.period]
 
   return (
-    <article className="stats-card weekday-activity-card">
+    <>
       <span className="card-kicker">WEEKLY</span>
       <div className="weekday-activity-heading">
         <h2 className="stats-card-title">Activity by weekday</h2>
@@ -103,11 +185,60 @@ function WeekdayActivityCard({ stats }: { stats: WatchStats }) {
           </div>
         ))}
       </div>
+    </>
+  )
+}
+
+interface StatsCardProps {
+  id: StatsCardId
+  className?: string
+  dragging: boolean
+  dragOver: boolean
+  onDragStart: (event: DragEvent<HTMLElement>, id: StatsCardId) => void
+  onDragEnd: () => void
+  onDragOver: (event: DragEvent<HTMLElement>, id: StatsCardId) => void
+  onDrop: (event: DragEvent<HTMLElement>, id: StatsCardId) => void
+  children: ReactNode
+}
+
+function StatsCard({
+  id,
+  className = '',
+  dragging,
+  dragOver,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+  children,
+}: StatsCardProps) {
+  const classes = [
+    'stats-card',
+    className,
+    dragging ? 'is-dragging' : '',
+    dragOver ? 'is-drag-over' : '',
+  ].filter(Boolean).join(' ')
+
+  return (
+    <article
+      className={classes}
+      data-stats-card={id}
+      draggable="true"
+      onDragStart={(event) => onDragStart(event, id)}
+      onDragEnd={onDragEnd}
+      onDragOver={(event) => onDragOver(event, id)}
+      onDrop={(event) => onDrop(event, id)}
+    >
+      <span className="stats-drag-handle" aria-hidden="true">⠿</span>
+      {children}
     </article>
   )
 }
 
 function StatsCards({ stats }: { stats: WatchStats }) {
+  const [order, setOrder] = useState<StatsCardId[]>(readStoredCardOrder)
+  const [draggingId, setDraggingId] = useState<StatsCardId | null>(null)
+  const [dragOverId, setDragOverId] = useState<StatsCardId | null>(null)
   const maxGenre = Math.max(1, ...stats.topGenres.map((genre) => genre.count))
   const maxDecade = Math.max(1, ...stats.decades.map((decade) => decade.count))
   const maxActor = Math.max(1, ...stats.topActors.map((actor) => actor.count))
@@ -116,226 +247,312 @@ function StatsCards({ stats }: { stats: WatchStats }) {
     ? Math.round((stats.totals.movies / stats.totals.titles) * 100)
     : 0
 
+  const cardContents: Record<StatsCardId, { className?: string; content: ReactNode }> = {
+    weekday: {
+      className: 'weekday-activity-card',
+      content: <WeekdayActivityContent stats={stats} />,
+    },
+    watchTime: {
+      content: (
+        <>
+          <span className="card-kicker">ESTIMATED</span>
+          <h2 className="stats-card-title">Total watch time</h2>
+          <p className="stats-big">{formatWatchTime(stats.watchTime.minutes)}</p>
+          <p className="stats-sub">
+            {stats.watchTime.knownTitles} of {stats.totals.titles} titles had a known runtime
+            {stats.watchTime.estimatedTitles > 0
+              ? ` · ${stats.watchTime.estimatedTitles} estimated from metadata`
+              : ''}
+          </p>
+        </>
+      ),
+    },
+    titles: {
+      content: (
+        <>
+          <span className="card-kicker">COUNTS</span>
+          <h2 className="stats-card-title">Titles watched</h2>
+          <p className="stats-big">{stats.totals.titles}</p>
+          <dl className="stats-facts">
+            <div><dt>Movies</dt><dd>{stats.totals.movies}</dd></div>
+            <div><dt>Series</dt><dd>{stats.totals.series}</dd></div>
+            <div><dt>Episodes</dt><dd>{stats.totals.episodes}</dd></div>
+            <div><dt>In progress</dt><dd>{stats.totals.inProgress}</dd></div>
+          </dl>
+          <div className="stats-split">
+            <div className="stats-split-bar" aria-hidden="true">
+              <span className="stats-split-movie" style={{ width: `${movieShare}%` }} />
+            </div>
+            <p className="stats-sub">Movie vs series</p>
+          </div>
+        </>
+      ),
+    },
+    genres: {
+      content: (
+        <>
+          <span className="card-kicker">TASTE</span>
+          <h2 className="stats-card-title">Top genres</h2>
+          {stats.topGenres.length === 0 ? (
+            <p className="stats-empty">No genre data yet.</p>
+          ) : (
+            <ul className="stats-bar-list">
+              {stats.topGenres.map((genre) => (
+                <li className="stats-bar-row" key={genre.name}>
+                  <div className="stats-bar-label">
+                    <span>{genre.name}</span>
+                    <span className="stats-bar-value">{genre.count} · {genre.share}%</span>
+                  </div>
+                  <div className="stats-bar-track">
+                    <span className="stats-bar-fill" style={{ width: barWidth(genre.count, maxGenre) }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ),
+    },
+    decades: {
+      content: (
+        <>
+          <span className="card-kicker">ERA</span>
+          <h2 className="stats-card-title">Release decades</h2>
+          {stats.decades.length === 0 ? (
+            <p className="stats-empty">No release years yet.</p>
+          ) : (
+            <ul className="stats-bar-list">
+              {stats.decades.map((entry) => (
+                <li className="stats-bar-row" key={entry.decade}>
+                  <div className="stats-bar-label">
+                    <span>{entry.decade}</span>
+                    <span className="stats-bar-value">{entry.count}</span>
+                  </div>
+                  <div className="stats-bar-track">
+                    <span className="stats-bar-fill" style={{ width: barWidth(entry.count, maxDecade) }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <dl className="stats-years">
+            <div><dt>Oldest</dt><dd>{formatYear(stats.releaseYears.oldest)}</dd></div>
+            <div><dt>Newest</dt><dd>{formatYear(stats.releaseYears.newest)}</dd></div>
+            <div><dt>Average</dt><dd>{formatYear(stats.releaseYears.average)}</dd></div>
+          </dl>
+        </>
+      ),
+    },
+    ratings: {
+      content: (
+        <>
+          <span className="card-kicker">TMDB</span>
+          <h2 className="stats-card-title">Ratings</h2>
+          <p className="stats-big">{formatRating(stats.ratings.average)}</p>
+          <p className="stats-sub">{stats.ratings.ratedCount} rated titles</p>
+          {stats.ratings.top.length > 0 && (
+            <ol className="stats-list">
+              {stats.ratings.top.map((entry) => (
+                <li key={`${entry.type}:${entry.metaId}`}>
+                  <span className="stats-list-name">
+                    {entry.name}{entry.year !== null ? ` (${entry.year})` : ''}
+                  </span>
+                  <strong className="stats-list-value">{entry.rating.toFixed(1)}</strong>
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
+      ),
+    },
+    activity: {
+      content: (
+        <>
+          <span className="card-kicker">HABITS</span>
+          <h2 className="stats-card-title">Activity</h2>
+          <dl className="stats-facts">
+            <div><dt>Current streak</dt><dd>{formatDays(stats.activity.currentStreak)}</dd></div>
+            <div><dt>Longest streak</dt><dd>{formatDays(stats.activity.longestStreak)}</dd></div>
+            <div>
+              <dt>Busiest month</dt>
+              <dd>
+                {stats.activity.busiestMonth
+                  ? `${stats.activity.busiestMonth.month} · ${stats.activity.busiestMonth.count}`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Most watched month</dt>
+              <dd>
+                {stats.activity.mostWatchedMonth
+                  ? `${stats.activity.mostWatchedMonth.month} · ${stats.activity.mostWatchedMonth.count}`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Busiest weekday</dt>
+              <dd>
+                {stats.activity.busiestWeekday
+                  ? `${stats.activity.busiestWeekday.weekday} · ${stats.activity.busiestWeekday.count}`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Busiest date</dt>
+              <dd>
+                {stats.activity.busiestDate
+                  ? `${stats.activity.busiestDate.date} · ${stats.activity.busiestDate.count}`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Busiest year</dt>
+              <dd>
+                {stats.activity.busiestYear
+                  ? `${stats.activity.busiestYear.year} · ${stats.activity.busiestYear.count}`
+                  : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt>Busiest hour (UTC)</dt>
+              <dd>
+                {stats.activity.busiestHour
+                  ? `${formatHour(stats.activity.busiestHour.hour)} · ${stats.activity.busiestHour.count}`
+                  : '—'}
+              </dd>
+            </div>
+            <div><dt>This month</dt><dd>{stats.activity.thisMonth}</dd></div>
+          </dl>
+        </>
+      ),
+    },
+    completion: {
+      content: (
+        <>
+          <span className="card-kicker">PROGRESS</span>
+          <h2 className="stats-card-title">Completion</h2>
+          <p className="stats-big">
+            {stats.completion.rate === null ? '—' : `${stats.completion.rate}%`}
+          </p>
+          <p className="stats-sub">Completed vs in progress</p>
+          <dl className="stats-facts">
+            <div><dt>Completed</dt><dd>{stats.completion.completed}</dd></div>
+            <div><dt>In progress</dt><dd>{stats.completion.inProgress}</dd></div>
+            <div><dt>Watchlist</dt><dd>{stats.completion.watchlist}</dd></div>
+            <div><dt>Catalogs</dt><dd>{stats.completion.catalogs}</dd></div>
+          </dl>
+        </>
+      ),
+    },
+    actors: {
+      content: (
+        <>
+          <span className="card-kicker">PEOPLE</span>
+          <h2 className="stats-card-title">Top actors</h2>
+          {stats.topActors.length === 0 ? (
+            <p className="stats-empty">No cast data yet.</p>
+          ) : (
+            <ul className="stats-bar-list">
+              {stats.topActors.map((actor) => (
+                <li className="stats-bar-row" key={actor.name}>
+                  <div className="stats-bar-label">
+                    <span>{actor.name}</span>
+                    <span className="stats-bar-value">{actor.count}</span>
+                  </div>
+                  <div className="stats-bar-track">
+                    <span className="stats-bar-fill" style={{ width: barWidth(actor.count, maxActor) }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ),
+    },
+    directors: {
+      content: (
+        <>
+          <span className="card-kicker">PEOPLE</span>
+          <h2 className="stats-card-title">Top directors</h2>
+          {stats.topDirectors.length === 0 ? (
+            <p className="stats-empty">No director data yet.</p>
+          ) : (
+            <ul className="stats-bar-list">
+              {stats.topDirectors.map((director) => (
+                <li className="stats-bar-row" key={director.name}>
+                  <div className="stats-bar-label">
+                    <span>{director.name}</span>
+                    <span className="stats-bar-value">{director.count}</span>
+                  </div>
+                  <div className="stats-bar-track">
+                    <span
+                      className="stats-bar-fill"
+                      style={{ width: barWidth(director.count, maxDirector) }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ),
+    },
+  }
+
+  function handleDragStart(event: DragEvent<HTMLElement>, id: StatsCardId) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', id)
+    setDraggingId(id)
+    setDragOverId(null)
+  }
+
+  function handleDragEnd() {
+    setDraggingId(null)
+    setDragOverId(null)
+  }
+
+  function handleDragOver(event: DragEvent<HTMLElement>, id: StatsCardId) {
+    if (draggingId === null) return
+    event.preventDefault()
+    if (draggingId === id) {
+      if (dragOverId !== null) setDragOverId(null)
+      return
+    }
+    event.dataTransfer.dropEffect = 'move'
+    if (dragOverId !== id) setDragOverId(id)
+  }
+
+  function handleDrop(event: DragEvent<HTMLElement>, targetId: StatsCardId) {
+    event.preventDefault()
+    const raw = event.dataTransfer.getData('text/plain')
+    const draggedId = raw === ''
+      ? draggingId
+      : isStatsCardId(raw) ? raw : null
+    setDraggingId(null)
+    setDragOverId(null)
+    if (!draggedId || draggedId === targetId) return
+    const next = reorderStatsCardOrder(normalizeStatsCardOrder(order), draggedId, targetId)
+    setOrder(next)
+    storeCardOrder(next)
+  }
+
   return (
     <div className="stats-grid">
-      <WeekdayActivityCard stats={stats} />
-      <article className="stats-card">
-        <span className="card-kicker">ESTIMATED</span>
-        <h2 className="stats-card-title">Total watch time</h2>
-        <p className="stats-big">{formatWatchTime(stats.watchTime.minutes)}</p>
-        <p className="stats-sub">
-          {stats.watchTime.knownTitles} of {stats.totals.titles} titles had a known runtime
-          {stats.watchTime.estimatedTitles > 0
-            ? ` · ${stats.watchTime.estimatedTitles} estimated from metadata`
-            : ''}
-        </p>
-      </article>
-
-      <article className="stats-card">
-        <span className="card-kicker">COUNTS</span>
-        <h2 className="stats-card-title">Titles watched</h2>
-        <p className="stats-big">{stats.totals.titles}</p>
-        <dl className="stats-facts">
-          <div><dt>Movies</dt><dd>{stats.totals.movies}</dd></div>
-          <div><dt>Series</dt><dd>{stats.totals.series}</dd></div>
-          <div><dt>Episodes</dt><dd>{stats.totals.episodes}</dd></div>
-          <div><dt>In progress</dt><dd>{stats.totals.inProgress}</dd></div>
-        </dl>
-        <div className="stats-split">
-          <div className="stats-split-bar" aria-hidden="true">
-            <span className="stats-split-movie" style={{ width: `${movieShare}%` }} />
-          </div>
-          <p className="stats-sub">Movie vs series</p>
-        </div>
-      </article>
-
-      <article className="stats-card">
-        <span className="card-kicker">TASTE</span>
-        <h2 className="stats-card-title">Top genres</h2>
-        {stats.topGenres.length === 0 ? (
-          <p className="stats-empty">No genre data yet.</p>
-        ) : (
-          <ul className="stats-bar-list">
-            {stats.topGenres.map((genre) => (
-              <li className="stats-bar-row" key={genre.name}>
-                <div className="stats-bar-label">
-                  <span>{genre.name}</span>
-                  <span className="stats-bar-value">{genre.count} · {genre.share}%</span>
-                </div>
-                <div className="stats-bar-track">
-                  <span className="stats-bar-fill" style={{ width: barWidth(genre.count, maxGenre) }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </article>
-
-      <article className="stats-card">
-        <span className="card-kicker">ERA</span>
-        <h2 className="stats-card-title">Release decades</h2>
-        {stats.decades.length === 0 ? (
-          <p className="stats-empty">No release years yet.</p>
-        ) : (
-          <ul className="stats-bar-list">
-            {stats.decades.map((entry) => (
-              <li className="stats-bar-row" key={entry.decade}>
-                <div className="stats-bar-label">
-                  <span>{entry.decade}</span>
-                  <span className="stats-bar-value">{entry.count}</span>
-                </div>
-                <div className="stats-bar-track">
-                  <span className="stats-bar-fill" style={{ width: barWidth(entry.count, maxDecade) }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <dl className="stats-years">
-          <div><dt>Oldest</dt><dd>{formatYear(stats.releaseYears.oldest)}</dd></div>
-          <div><dt>Newest</dt><dd>{formatYear(stats.releaseYears.newest)}</dd></div>
-          <div><dt>Average</dt><dd>{formatYear(stats.releaseYears.average)}</dd></div>
-        </dl>
-      </article>
-
-      <article className="stats-card">
-        <span className="card-kicker">TMDB</span>
-        <h2 className="stats-card-title">Ratings</h2>
-        <p className="stats-big">{formatRating(stats.ratings.average)}</p>
-        <p className="stats-sub">{stats.ratings.ratedCount} rated titles</p>
-        {stats.ratings.top.length > 0 && (
-          <ol className="stats-list">
-            {stats.ratings.top.map((entry) => (
-              <li key={`${entry.type}:${entry.metaId}`}>
-                <span className="stats-list-name">
-                  {entry.name}{entry.year !== null ? ` (${entry.year})` : ''}
-                </span>
-                <strong className="stats-list-value">{entry.rating.toFixed(1)}</strong>
-              </li>
-            ))}
-          </ol>
-        )}
-      </article>
-
-      <article className="stats-card">
-        <span className="card-kicker">HABITS</span>
-        <h2 className="stats-card-title">Activity</h2>
-        <dl className="stats-facts">
-          <div><dt>Current streak</dt><dd>{formatDays(stats.activity.currentStreak)}</dd></div>
-          <div><dt>Longest streak</dt><dd>{formatDays(stats.activity.longestStreak)}</dd></div>
-          <div>
-            <dt>Busiest month</dt>
-            <dd>
-              {stats.activity.busiestMonth
-                ? `${stats.activity.busiestMonth.month} · ${stats.activity.busiestMonth.count}`
-                : '—'}
-            </dd>
-          </div>
-          <div>
-            <dt>Most watched month</dt>
-            <dd>
-              {stats.activity.mostWatchedMonth
-                ? `${stats.activity.mostWatchedMonth.month} · ${stats.activity.mostWatchedMonth.count}`
-                : '—'}
-            </dd>
-          </div>
-          <div>
-            <dt>Busiest weekday</dt>
-            <dd>
-              {stats.activity.busiestWeekday
-                ? `${stats.activity.busiestWeekday.weekday} · ${stats.activity.busiestWeekday.count}`
-                : '—'}
-            </dd>
-          </div>
-          <div>
-            <dt>Busiest date</dt>
-            <dd>
-              {stats.activity.busiestDate
-                ? `${stats.activity.busiestDate.date} · ${stats.activity.busiestDate.count}`
-                : '—'}
-            </dd>
-          </div>
-          <div>
-            <dt>Busiest year</dt>
-            <dd>
-              {stats.activity.busiestYear
-                ? `${stats.activity.busiestYear.year} · ${stats.activity.busiestYear.count}`
-                : '—'}
-            </dd>
-          </div>
-          <div>
-            <dt>Busiest hour (UTC)</dt>
-            <dd>
-              {stats.activity.busiestHour
-                ? `${formatHour(stats.activity.busiestHour.hour)} · ${stats.activity.busiestHour.count}`
-                : '—'}
-            </dd>
-          </div>
-          <div><dt>This month</dt><dd>{stats.activity.thisMonth}</dd></div>
-        </dl>
-      </article>
-
-      <article className="stats-card">
-        <span className="card-kicker">PROGRESS</span>
-        <h2 className="stats-card-title">Completion</h2>
-        <p className="stats-big">
-          {stats.completion.rate === null ? '—' : `${stats.completion.rate}%`}
-        </p>
-        <p className="stats-sub">Completed vs in progress</p>
-        <dl className="stats-facts">
-          <div><dt>Completed</dt><dd>{stats.completion.completed}</dd></div>
-          <div><dt>In progress</dt><dd>{stats.completion.inProgress}</dd></div>
-          <div><dt>Watchlist</dt><dd>{stats.completion.watchlist}</dd></div>
-          <div><dt>Catalogs</dt><dd>{stats.completion.catalogs}</dd></div>
-        </dl>
-      </article>
-
-      <article className="stats-card">
-        <span className="card-kicker">PEOPLE</span>
-        <h2 className="stats-card-title">Top actors</h2>
-        {stats.topActors.length === 0 ? (
-          <p className="stats-empty">No cast data yet.</p>
-        ) : (
-          <ul className="stats-bar-list">
-            {stats.topActors.map((actor) => (
-              <li className="stats-bar-row" key={actor.name}>
-                <div className="stats-bar-label">
-                  <span>{actor.name}</span>
-                  <span className="stats-bar-value">{actor.count}</span>
-                </div>
-                <div className="stats-bar-track">
-                  <span className="stats-bar-fill" style={{ width: barWidth(actor.count, maxActor) }} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </article>
-
-      <article className="stats-card">
-        <span className="card-kicker">PEOPLE</span>
-        <h2 className="stats-card-title">Top directors</h2>
-        {stats.topDirectors.length === 0 ? (
-          <p className="stats-empty">No director data yet.</p>
-        ) : (
-          <ul className="stats-bar-list">
-            {stats.topDirectors.map((director) => (
-              <li className="stats-bar-row" key={director.name}>
-                <div className="stats-bar-label">
-                  <span>{director.name}</span>
-                  <span className="stats-bar-value">{director.count}</span>
-                </div>
-                <div className="stats-bar-track">
-                  <span
-                    className="stats-bar-fill"
-                    style={{ width: barWidth(director.count, maxDirector) }}
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </article>
+      {order.map((id) => (
+        <StatsCard
+          key={id}
+          id={id}
+          className={cardContents[id].className}
+          dragging={draggingId === id}
+          dragOver={dragOverId === id && draggingId !== id}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onDragOver={handleDragOver}
+          onDrop={handleDrop}
+        >
+          {cardContents[id].content}
+        </StatsCard>
+      ))}
     </div>
   )
 }

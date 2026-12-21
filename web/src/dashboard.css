@@ -699,7 +699,11 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .stats-period-button[aria-pressed="true"] { background: rgba(255, 255, 255, .16); color: #fff; }
 .stats-period-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .stats-grid { column-count: 3; column-gap: 12px; }
-.stats-card { display: grid; gap: 8px; min-width: 0; margin: 0 0 12px; padding: 16px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 6px; background: rgba(255, 255, 255, .025); break-inside: avoid; page-break-inside: avoid; -webkit-column-break-inside: avoid; }
+.stats-card { position: relative; display: grid; gap: 8px; min-width: 0; margin: 0 0 12px; padding: 16px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 6px; background: rgba(255, 255, 255, .025); break-inside: avoid; page-break-inside: avoid; -webkit-column-break-inside: avoid; cursor: grab; transition: border-color .15s ease, opacity .15s ease; }
+.stats-card.is-dragging { opacity: .45; cursor: grabbing; }
+.stats-card.is-drag-over { border-color: rgba(255, 255, 255, .55); }
+.stats-drag-handle { position: absolute; top: 10px; right: 12px; color: #666; font-size: 12px; line-height: 1; cursor: grab; pointer-events: none; user-select: none; }
+.stats-card:hover .stats-drag-handle { color: #aaa; }
 .stats-card-title { margin: 0; color: #ddd; font-size: 12px; font-weight: 600; letter-spacing: .01em; }
 .stats-big { margin: 0; color: #fff; font: 700 clamp(24px, 3vw, 32px) Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: -.8px; line-height: 1.05; }
 .stats-sub { margin: 0; color: #999; font-size: 10px; line-height: 1.45; }
