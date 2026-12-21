@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { ItemCastMember, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
-import { CastMemberCard, DetailArtwork, DirectorList, EpisodeRow, FollowButton, ProductionCompanyCard, SeasonEpisodesPanel, SimilarTitles, TitleDetail, TrailerThumbnails, WatchedButton, WatchlistButton } from '../../web/src/components/EpisodeList'
+import type { ItemCastMember, ItemDetails, ItemPerson, ItemProductionCompany, ItemResponse } from '../../web/src/api'
+import { CastMemberCard, DetailArtwork, DetailFacts, DirectorList, EpisodeRow, FollowButton, ProductionCompanyCard, SeasonEpisodesPanel, SimilarTitles, TitleDetail, TrailerThumbnails, WatchedButton, WatchlistButton } from '../../web/src/components/EpisodeList'
 
 const episode: ItemResponse['episodes'][number] = {
   videoId: 'tt-episode:1:1',
@@ -217,6 +217,46 @@ describe('WatchlistButton', () => {
     )
     expect(busy).toContain('disabled')
     expect(busy).toContain('aria-busy="true"')
+  })
+})
+
+describe('DetailFacts', () => {
+  const details: ItemDetails = {
+    overview: null,
+    genres: ['Drama'],
+    runtime: 120,
+    releaseDate: '2026-03-04',
+    digitalReleaseDate: '2026-11-10',
+    directors: [],
+    cast: [],
+    productionCompanies: [],
+    productionCountries: [],
+  }
+
+  it('shows the digital release date for movies after the release date', () => {
+    const html = renderToStaticMarkup(<DetailFacts type="movie" details={details} />)
+
+    expect(html).toContain('<dt>Digital release</dt><dd>2026-11-10</dd>')
+    expect(html.indexOf('<dt>Released</dt>')).toBeLessThan(html.indexOf('<dt>Digital release</dt>'))
+  })
+
+  it('omits the digital release date for series or when unavailable', () => {
+    expect(renderToStaticMarkup(<DetailFacts type="series" details={details} />)).not.toContain('Digital release')
+
+    const { digitalReleaseDate: _digitalReleaseDate, ...withoutDate } = details
+    expect(renderToStaticMarkup(<DetailFacts type="movie" details={withoutDate} />)).not.toContain('Digital release')
+  })
+
+  it('renders the digital release fact when it is the only fact', () => {
+    const html = renderToStaticMarkup(
+      <DetailFacts
+        type="movie"
+        details={{ ...details, genres: [], runtime: null, releaseDate: null, directors: [] }}
+      />,
+    )
+
+    expect(html).toContain('class="detail-facts"')
+    expect(html).toContain('<dt>Digital release</dt><dd>2026-11-10</dd>')
   })
 })
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type ItemCastMember, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle, type TitleTrailer } from '../api'
+import { api, type ItemCastMember, type ItemDetails, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle, type TitleTrailer } from '../api'
 import { formatAirDate, formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
 import { CreditCard } from './CastDetail'
 import { AddToCatalog } from './CustomCatalogs'
@@ -393,6 +393,66 @@ export function TrailerThumbnails({ trailers }: { trailers: TitleTrailer[] }) {
   )
 }
 
+export function DetailFacts({
+  type,
+  details,
+  onSelectCast,
+  onSelectDirector,
+  onSelectCreator,
+}: {
+  type: 'movie' | 'series'
+  details: ItemDetails
+  onSelectCast?: (tmdbId: number, name: string) => void
+  onSelectDirector?: (tmdbId: number, name: string) => void
+  onSelectCreator?: (tmdbId: number, name: string) => void
+}) {
+  const hasFacts = details.genres.length > 0 ||
+    details.runtime !== null ||
+    details.releaseDate !== null ||
+    details.directors.length > 0 ||
+    (type === 'movie' && Boolean(details.digitalReleaseDate))
+  if (!hasFacts) return null
+  return (
+    <dl className="detail-facts">
+      {details.genres.length > 0 && (
+        <div>
+          <dt>Genres</dt>
+          <dd>{details.genres.join(', ')}</dd>
+        </div>
+      )}
+      {details.runtime !== null && (
+        <div>
+          <dt>Runtime</dt>
+          <dd>{details.runtime} min</dd>
+        </div>
+      )}
+      {details.releaseDate !== null && (
+        <div>
+          <dt>Released</dt>
+          <dd>{details.releaseDate}</dd>
+        </div>
+      )}
+      {type === 'movie' && details.digitalReleaseDate && (
+        <div>
+          <dt>Digital release</dt>
+          <dd>{details.digitalReleaseDate}</dd>
+        </div>
+      )}
+      {details.directors.length > 0 && (
+        <div>
+          <dt>{type === 'series' ? 'Created by' : 'Directed by'}</dt>
+          <dd>
+            <DirectorList
+              directors={details.directors}
+              onSelect={type === 'series' ? onSelectCreator ?? onSelectCast : onSelectDirector ?? onSelectCast}
+            />
+          </dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
 export function TitleDetail({
   type,
   id,
@@ -576,38 +636,14 @@ export function TitleDetail({
               <ScoreList scores={data.item.scores} fallbackRating={data.item.rating} />
               {details?.overview && <p className="detail-overview">{details.overview}</p>}
               <TrailerThumbnails trailers={trailers} />
-              {details && (details.genres.length > 0 || details.runtime !== null || details.releaseDate !== null || details.directors.length > 0) && (
-                <dl className="detail-facts">
-                  {details.genres.length > 0 && (
-                    <div>
-                      <dt>Genres</dt>
-                      <dd>{details.genres.join(', ')}</dd>
-                    </div>
-                  )}
-                  {details.runtime !== null && (
-                    <div>
-                      <dt>Runtime</dt>
-                      <dd>{details.runtime} min</dd>
-                    </div>
-                  )}
-                  {details.releaseDate !== null && (
-                    <div>
-                      <dt>Released</dt>
-                      <dd>{details.releaseDate}</dd>
-                    </div>
-                  )}
-                  {details.directors.length > 0 && (
-                    <div>
-                      <dt>{type === 'series' ? 'Created by' : 'Directed by'}</dt>
-                      <dd>
-                        <DirectorList
-                          directors={details.directors}
-                          onSelect={type === 'series' ? onSelectCreator ?? onSelectCast : onSelectDirector ?? onSelectCast}
-                        />
-                      </dd>
-                    </div>
-                  )}
-                </dl>
+              {details && (
+                <DetailFacts
+                  type={type}
+                  details={details}
+                  onSelectCast={onSelectCast}
+                  onSelectDirector={onSelectDirector}
+                  onSelectCreator={onSelectCreator}
+                />
               )}
             </div>
           </div>
