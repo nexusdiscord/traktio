@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, type CustomCatalog, type CustomCatalogItem } from '../api'
+import { api, type CustomCatalog, type CustomCatalogItem, type WatchlistItem } from '../api'
 import { LoadingState } from './LoadingState'
 import { CatalogManager } from './CatalogManager'
 import { Toast } from './Toast'
@@ -11,13 +11,21 @@ function message(error: unknown, fallback: string): string {
 
 export function CustomCatalogs({
   onOpenTitle,
+  watchlistItems = [],
+  watchlistLoading = false,
+  watchlistRemovingKey = null,
+  onRemoveWatchlist,
 }: {
   onOpenTitle?: (type: 'movie' | 'series', id: string) => void
+  watchlistItems?: WatchlistItem[]
+  watchlistLoading?: boolean
+  watchlistRemovingKey?: string | null
+  onRemoveWatchlist?: (item: WatchlistItem) => void
 }) {
   const [catalogs, setCatalogs] = useState<CustomCatalog[]>([])
-  const [activeId, setActiveId] = useState<number | null>(null)
+  const [activeId, setActiveId] = useState<number | null>(0)
+  const [watchlistPosition, setWatchlistPosition] = useState(0)
   const [items, setItems] = useState<CustomCatalogItem[]>([])
-  const [loading, setLoading] = useState(true)
   const [itemsLoading, setItemsLoading] = useState(false)
   const [error, setError] = useState('')
   const [newName, setNewName] = useState('')
@@ -29,14 +37,30 @@ export function CustomCatalogs({
   const [hideDisabled, setHideDisabled] = useState(false)
   const [importUrl, setImportUrl] = useState('')
 
+  const entries: CustomCatalog[] = [
+    {
+      id: 0,
+      tokenId: 0,
+      name: 'Watchlist',
+      type: 'movie' as const,
+      enabled: true,
+      position: watchlistPosition,
+      createdAt: '',
+      updatedAt: '',
+      itemCount: watchlistItems.length,
+    },
+    ...catalogs,
+  ].sort((a, b) => a.position - b.position || a.id - b.id)
+
   const active = catalogs.find((catalog) => catalog.id === activeId) ?? null
 
   async function reload(selectId?: number) {
     const result = await api.getCatalogs()
     setCatalogs(result.catalogs)
-    setActiveId(selectId ?? (result.catalogs.some((catalog) => catalog.id === activeId)
-      ? activeId
-      : result.catalogs[0]?.id ?? null))
+    setWatchlistPosition(result.watchlistPosition)
+    setActiveId((current) => selectId ?? (current === 0 || result.catalogs.some((catalog) => catalog.id === current)
+      ? current
+      : result.catalogs[0]?.id ?? 0))
   }
 
   useEffect(() => {
@@ -45,15 +69,14 @@ export function CustomCatalogs({
       .then((result) => {
         if (!mounted) return
         setCatalogs(result.catalogs)
-        setActiveId(result.catalogs[0]?.id ?? null)
+        setWatchlistPosition(result.watchlistPosition)
       })
       .catch((err: unknown) => { if (mounted) setError(message(err, 'Unable to load catalogs.')) })
-      .finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
   }, [])
 
   useEffect(() => {
-    if (activeId === null) {
+    if (activeId === null || activeId === 0) {
       setItems([])
       return
     }
@@ -132,7 +155,7 @@ export function CustomCatalogs({
     setError('')
     try {
       await api.deleteCatalog(catalog.id)
-      if (catalog.id === activeId) setActiveId(null)
+      if (catalog.id === activeId) setActiveId(0)
       await reload()
     } catch (err) {
       setError(message(err, 'Unable to delete the catalog.'))
@@ -155,8 +178,8 @@ export function CustomCatalogs({
       const result = await api.bulkCatalogs(selectedIds, action)
       setCatalogs(result.catalogs)
       setSelectedIds([])
-      if (!result.catalogs.some((catalog) => catalog.id === activeId)) {
-        setActiveId(result.catalogs[0]?.id ?? null)
+      if (activeId !== 0 && !result.catalogs.some((catalog) => catalog.id === activeId)) {
+        setActiveId(result.catalogs[0]?.id ?? 0)
       }
     } catch (err) {
       setError(message(err, 'Unable to update the catalogs.'))
@@ -178,14 +201,16 @@ export function CustomCatalogs({
   async function reorder(ids: number[]) {
     setError('')
     try {
-      setCatalogs((await api.reorderCatalogs(ids)).catalogs)
+      const result = await api.reorderCatalogs(ids)
+      setCatalogs(result.catalogs)
+      setWatchlistPosition(result.watchlistPosition)
     } catch (err) {
       setError(message(err, 'Unable to reorder the catalogs.'))
     }
   }
 
   function move(id: number, direction: -1 | 1) {
-    const ids = catalogs.map((catalog) => catalog.id)
+    const ids = entries.map((catalog) => catalog.id)
     const index = ids.indexOf(id)
     const target = index + direction
     if (index < 0 || target < 0 || target >= ids.length) return
@@ -197,7 +222,7 @@ export function CustomCatalogs({
   }
 
   function drop(draggedId: number, targetId: number) {
-    const ids = catalogs.map((catalog) => catalog.id).filter((id) => id !== draggedId)
+    const ids = entries.map((catalog) => catalog.id).filter((id) => id !== draggedId)
     const targetIndex = ids.indexOf(targetId)
     if (targetIndex < 0) return
     ids.splice(targetIndex, 0, draggedId)
@@ -222,18 +247,7 @@ export function CustomCatalogs({
   }
 
   return (
-    <section className="dashboard-section custom-catalogs-section">
-      <div className="section-heading">
-        <div>
-          <span className="card-kicker">YOUR LISTS</span>
-          <h2>Custom catalogs</h2>
-        </div>
-        <span className="section-count">{catalogs.length} lists</span>
-      </div>
-      <p className="catalog-intro">
-        Create your own Stremio catalog, then add titles by IMDb id.
-      </p>
-
+    <div className="catalogs-body">
       <form className="catalog-create-form" onSubmit={createCatalog}>
         <input
           aria-label="New catalog name"
@@ -257,17 +271,10 @@ export function CustomCatalogs({
 
       <Toast message={error} onClose={() => setError('')} />
 
-      {loading ? (
-        <LoadingState label="Loading catalogs." />
-      ) : catalogs.length === 0 ? (
-        <div className="empty-state">
-          <h3>No custom catalogs yet</h3>
-          <p>Create one above, then add titles by IMDb id.</p>
-        </div>
-      ) : (
-        <>
+      <>
           <CatalogManager
-            catalogs={catalogs}
+            catalogs={entries}
+            lockedIds={[0]}
             activeId={activeId}
             selectedIds={selectedIds}
             hideDisabled={hideDisabled}
@@ -282,7 +289,40 @@ export function CustomCatalogs({
             onMove={move}
             onDrop={drop}
           />
-          {active && (
+          {activeId === 0 ? (
+            <div className="catalog-panel">
+              <div className="catalog-panel-head">
+                <h3>Watchlist <small>Built-in · removed when watched</small></h3>
+              </div>
+              {watchlistLoading ? (
+                <LoadingState label="Loading watchlist." />
+              ) : watchlistItems.length === 0 ? (
+                <div className="empty-state">
+                  <span className="empty-icon">?</span>
+                  <h3>Watchlist is empty</h3>
+                  <p>
+                    Open a movie or series detail page and choose Add to watchlist.
+                    Saved titles appear here and in Stremio.
+                  </p>
+                </div>
+              ) : (
+                <div className="watchlist-grid">
+                  {watchlistItems.map((item) => {
+                    const key = `${item.type}:${item.metaId}`
+                    return (
+                      <WatchlistCard
+                        key={key}
+                        item={item}
+                        removing={watchlistRemovingKey === key}
+                        onOpen={onOpenTitle ? () => onOpenTitle(item.type, item.metaId) : undefined}
+                        onRemove={onRemoveWatchlist ? () => onRemoveWatchlist(item) : undefined}
+                      />
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          ) : active && (
             <div className="catalog-panel">
               <div className="catalog-panel-head">
                 <h3>
@@ -363,8 +403,7 @@ export function CustomCatalogs({
             </div>
           )}
         </>
-      )}
-    </section>
+    </div>
   )
 }
 

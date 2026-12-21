@@ -265,6 +265,7 @@ export interface CustomCatalog {
   name: string
   type: 'movie' | 'series'
   enabled: boolean
+  position: number
   createdAt: string
   updatedAt: string
   itemCount: number
@@ -458,7 +459,7 @@ export const api = {
       method: 'DELETE',
     }),
   getCatalogs: (type?: 'movie' | 'series') =>
-    jsonRequest<{ catalogs: CustomCatalog[] }>(`/api/catalogs${type ? `?type=${type}` : ''}`),
+    jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number }>(`/api/catalogs${type ? `?type=${type}` : ''}`),
   createCatalog: (name: string, type: 'movie' | 'series') =>
     jsonRequest<{ catalog: CustomCatalog }>('/api/catalogs', {
       method: 'POST',
@@ -475,7 +476,7 @@ export const api = {
       body: JSON.stringify(patch),
     }),
   reorderCatalogs: (ids: number[]) =>
-    jsonRequest<{ catalogs: CustomCatalog[] }>('/api/catalogs/reorder', {
+    jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number }>('/api/catalogs/reorder', {
       method: 'POST',
       body: JSON.stringify({ ids }),
     }),

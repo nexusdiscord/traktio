@@ -10,6 +10,7 @@ function catalog(id: number, name: string, enabled: boolean, itemCount: number):
     name,
     type: 'movie',
     enabled,
+    position: 0,
     createdAt: '2026-12-21T00:00:00.000Z',
     updatedAt: '2026-12-21T00:00:00.000Z',
     itemCount,
@@ -45,6 +46,19 @@ describe('CatalogManager', () => {
     expect(html).toContain('>Off<')
     expect(html).toContain('aria-label="Select Beta"')
     expect(html).toContain('aria-label="Move Beta up"')
+  })
+
+  it('locks the watchlist row while keeping it sortable', () => {
+    const watchlist = catalog(0, 'Watchlist', true, 4)
+    const html = renderToStaticMarkup(
+      <CatalogManager {...props} catalogs={[watchlist]} lockedIds={[0]} />,
+    )
+
+    expect(html).toContain('Watchlist')
+    expect(html).toContain('Movies &amp; series')
+    expect(html).not.toContain('aria-label="Select Watchlist"')
+    expect(html).not.toContain('aria-pressed')
+    expect(html).toContain('aria-label="Move Watchlist up"')
   })
 
   it('hides disabled catalogs when the filter is on', () => {

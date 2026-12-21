@@ -1,9 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, PasswordRequiredError, type WatchlistItem } from '../api'
 import { MainNav } from '../components/MainNav'
-import { LoadingState } from '../components/LoadingState'
 import { CustomCatalogs } from '../components/CustomCatalogs'
-import { WatchlistCard } from '../components/WatchlistCard'
 
 interface CatalogProps {
   navigate: (path: string) => void
@@ -37,7 +35,6 @@ export function CatalogView({
   error = '',
   removingKey = null,
   onNavigate,
-  onOpen,
   onRemove,
 }: CatalogViewProps) {
   return (
@@ -49,51 +46,27 @@ export function CatalogView({
       <section className="dashboard-section catalog-section">
         <div className="section-heading catalog-heading">
           <div>
-            <span className="card-kicker">STREMIO CATALOG</span>
-            <h1>Catalog</h1>
+            <span className="card-kicker">STREMIO CATALOGS</span>
+            <h1>Catalogs</h1>
           </div>
-          <span className="section-count">{items.length} {items.length === 1 ? 'title' : 'titles'}</span>
+          <span className="section-count">{items.length} watchlist titles</span>
         </div>
         <p className="catalog-intro">
-          Titles saved to your watchlist also appear in the Stremio Watchlist catalog for movies and series.
+          The built-in Watchlist plus your own Stremio catalogs. Drag to reorder what Stremio shows.
         </p>
 
-        {loading ? (
-          <LoadingState label="Loading watchlist." />
-        ) : items.length === 0 ? (
-          <div className="empty-state">
-            <span className="empty-icon">?</span>
-            <h3>Watchlist is empty</h3>
-            <p>
-              Open a movie or series detail page and choose Add to watchlist.
-              Saved titles appear here and in Stremio.
-            </p>
-          </div>
-        ) : (
-          <div className="watchlist-grid">
-            {items.map((item) => {
-              const key = `${item.type}:${item.metaId}`
-              return (
-                <WatchlistCard
-                  key={key}
-                  item={item}
-                  removing={removingKey === key}
-                  onOpen={() => onOpen?.(item)}
-                  onRemove={() => onRemove?.(item)}
-                />
-              )
-            })}
-          </div>
-        )}
+        <CustomCatalogs
+          onOpenTitle={(type, id) => onNavigate?.(`/title/${type}/${encodeURIComponent(id)}`)}
+          watchlistItems={items}
+          watchlistLoading={loading}
+          watchlistRemovingKey={removingKey}
+          onRemoveWatchlist={onRemove}
+        />
       </section>
 
-      <CustomCatalogs
-        onOpenTitle={(type, id) => onNavigate?.(`/title/${type}/${encodeURIComponent(id)}`)}
-      />
-
       <footer className="site-footer">
-        <span>traktio <span className="muted">·</span> watchlist catalog</span>
-        <span>Saved titles appear in the Stremio Watchlist catalog</span>
+        <span>traktio <span className="muted">·</span> catalogs</span>
+        <span>Watchlist and custom Stremio catalogs</span>
       </footer>
     </main>
   )

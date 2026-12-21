@@ -10,6 +10,7 @@ const catalogs: CustomCatalog[] = [
     name: 'Test Picks',
     type: 'movie',
     enabled: true,
+    position: 0,
     createdAt: '2026-12-21T00:00:00.000Z',
     updatedAt: '2026-12-21T00:00:00.000Z',
     itemCount: 3,

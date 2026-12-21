@@ -24,12 +24,14 @@ import {
   getEffectiveTmdbApiKey,
   getMdblistKeyStatus,
   getTmdbKeyStatus,
+  getWatchlistPosition,
   isTraktAutoSyncEnabled,
   removeStoredMdblistApiKey,
   removeStoredTmdbApiKey,
   saveMdblistApiKey,
   saveTmdbApiKey,
   setTraktAutoSyncEnabled,
+  setWatchlistPosition,
 } from '../db/settings'
 import { averageEpisodeRating } from '../metadata/scores'
 import { fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, fetchTitleRecommendationsWithTmdb, fetchTitleTrailersWithTmdb } from '../metadata/tmdb'
@@ -84,7 +86,7 @@ const catalogPatchSchema = z.object({
   enabled: z.boolean().optional(),
 }).strict().refine((value) => value.name !== undefined || value.enabled !== undefined)
 const catalogOrderSchema = z.object({
-  ids: z.array(z.number().int().positive()).min(1).max(200),
+  ids: z.array(z.number().int().min(0)).min(1).max(200),
 }).strict()
 const catalogBulkSchema = z.object({
   ids: z.array(z.number().int().positive()).min(1).max(200),
@@ -478,6 +480,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const type = rawType === 'movie' || rawType === 'series' ? rawType : undefined
     return c.json({
       catalogs: listCustomCatalogs(deps.db, getPrimaryTrackingId(deps.db), type),
+      watchlistPosition: getWatchlistPosition(deps.db),
     })
   })
 
@@ -519,10 +522,16 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const parsed = catalogOrderSchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
     const tokenId = getPrimaryTrackingId(deps.db)
-    if (!reorderCatalogs(deps.db, tokenId, parsed.data.ids)) {
+    const ids = parsed.data.ids
+    if (!reorderCatalogs(deps.db, tokenId, ids)) {
       return c.json({ error: 'not found' }, 404)
     }
-    return c.json({ catalogs: listCustomCatalogs(deps.db, tokenId) })
+    const watchlistIndex = ids.indexOf(0)
+    if (watchlistIndex >= 0) setWatchlistPosition(deps.db, watchlistIndex, deps.clock().toISOString())
+    return c.json({
+      catalogs: listCustomCatalogs(deps.db, tokenId),
+      watchlistPosition: getWatchlistPosition(deps.db),
+    })
   })
 
   router.post('/catalogs/bulk', gate, async (c) => {

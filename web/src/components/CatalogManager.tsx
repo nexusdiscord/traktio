@@ -6,6 +6,7 @@ export interface CatalogManagerProps {
   selectedIds: number[]
   hideDisabled: boolean
   busy?: boolean
+  lockedIds?: number[]
   onToggleSelected: (id: number) => void
   onToggleAll: () => void
   onToggleHideDisabled: () => void
@@ -23,6 +24,7 @@ export function CatalogManager({
   selectedIds,
   hideDisabled,
   busy = false,
+  lockedIds = [],
   onToggleSelected,
   onToggleAll,
   onToggleHideDisabled,
@@ -34,7 +36,8 @@ export function CatalogManager({
   onDrop,
 }: CatalogManagerProps) {
   const visible = hideDisabled ? catalogs.filter((catalog) => catalog.enabled) : catalogs
-  const allSelected = catalogs.length > 0 && selectedIds.length === catalogs.length
+  const selectable = catalogs.filter((catalog) => !lockedIds.includes(catalog.id))
+  const allSelected = selectable.length > 0 && selectedIds.length === selectable.length
   const nothingSelected = selectedIds.length === 0
 
   return (
@@ -42,7 +45,7 @@ export function CatalogManager({
       <div className="catalog-toolbar">
         <label className="catalog-check">
           <input type="checkbox" checked={allSelected} onChange={onToggleAll} />
-          Select all ({catalogs.length})
+          Select all ({selectable.length})
         </label>
         <button className="load-more-button" type="button" disabled={busy || nothingSelected} onClick={() => onBulk('enable')}>
           Enable
@@ -62,6 +65,10 @@ export function CatalogManager({
       <ul className="catalog-manager">
         {visible.map((catalog) => {
           const fullIndex = catalogs.findIndex((entry) => entry.id === catalog.id)
+          const locked = lockedIds.includes(catalog.id)
+          const typeLabel = catalog.id === 0
+            ? 'Movies & series'
+            : catalog.type === 'movie' ? 'Movies' : 'Series'
           return (
             <li
               className={`catalog-manager-row${catalog.enabled ? '' : ' is-disabled'}${catalog.id === activeId ? ' is-active' : ''}`}
@@ -76,32 +83,36 @@ export function CatalogManager({
               }}
             >
               <span className="catalog-drag" aria-hidden="true">⠿</span>
-              <input
-                type="checkbox"
-                aria-label={`Select ${catalog.name}`}
-                checked={selectedIds.includes(catalog.id)}
-                onChange={() => onToggleSelected(catalog.id)}
-              />
+              {!locked && (
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${catalog.name}`}
+                  checked={selectedIds.includes(catalog.id)}
+                  onChange={() => onToggleSelected(catalog.id)}
+                />
+              )}
               <button className="catalog-manager-copy" type="button" onClick={() => onOpen(catalog)}>
                 <strong>{catalog.name}</strong>
-                <small>{catalog.type === 'movie' ? 'Movies' : 'Series'} · {catalog.itemCount} titles</small>
+                <small>{typeLabel} · {catalog.itemCount} titles</small>
               </button>
               <span className="catalog-manager-actions">
-                <button
-                  type="button"
-                  aria-pressed={catalog.enabled}
-                  title={catalog.enabled ? 'Disable in Stremio' : 'Enable in Stremio'}
-                  onClick={() => onSetEnabled(catalog, !catalog.enabled)}
-                >
-                  {catalog.enabled ? 'On' : 'Off'}
-                </button>
+                {!locked && (
+                  <button
+                    type="button"
+                    aria-pressed={catalog.enabled}
+                    title={catalog.enabled ? 'Disable in Stremio' : 'Enable in Stremio'}
+                    onClick={() => onSetEnabled(catalog, !catalog.enabled)}
+                  >
+                    {catalog.enabled ? 'On' : 'Off'}
+                  </button>
+                )}
                 <button type="button" disabled={fullIndex <= 0} aria-label={`Move ${catalog.name} up`} onClick={() => onMove(catalog.id, -1)}>
                   ↑
                 </button>
                 <button type="button" disabled={fullIndex === catalogs.length - 1} aria-label={`Move ${catalog.name} down`} onClick={() => onMove(catalog.id, 1)}>
                   ↓
                 </button>
-                <button type="button" onClick={() => onDelete(catalog)}>Delete</button>
+                {!locked && <button type="button" onClick={() => onDelete(catalog)}>Delete</button>}
               </span>
             </li>
           )

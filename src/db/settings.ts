@@ -109,3 +109,23 @@ export function setTraktAutoSyncEnabled(
       updated_at = excluded.updated_at
   `).run(enabled ? 1 : 0, now)
 }
+
+export function getWatchlistPosition(db: Database): number {
+  const row = db.query('SELECT watchlist_position FROM app_settings WHERE singleton_id = 1')
+    .get() as { watchlist_position: number } | undefined
+  return row?.watchlist_position ?? 0
+}
+
+export function setWatchlistPosition(
+  db: Database,
+  position: number,
+  now = new Date().toISOString(),
+): void {
+  db.query(`
+    INSERT INTO app_settings (singleton_id, watchlist_position, updated_at)
+    VALUES (1, ?, ?)
+    ON CONFLICT(singleton_id) DO UPDATE SET
+      watchlist_position = excluded.watchlist_position,
+      updated_at = excluded.updated_at
+  `).run(position, now)
+}

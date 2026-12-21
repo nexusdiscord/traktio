@@ -44,9 +44,9 @@ describe('CatalogView', () => {
     expect(html).toContain('aria-label="Search movies, series, and actors"')
     expect(html).toContain('class="main-nav"')
     expect(html).toMatch(/href="\/catalog"[^>]*aria-current="page"/)
-    expect(html).toContain('<h1>Catalog</h1>')
+    expect(html).toContain('<h1>Catalogs</h1>')
     expect(html).toContain('2 titles')
-    expect(html).toContain("Stremio Watchlist catalog")
+    expect(html).toContain("built-in Watchlist plus your own Stremio")
     expect(html).toContain('https://image/lanterns.jpg')
     expect(html).toContain('Dune')
     expect(html).toContain('aria-label="View details for Lanterns"')
@@ -64,7 +64,7 @@ describe('CatalogView', () => {
   it('renders an empty state explaining how to add titles', () => {
     const html = renderToStaticMarkup(<CatalogView items={[]} />)
 
-    expect(html).toContain('0 titles')
+    expect(html).toContain('0 watchlist titles')
     expect(html).toContain('Watchlist is empty')
     expect(html).toContain('Add to watchlist')
     expect(html).toContain('Stremio')

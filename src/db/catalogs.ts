@@ -8,6 +8,7 @@ export interface CustomCatalogRecord {
   name: string
   type: CatalogType
   enabled: boolean
+  position: number
   createdAt: string
   updatedAt: string
   itemCount: number
@@ -25,6 +26,7 @@ interface CatalogRow {
   name: string
   type: CatalogType
   enabled: number
+  position: number
   created_at: string
   updated_at: string
   item_count: number
@@ -37,6 +39,7 @@ function toRecord(row: CatalogRow): CustomCatalogRecord {
     name: row.name,
     type: row.type,
     enabled: row.enabled !== 0,
+    position: row.position,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     itemCount: row.item_count,
@@ -44,7 +47,7 @@ function toRecord(row: CatalogRow): CustomCatalogRecord {
 }
 
 const SELECT_CATALOG = `
-  SELECT c.id, c.token_id, c.name, c.type, c.enabled, c.created_at, c.updated_at,
+  SELECT c.id, c.token_id, c.name, c.type, c.enabled, c.position, c.created_at, c.updated_at,
     COUNT(i.meta_id) AS item_count
   FROM custom_catalogs c
   LEFT JOIN custom_catalog_items i ON i.catalog_id = c.id
@@ -97,11 +100,13 @@ export function setCatalogEnabled(
     .run(enabled ? 1 : 0, now, id, tokenId).changes > 0
 }
 
-export function reorderCatalogs(db: Database, tokenId: number, ids: number[]): boolean {
+export function reorderCatalogs(db: Database, tokenId: number, orderedIds: number[]): boolean {
+  const custom = orderedIds.filter((id) => id !== 0)
   const owned = new Set(listCustomCatalogs(db, tokenId).map((catalog) => catalog.id))
-  if (ids.some((id) => !owned.has(id))) return false
+  if (custom.some((id) => !owned.has(id))) return false
   const apply = db.transaction(() => {
-    ids.forEach((id, index) => {
+    orderedIds.forEach((id, index) => {
+      if (id === 0) return
       db.query('UPDATE custom_catalogs SET position = ? WHERE id = ? AND token_id = ?')
         .run(index, id, tokenId)
     })
