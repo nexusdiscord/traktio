@@ -59,6 +59,7 @@ export interface WatchStats {
   }
   topActors: Array<{ name: string; count: number }>
   topDirectors: Array<{ name: string; count: number }>
+  weeklyActivity: Array<{ weekStart: string; count: number }>
 }
 
 interface WatchedRow {
@@ -129,6 +130,40 @@ function dayNumber(day: string): number | null {
 
 function formatDay(day: number): string {
   return new Date(day * 86_400_000).toISOString().slice(0, 10)
+}
+
+function startOfUtcWeek(date: Date): Date {
+  const offset = (date.getUTCDay() + 6) % 7
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - offset))
+}
+
+function addUtcDays(date: Date, days: number): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days))
+}
+
+function weeklyRanges(period: StatsPeriod, now: Date): string[] {
+  let first: Date
+  let last: Date
+  if (period === 'all') {
+    last = startOfUtcWeek(now)
+    first = addUtcDays(last, -77)
+  } else {
+    const year = now.getUTCFullYear()
+    if (period === 'year') {
+      first = startOfUtcWeek(new Date(Date.UTC(year, 0, 1)))
+      last = startOfUtcWeek(new Date(Date.UTC(year, 11, 31)))
+    } else {
+      const month = now.getUTCMonth()
+      const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+      first = startOfUtcWeek(new Date(Date.UTC(year, month, 1)))
+      last = startOfUtcWeek(new Date(Date.UTC(year, month, lastDay)))
+    }
+  }
+  const weeks: string[] = []
+  for (let cursor = first; cursor <= last; cursor = addUtcDays(cursor, 7)) {
+    weeks.push(cursor.toISOString().slice(0, 10))
+  }
+  return weeks
 }
 
 function computeStreaks(days: Set<string>, now: Date) {
@@ -332,6 +367,8 @@ export function buildStats(
   const monthOfYearCounts = new Array<number>(MONTHS.length).fill(0)
   const weekdayCounts = new Array<number>(WEEKDAYS.length).fill(0)
   const hourCounts = new Array<number>(24).fill(0)
+  const weekStarts = weeklyRanges(period, now)
+  const weekCounts = new Map(weekStarts.map((weekStart) => [weekStart, 0]))
   const currentMonth = now.toISOString().slice(0, 7)
   let thisMonth = 0
   for (const row of rows) {
@@ -358,8 +395,16 @@ export function buildStats(
       const date = new Date(time)
       weekdayCounts[date.getUTCDay()]! += 1
       hourCounts[date.getUTCHours()]! += 1
+      const weekStart = startOfUtcWeek(date).toISOString().slice(0, 10)
+      if (weekCounts.has(weekStart)) {
+        weekCounts.set(weekStart, (weekCounts.get(weekStart) ?? 0) + 1)
+      }
     }
   }
+  const weeklyActivity = weekStarts.map((weekStart) => ({
+    weekStart,
+    count: weekCounts.get(weekStart) ?? 0,
+  }))
   const streaks = computeStreaks(days, now)
   const busiestMonth = [...monthCounts.entries()]
     .map(([month, count]) => ({ month, count }))
@@ -451,5 +496,6 @@ export function buildStats(
     },
     topActors: topCounts(actorCounts, TOP_PEOPLE_LIMIT),
     topDirectors: topCounts(directorCounts, TOP_PEOPLE_LIMIT),
+    weeklyActivity,
   }
 }

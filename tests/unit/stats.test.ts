@@ -244,6 +244,14 @@ describe('buildStats', () => {
       { name: 'Director A', count: 2 },
       { name: 'Director B', count: 1 },
     ])
+    expect(stats.weeklyActivity).toHaveLength(12)
+    expect(stats.weeklyActivity[0]).toEqual({ weekStart: '2026-09-28', count: 0 })
+    expect(stats.weeklyActivity[11]).toEqual({ weekStart: '2026-12-14', count: 3 })
+    expect(stats.weeklyActivity.find((week) => week.weekStart === '2026-11-30')).toEqual({
+      weekStart: '2026-11-30',
+      count: 1,
+    })
+    expect(stats.weeklyActivity.reduce((sum, week) => sum + week.count, 0)).toBe(4)
   })
 
   it('filters watched rows to the current year while keeping snapshot counts', () => {
@@ -276,6 +284,18 @@ describe('buildStats', () => {
       thisMonth: 3,
     })
     expect(stats.completion).toMatchObject({ completed: 3, inProgress: 1, watchlist: 1, catalogs: 2 })
+    expect(stats.weeklyActivity).toHaveLength(53)
+    expect(stats.weeklyActivity[0]).toEqual({ weekStart: '2025-12-29', count: 0 })
+    expect(stats.weeklyActivity[52]).toEqual({ weekStart: '2026-12-28', count: 0 })
+    expect(stats.weeklyActivity.find((week) => week.weekStart === '2026-11-30')).toEqual({
+      weekStart: '2026-11-30',
+      count: 1,
+    })
+    expect(stats.weeklyActivity.find((week) => week.weekStart === '2026-12-14')).toEqual({
+      weekStart: '2026-12-14',
+      count: 3,
+    })
+    expect(stats.weeklyActivity.reduce((sum, week) => sum + week.count, 0)).toBe(4)
   })
 
   it('filters watched rows to the current month while keeping snapshot counts', () => {
@@ -308,6 +328,13 @@ describe('buildStats', () => {
       thisMonth: 3,
     })
     expect(stats.completion).toMatchObject({ completed: 3, inProgress: 1, rate: 75 })
+    expect(stats.weeklyActivity).toEqual([
+      { weekStart: '2026-11-30', count: 0 },
+      { weekStart: '2026-12-07', count: 0 },
+      { weekStart: '2026-12-14', count: 3 },
+      { weekStart: '2026-12-21', count: 0 },
+      { weekStart: '2026-12-28', count: 0 },
+    ])
   })
 
   it('counts a current streak that ended yesterday and reports the longest run', () => {
@@ -356,6 +383,8 @@ describe('buildStats', () => {
       busiestHour: null,
       thisMonth: 0,
     })
+    expect(stats.weeklyActivity).toHaveLength(12)
+    expect(stats.weeklyActivity.every((week) => week.count === 0)).toBe(true)
   })
 
   it('resets the current streak when today and yesterday are both empty', () => {
@@ -393,6 +422,20 @@ describe('buildStats', () => {
       completion: { completed: 0, inProgress: 0, rate: null, watchlist: 0, catalogs: 0 },
       topActors: [],
       topDirectors: [],
+      weeklyActivity: [
+        { weekStart: '2026-09-28', count: 0 },
+        { weekStart: '2026-10-05', count: 0 },
+        { weekStart: '2026-10-12', count: 0 },
+        { weekStart: '2026-10-19', count: 0 },
+        { weekStart: '2026-10-26', count: 0 },
+        { weekStart: '2026-11-02', count: 0 },
+        { weekStart: '2026-11-09', count: 0 },
+        { weekStart: '2026-11-16', count: 0 },
+        { weekStart: '2026-11-23', count: 0 },
+        { weekStart: '2026-11-30', count: 0 },
+        { weekStart: '2026-12-07', count: 0 },
+        { weekStart: '2026-12-14', count: 0 },
+      ],
     })
   })
 
@@ -410,5 +453,8 @@ describe('buildStats', () => {
     expect(stats.topGenres).toEqual([])
     expect(stats.ratings).toEqual({ average: null, ratedCount: 0, top: [] })
     expect(stats.releaseYears).toEqual({ oldest: null, newest: null, average: null })
+    expect(stats.weeklyActivity).toHaveLength(12)
+    expect(stats.weeklyActivity[11]).toEqual({ weekStart: '2026-12-14', count: 2 })
+    expect(stats.weeklyActivity.reduce((sum, week) => sum + week.count, 0)).toBe(2)
   })
 })
