@@ -236,7 +236,7 @@ describe('DetailFacts', () => {
   it('shows the digital release date for movies after the release date', () => {
     const html = renderToStaticMarkup(<DetailFacts type="movie" details={details} />)
 
-    expect(html).toContain('<dt>Digital release</dt><dd>2026-11-10</dd>')
+    expect(html).toContain('<dt>Digital release</dt><dd>Nov 10, 2026</dd>')
     expect(html.indexOf('<dt>Released</dt>')).toBeLessThan(html.indexOf('<dt>Digital release</dt>'))
   })
 
@@ -256,7 +256,7 @@ describe('DetailFacts', () => {
     )
 
     expect(html).toContain('class="detail-facts"')
-    expect(html).toContain('<dt>Digital release</dt><dd>2026-11-10</dd>')
+    expect(html).toContain('<dt>Digital release</dt><dd>Nov 10, 2026</dd>')
   })
 })
 
