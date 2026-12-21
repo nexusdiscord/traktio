@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { CustomCatalog } from '../../web/src/api'
+import { CatalogPickerModal } from '../../web/src/components/CustomCatalogs'
+
+const catalogs: CustomCatalog[] = [
+  {
+    id: 1,
+    tokenId: 1,
+    name: 'Test Picks',
+    type: 'movie',
+    createdAt: '2026-12-21T00:00:00.000Z',
+    updatedAt: '2026-12-21T00:00:00.000Z',
+    itemCount: 3,
+  },
+]
+
+describe('CatalogPickerModal', () => {
+  it('lists catalogs to choose from', () => {
+    const html = renderToStaticMarkup(
+      <CatalogPickerModal catalogs={catalogs} onSelect={() => undefined} onClose={() => undefined} />,
+    )
+
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('aria-modal="true"')
+    expect(html).toContain('Test Picks')
+    expect(html).toContain('Movies · 3 titles')
+    expect(html).toContain('aria-label="Close"')
+  })
+
+  it('disables the choices while one is being saved', () => {
+    const html = renderToStaticMarkup(
+      <CatalogPickerModal catalogs={catalogs} busyId={1} onSelect={() => undefined} onClose={() => undefined} />,
+    )
+
+    expect(html).toContain('disabled')
+  })
+})

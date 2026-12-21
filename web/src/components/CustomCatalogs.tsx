@@ -269,6 +269,57 @@ export function CustomCatalogs({
   )
 }
 
+export function CatalogPickerModal({
+  catalogs,
+  busyId = null,
+  onSelect,
+  onClose,
+}: {
+  catalogs: CustomCatalog[]
+  busyId?: number | null
+  onSelect: (catalog: CustomCatalog) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  return (
+    <div
+      className="catalog-modal-backdrop"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
+      <div className="catalog-modal" role="dialog" aria-modal="true" aria-label="Choose a catalog">
+        <div className="catalog-modal-head">
+          <h3>Add to catalog</h3>
+          <button type="button" aria-label="Close" onClick={onClose}>×</button>
+        </div>
+        <div className="catalog-modal-list">
+          {catalogs.map((catalog, index) => (
+            <button
+              className="catalog-modal-option"
+              key={catalog.id}
+              type="button"
+              autoFocus={index === 0}
+              disabled={busyId !== null}
+              onClick={() => onSelect(catalog)}
+            >
+              <span>{catalog.name}</span>
+              <small>
+                {catalog.type === 'movie' ? 'Movies' : 'Series'} · {catalog.itemCount} titles
+              </small>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function AddToCatalog({
   metaId,
   type,
@@ -277,8 +328,8 @@ export function AddToCatalog({
   type: 'movie' | 'series'
 }) {
   const [catalogs, setCatalogs] = useState<CustomCatalog[]>([])
-  const [selectedId, setSelectedId] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [busyId, setBusyId] = useState<number | null>(null)
   const [toast, setToast] = useState('')
 
   useEffect(() => {
@@ -287,7 +338,6 @@ export function AddToCatalog({
       .then((result) => {
         if (!mounted) return
         setCatalogs(result.catalogs)
-        setSelectedId(result.catalogs[0] ? String(result.catalogs[0].id) : '')
       })
       .catch(() => undefined)
     return () => { mounted = false }
@@ -295,34 +345,34 @@ export function AddToCatalog({
 
   if (catalogs.length === 0) return null
 
-  async function add() {
-    if (!selectedId || busy) return
-    setBusy(true)
+  async function add(catalog: CustomCatalog) {
+    if (busyId !== null) return
+    setBusyId(catalog.id)
     try {
-      await api.addCatalogItem(Number(selectedId), metaId)
-      setToast('Added to catalog.')
+      await api.addCatalogItem(catalog.id, metaId)
+      setOpen(false)
+      setToast(`Added to ${catalog.name}.`)
     } catch (err) {
       setToast(message(err, 'Unable to add to the catalog.'))
     } finally {
-      setBusy(false)
+      setBusyId(null)
     }
   }
 
   return (
-    <div className="add-to-catalog">
-      <select
-        aria-label="Catalog"
-        value={selectedId}
-        onChange={(event) => setSelectedId(event.target.value)}
-      >
-        {catalogs.map((catalog) => (
-          <option key={catalog.id} value={catalog.id}>{catalog.name}</option>
-        ))}
-      </select>
-      <button className="load-more-button" type="button" disabled={busy} onClick={() => void add()}>
+    <>
+      <button className="load-more-button" type="button" onClick={() => setOpen(true)}>
         Add to catalog
       </button>
+      {open && (
+        <CatalogPickerModal
+          catalogs={catalogs}
+          busyId={busyId}
+          onSelect={(catalog) => void add(catalog)}
+          onClose={() => setOpen(false)}
+        />
+      )}
       <Toast message={toast} onClose={() => setToast('')} />
-    </div>
+    </>
   )
 }

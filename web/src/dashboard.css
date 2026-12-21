@@ -641,5 +641,16 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .catalog-rename { display: flex; align-items: center; gap: 6px; }
 .catalog-rename input { width: 140px; }
 .catalog-add-form input { flex: 1 1 180px; max-width: 280px; }
-.add-to-catalog { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
-.add-to-catalog select { max-width: 100%; }
+
+.catalog-modal-backdrop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, .8); }
+.catalog-modal { width: min(420px, 100%); max-height: min(70vh, 520px); overflow-y: auto; padding: 16px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 8px; background: #161616; box-shadow: 0 24px 70px rgba(0, 0, 0, .7); }
+.catalog-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.catalog-modal-head h3 { margin: 0; color: #eee; font-size: 13px; font-weight: 600; }
+.catalog-modal-head button { width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: #999; font-size: 16px; cursor: pointer; }
+.catalog-modal-head button:hover { color: #fff; }
+.catalog-modal-list { display: grid; gap: 6px; }
+.catalog-modal-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 5px; background: transparent; color: #eee; font: 600 12px Geist, ui-sans-serif, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.catalog-modal-option small { color: #888; font-size: 10px; font-weight: 500; }
+.catalog-modal-option:hover:not(:disabled) { border-color: rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .06); }
+.catalog-modal-option:disabled { opacity: .6; cursor: default; }
+.catalog-modal-option:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
