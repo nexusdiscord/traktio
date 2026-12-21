@@ -12,6 +12,7 @@ export interface CatalogManagerProps {
   onToggleHideDisabled: () => void
   onBulk: (action: 'enable' | 'disable' | 'delete') => void
   onSetEnabled: (catalog: CustomCatalog, enabled: boolean) => void
+  onEdit: (catalog: CustomCatalog) => void
   onOpen: (catalog: CustomCatalog) => void
   onDelete: (catalog: CustomCatalog) => void
   onMove: (id: number, direction: -1 | 1) => void
@@ -30,6 +31,7 @@ export function CatalogManager({
   onToggleHideDisabled,
   onBulk,
   onSetEnabled,
+  onEdit,
   onOpen,
   onDelete,
   onMove,
@@ -110,7 +112,12 @@ export function CatalogManager({
                 <button type="button" disabled={fullIndex === catalogs.length - 1} aria-label={`Move ${catalog.name} down`} onClick={() => onMove(catalog.id, 1)}>
                   ↓
                 </button>
-                {!locked && <button type="button" onClick={() => onDelete(catalog)}>Delete</button>}
+                {!locked && (
+                  <>
+                    <button type="button" aria-label={`Edit ${catalog.name}`} onClick={() => onEdit(catalog)}>Edit</button>
+                    <button type="button" onClick={() => onDelete(catalog)}>Delete</button>
+                  </>
+                )}
               </span>
             </li>
           )

@@ -42,6 +42,40 @@ describe('CreateCatalogModal', () => {
   })
 })
 
+describe('EditCatalogModal', () => {
+  it('renders rename, type, add-title, and import controls', async () => {
+    const { EditCatalogModal } = await import('../../web/src/components/CustomCatalogs')
+    const html = renderToStaticMarkup(
+      <EditCatalogModal
+        catalog={catalogs[0]}
+        name="Test Picks"
+        metaId=""
+        importUrl=""
+        busy={false}
+        notice=""
+        onNameChange={() => undefined}
+        onMetaIdChange={() => undefined}
+        onImportUrlChange={() => undefined}
+        onRename={() => undefined}
+        onAddTitle={() => undefined}
+        onImport={() => undefined}
+        onClose={() => undefined}
+      />,
+    )
+
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('aria-label="Edit catalog"')
+    expect(html).toContain('Catalog type')
+    expect(html).toContain('Movies')
+    expect(html).toContain('Save name')
+    expect(html).toContain('IMDb id')
+    expect(html).toContain('Add title')
+    expect(html).toContain('MDBList URL')
+    expect(html).toContain('Import MDBList')
+    expect(html).toContain('Cancel')
+  })
+})
+
 describe('CatalogPickerModal', () => {
   it('lists catalogs to choose from', () => {
     const html = renderToStaticMarkup(

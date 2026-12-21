@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { api, type CustomCatalog, type CustomCatalogItem, type WatchlistItem } from '../api'
 import { LoadingState } from './LoadingState'
 import { CatalogManager } from './CatalogManager'
@@ -32,12 +32,14 @@ export function CustomCatalogs({
   const [newName, setNewName] = useState('')
   const [newType, setNewType] = useState<'movie' | 'series'>('movie')
   const [creating, setCreating] = useState(false)
-  const [metaInput, setMetaInput] = useState('')
-  const [renameValue, setRenameValue] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editMetaId, setEditMetaId] = useState('')
+  const [editImportUrl, setEditImportUrl] = useState('')
+  const [editNotice, setEditNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [hideDisabled, setHideDisabled] = useState(false)
-  const [importUrl, setImportUrl] = useState('')
 
   const entries: CustomCatalog[] = [
     {
@@ -55,6 +57,7 @@ export function CustomCatalogs({
   ].sort((a, b) => a.position - b.position || a.id - b.id)
 
   const active = catalogs.find((catalog) => catalog.id === activeId) ?? null
+  const editing = catalogs.find((catalog) => catalog.id === editingId) ?? null
 
   async function reload(selectId?: number) {
     const result = await api.getCatalogs()
@@ -110,19 +113,77 @@ export function CustomCatalogs({
     }
   }
 
-  async function addItem(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const metaId = metaInput.trim()
-    if (!active || !metaId || busy) return
+  function openEdit(catalog: CustomCatalog) {
+    setEditingId(catalog.id)
+    setEditName(catalog.name)
+    setEditMetaId('')
+    setEditImportUrl('')
+    setEditNotice('')
+    setActiveId(catalog.id)
+    setError('')
+  }
+
+  function closeEdit() {
+    setEditingId(null)
+    setEditName('')
+    setEditMetaId('')
+    setEditImportUrl('')
+    setEditNotice('')
+  }
+
+  async function refreshItems(catalogId: number) {
+    setItems((await api.getCatalogItems(catalogId)).items)
+    await reload(catalogId)
+  }
+
+  async function renameEditing() {
+    const catalog = editing
+    const name = editName.trim()
+    if (!catalog || !name || busy) return
     setBusy(true)
     setError('')
     try {
-      await api.addCatalogItem(active.id, metaId)
-      setMetaInput('')
-      setItems((await api.getCatalogItems(active.id)).items)
-      await reload(active.id)
+      await api.renameCatalog(catalog.id, name)
+      await reload(catalog.id)
+      closeEdit()
+    } catch (err) {
+      setError(message(err, 'Unable to rename the catalog.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function addEditingTitle() {
+    const catalog = editing
+    const metaId = editMetaId.trim()
+    if (!catalog || !metaId || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await api.addCatalogItem(catalog.id, metaId)
+      setEditMetaId('')
+      await refreshItems(catalog.id)
+      setEditNotice(`Added ${metaId}.`)
     } catch (err) {
       setError(message(err, 'Unable to add the title.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function importEditing() {
+    const catalog = editing
+    const url = editImportUrl.trim()
+    if (!catalog || !url || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.importCatalog(catalog.id, url)
+      setEditImportUrl('')
+      await refreshItems(catalog.id)
+      setEditNotice(`Imported ${result.imported} titles${result.skipped > 0 ? `, skipped ${result.skipped}` : ''}.`)
+    } catch (err) {
+      setError(message(err, 'Unable to import the playlist.'))
     } finally {
       setBusy(false)
     }
@@ -137,21 +198,6 @@ export function CustomCatalogs({
       await reload(active.id)
     } catch (err) {
       setError(message(err, 'Unable to remove the title.'))
-    }
-  }
-
-  async function saveRename(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!active || renameValue === null) return
-    const name = renameValue.trim()
-    if (!name) return
-    setError('')
-    try {
-      await api.renameCatalog(active.id, name)
-      setRenameValue(null)
-      await reload(active.id)
-    } catch (err) {
-      setError(message(err, 'Unable to rename the catalog.'))
     }
   }
 
@@ -239,23 +285,6 @@ export function CustomCatalogs({
     void reorder(ids)
   }
 
-  async function importPlaylist(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!active || !importUrl.trim() || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      await api.importCatalog(active.id, importUrl.trim())
-      setImportUrl('')
-      setItems((await api.getCatalogItems(active.id)).items)
-      await reload(active.id)
-    } catch (err) {
-      setError(message(err, 'Unable to import the playlist.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <div className="catalogs-body">
       <button className="load-more-button" type="button" onClick={() => setCreating(true)}>
@@ -270,6 +299,23 @@ export function CustomCatalogs({
           onTypeChange={setNewType}
           onSubmit={() => void createCatalog()}
           onClose={() => setCreating(false)}
+        />
+      )}
+      {editing && (
+        <EditCatalogModal
+          catalog={editing}
+          name={editName}
+          metaId={editMetaId}
+          importUrl={editImportUrl}
+          busy={busy}
+          notice={editNotice}
+          onNameChange={setEditName}
+          onMetaIdChange={setEditMetaId}
+          onImportUrlChange={setEditImportUrl}
+          onRename={() => void renameEditing()}
+          onAddTitle={() => void addEditingTitle()}
+          onImport={() => void importEditing()}
+          onClose={closeEdit}
         />
       )}
 
@@ -288,6 +334,7 @@ export function CustomCatalogs({
             onToggleHideDisabled={() => setHideDisabled((value) => !value)}
             onBulk={(action) => void bulk(action)}
             onSetEnabled={(catalog, enabled) => void setEnabled(catalog, enabled)}
+            onEdit={openEdit}
             onOpen={(catalog) => setActiveId(catalog.id)}
             onDelete={(catalog) => void deleteCatalog(catalog)}
             onMove={move}
@@ -334,51 +381,11 @@ export function CustomCatalogs({
                   <small>{active.type === 'movie' ? 'Movies' : 'Series'} · Stremio catalog</small>
                 </h3>
                 <div className="catalog-panel-actions">
-                  {renameValue === null ? (
-                    <button className="text-button" type="button" onClick={() => setRenameValue(active.name)}>
-                      Rename
-                    </button>
-                  ) : (
-                    <form className="catalog-rename" onSubmit={saveRename}>
-                      <input
-                        aria-label="Catalog name"
-                        maxLength={60}
-                        value={renameValue}
-                        onChange={(event) => setRenameValue(event.target.value)}
-                      />
-                      <button className="text-button" type="submit">Save</button>
-                      <button className="text-button" type="button" onClick={() => setRenameValue(null)}>Cancel</button>
-                    </form>
-                  )}
                   <button className="text-button" type="button" onClick={() => void deleteCatalog(active)}>
                     Delete
                   </button>
                 </div>
               </div>
-
-              <form className="catalog-add-form" onSubmit={addItem}>
-                <input
-                  aria-label="IMDb id"
-                  placeholder="IMDb id, e.g. tt1234567"
-                  value={metaInput}
-                  onChange={(event) => setMetaInput(event.target.value)}
-                />
-                <button className="load-more-button" type="submit" disabled={busy || !metaInput.trim()}>
-                  Add title
-                </button>
-              </form>
-
-              <form className="catalog-import-form" onSubmit={importPlaylist}>
-                <input
-                  aria-label="MDBList URL"
-                  placeholder="MDBList list URL, e.g. https://mdblist.com/lists/user/list"
-                  value={importUrl}
-                  onChange={(event) => setImportUrl(event.target.value)}
-                />
-                <button className="load-more-button" type="submit" disabled={busy || !importUrl.trim()}>
-                  Import MDBList
-                </button>
-              </form>
 
               {itemsLoading ? (
                 <LoadingState label="Loading titles." />
@@ -484,6 +491,143 @@ export function CreateCatalogModal({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  )
+}
+
+export function EditCatalogModal({
+  catalog,
+  name,
+  metaId,
+  importUrl,
+  busy = false,
+  notice = '',
+  onNameChange,
+  onMetaIdChange,
+  onImportUrlChange,
+  onRename,
+  onAddTitle,
+  onImport,
+  onClose,
+}: {
+  catalog: CustomCatalog
+  name: string
+  metaId: string
+  importUrl: string
+  busy?: boolean
+  notice?: string
+  onNameChange: (name: string) => void
+  onMetaIdChange: (metaId: string) => void
+  onImportUrlChange: (url: string) => void
+  onRename: () => void
+  onAddTitle: () => void
+  onImport: () => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const typeLabel = catalog.type === 'movie' ? 'Movies' : 'Series'
+
+  return (
+    <div
+      className="catalog-modal-backdrop"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
+      <div className="catalog-modal catalog-edit-modal" role="dialog" aria-modal="true" aria-label="Edit catalog">
+        <div className="catalog-modal-head">
+          <h3>Edit {catalog.name}</h3>
+          <button type="button" aria-label="Close" onClick={onClose}>×</button>
+        </div>
+
+        <form
+          className="catalog-create-modal-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            onRename()
+          }}
+        >
+          <label className="catalog-create-field">
+            <span>Catalog name</span>
+            <input
+              aria-label="Catalog name"
+              placeholder="Catalog name"
+              maxLength={60}
+              autoFocus
+              value={name}
+              onChange={(event) => onNameChange(event.target.value)}
+            />
+          </label>
+          <div className="catalog-edit-type">
+            <span>Catalog type</span>
+            <strong>{typeLabel}</strong>
+          </div>
+          <div className="catalog-create-actions">
+            <button className="load-more-button" type="submit" disabled={busy || !name.trim()}>
+              Save name
+            </button>
+          </div>
+        </form>
+
+        <form
+          className="catalog-create-modal-form catalog-edit-section"
+          onSubmit={(event) => {
+            event.preventDefault()
+            onAddTitle()
+          }}
+        >
+          <label className="catalog-create-field">
+            <span>Add a title</span>
+            <input
+              aria-label="IMDb id"
+              placeholder="IMDb id, e.g. tt1234567"
+              value={metaId}
+              onChange={(event) => onMetaIdChange(event.target.value)}
+            />
+          </label>
+          <div className="catalog-create-actions">
+            <button className="load-more-button" type="submit" disabled={busy || !metaId.trim()}>
+              Add title
+            </button>
+          </div>
+        </form>
+
+        <form
+          className="catalog-create-modal-form catalog-edit-section"
+          onSubmit={(event) => {
+            event.preventDefault()
+            onImport()
+          }}
+        >
+          <label className="catalog-create-field">
+            <span>Import an MDBList playlist</span>
+            <input
+              aria-label="MDBList URL"
+              placeholder="MDBList list URL, e.g. https://mdblist.com/lists/user/list"
+              value={importUrl}
+              onChange={(event) => onImportUrlChange(event.target.value)}
+            />
+          </label>
+          <div className="catalog-create-actions">
+            <button className="load-more-button" type="submit" disabled={busy || !importUrl.trim()}>
+              Import MDBList
+            </button>
+          </div>
+        </form>
+
+        {notice && <p className="catalog-edit-notice" role="status">{notice}</p>}
+
+        <div className="catalog-create-actions catalog-edit-footer">
+          <button className="load-more-button" type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
   )

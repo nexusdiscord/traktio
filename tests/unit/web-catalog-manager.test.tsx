@@ -30,6 +30,7 @@ const props: CatalogManagerProps = {
   onBulk: () => undefined,
   onSetEnabled: () => undefined,
   onOpen: () => undefined,
+  onEdit: () => undefined,
   onDelete: () => undefined,
   onMove: () => undefined,
   onDrop: () => undefined,
@@ -61,6 +62,15 @@ describe('CatalogManager', () => {
     expect(html).toContain('>Off<')
     expect(html).toContain('aria-label="Move Watchlist up"')
     expect(html).not.toContain('<button type="button">Delete</button>')
+  })
+
+  it('offers an Edit action for unlocked catalog rows only', () => {
+    const editProps = { ...props, catalogs: [...catalogs, catalog(0, 'Watchlist', true, 1)], lockedIds: [0] }
+    const html = renderToStaticMarkup(<CatalogManager {...editProps} />)
+
+    expect(html).toContain('aria-label="Edit Alpha"')
+    expect(html).toContain('aria-label="Edit Beta"')
+    expect(html).not.toContain('aria-label="Edit Watchlist"')
   })
 
   it('hides disabled catalogs when the filter is on', () => {
