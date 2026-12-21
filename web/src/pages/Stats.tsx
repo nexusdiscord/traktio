@@ -53,6 +53,10 @@ function formatYear(value: number | null): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1)
 }
 
+function formatHour(hour: number): string {
+  return `${String(hour).padStart(2, '0')}:00`
+}
+
 function barWidth(count: number, max: number): string {
   return `${Math.max(4, Math.round((count / Math.max(1, max)) * 100))}%`
 }
@@ -181,10 +185,42 @@ function StatsCards({ stats }: { stats: WatchStats }) {
             </dd>
           </div>
           <div>
+            <dt>Most watched month</dt>
+            <dd>
+              {stats.activity.mostWatchedMonth
+                ? `${stats.activity.mostWatchedMonth.month} · ${stats.activity.mostWatchedMonth.count}`
+                : '—'}
+            </dd>
+          </div>
+          <div>
             <dt>Busiest weekday</dt>
             <dd>
               {stats.activity.busiestWeekday
                 ? `${stats.activity.busiestWeekday.weekday} · ${stats.activity.busiestWeekday.count}`
+                : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt>Busiest date</dt>
+            <dd>
+              {stats.activity.busiestDate
+                ? `${stats.activity.busiestDate.date} · ${stats.activity.busiestDate.count}`
+                : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt>Busiest year</dt>
+            <dd>
+              {stats.activity.busiestYear
+                ? `${stats.activity.busiestYear.year} · ${stats.activity.busiestYear.count}`
+                : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt>Busiest hour (UTC)</dt>
+            <dd>
+              {stats.activity.busiestHour
+                ? `${formatHour(stats.activity.busiestHour.hour)} · ${stats.activity.busiestHour.count}`
                 : '—'}
             </dd>
           </div>

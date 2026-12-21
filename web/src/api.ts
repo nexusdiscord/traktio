@@ -62,6 +62,10 @@ export interface WatchStats {
     longestStreak: number
     busiestMonth: { month: string; count: number } | null
     busiestWeekday: { weekday: string; count: number } | null
+    busiestYear: { year: string; count: number } | null
+    busiestDate: { date: string; count: number } | null
+    mostWatchedMonth: { month: string; count: number } | null
+    busiestHour: { hour: number; count: number } | null
     thisMonth: number
   }
   completion: {

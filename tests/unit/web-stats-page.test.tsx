@@ -35,6 +35,10 @@ const stats: WatchStats = {
     longestStreak: 5,
     busiestMonth: { month: '2026-12', count: 12 },
     busiestWeekday: { weekday: 'Friday', count: 7 },
+    busiestYear: { year: '2026', count: 12 },
+    busiestDate: { date: '2026-12-19', count: 4 },
+    mostWatchedMonth: { month: 'December', count: 12 },
+    busiestHour: { hour: 10, count: 6 },
     thisMonth: 9,
   },
   completion: {
@@ -95,6 +99,14 @@ describe('StatsView', () => {
     expect(html).toContain('5 days')
     expect(html).toContain('2026-12')
     expect(html).toContain('Friday')
+    expect(html).toContain('Busiest year')
+    expect(html).toContain('2026 · 12')
+    expect(html).toContain('Busiest date')
+    expect(html).toContain('2026-12-19 · 4')
+    expect(html).toContain('Most watched month')
+    expect(html).toContain('December · 12')
+    expect(html).toContain('Busiest hour (UTC)')
+    expect(html).toContain('10:00 · 6')
     expect(html).toContain('Completion')
     expect(html).toContain('80%')
     expect(html).toContain('Watchlist')
@@ -131,6 +143,10 @@ describe('StatsView', () => {
           longestStreak: 0,
           busiestMonth: null,
           busiestWeekday: null,
+          busiestYear: null,
+          busiestDate: null,
+          mostWatchedMonth: null,
+          busiestHour: null,
           thisMonth: 0,
         },
       },
@@ -138,5 +154,29 @@ describe('StatsView', () => {
 
     expect(empty).toContain('No watch activity yet.')
     expect(empty).not.toContain('Top genres')
+  })
+
+  it('renders dashes when activity buckets are unavailable', () => {
+    const html = render({
+      stats: {
+        ...stats,
+        activity: {
+          currentStreak: 0,
+          longestStreak: 0,
+          busiestMonth: null,
+          busiestWeekday: null,
+          busiestYear: null,
+          busiestDate: null,
+          mostWatchedMonth: null,
+          busiestHour: null,
+          thisMonth: 0,
+        },
+      },
+    })
+
+    expect(html).toContain('Busiest year')
+    expect(html).toContain('Most watched month')
+    expect(html).toContain('Busiest hour (UTC)')
+    expect(html).toContain('>—<')
   })
 })
