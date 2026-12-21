@@ -44,6 +44,10 @@ export interface WatchStats {
     longestStreak: number
     busiestMonth: { month: string; count: number } | null
     busiestWeekday: { weekday: string; count: number } | null
+    busiestYear: { year: string; count: number } | null
+    busiestDate: { date: string; count: number } | null
+    mostWatchedMonth: { month: string; count: number } | null
+    busiestHour: { hour: number; count: number } | null
     thisMonth: number
   }
   completion: {
@@ -71,6 +75,10 @@ interface WatchedRow {
 }
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const
 const TOP_GENRES_LIMIT = 8
 const TOP_RATINGS_LIMIT = 5
 const TOP_PEOPLE_LIMIT = 5
@@ -154,6 +162,12 @@ function computeStreaks(days: Set<string>, now: Date) {
   }
 
   return { currentStreak: current, longestStreak: longest }
+}
+
+function busiestKey(counts: Map<string, number>): { key: string; count: number } | null {
+  return [...counts.entries()]
+    .map(([key, count]) => ({ key, count }))
+    .sort((a, b) => b.count - a.count || compareText(a.key, b.key))[0] ?? null
 }
 
 function topCounts(counts: Map<string, number>, limit: number): Array<{ name: string; count: number }> {
@@ -313,24 +327,52 @@ export function buildStats(
 
   const days = new Set<string>()
   const monthCounts = new Map<string, number>()
+  const yearCounts = new Map<string, number>()
+  const dateCounts = new Map<string, number>()
+  const monthOfYearCounts = new Array<number>(MONTHS.length).fill(0)
   const weekdayCounts = new Array<number>(WEEKDAYS.length).fill(0)
+  const hourCounts = new Array<number>(24).fill(0)
   const currentMonth = now.toISOString().slice(0, 7)
   let thisMonth = 0
   for (const row of rows) {
     const day = row.updated_at.slice(0, 10)
-    if (day.length === 10) days.add(day)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      days.add(day)
+      dateCounts.set(day, (dateCounts.get(day) ?? 0) + 1)
+    }
     const month = row.updated_at.slice(0, 7)
-    if (month.length === 7) {
+    if (/^\d{4}-\d{2}$/.test(month)) {
       monthCounts.set(month, (monthCounts.get(month) ?? 0) + 1)
       if (month === currentMonth) thisMonth += 1
+      const monthIndex = Number(month.slice(5, 7)) - 1
+      if (monthIndex >= 0 && monthIndex < MONTHS.length) {
+        monthOfYearCounts[monthIndex]! += 1
+      }
+    }
+    const year = row.updated_at.slice(0, 4)
+    if (/^\d{4}$/.test(year)) {
+      yearCounts.set(year, (yearCounts.get(year) ?? 0) + 1)
     }
     const time = Date.parse(row.updated_at)
-    if (Number.isFinite(time)) weekdayCounts[new Date(time).getUTCDay()]! += 1
+    if (Number.isFinite(time)) {
+      const date = new Date(time)
+      weekdayCounts[date.getUTCDay()]! += 1
+      hourCounts[date.getUTCHours()]! += 1
+    }
   }
   const streaks = computeStreaks(days, now)
   const busiestMonth = [...monthCounts.entries()]
     .map(([month, count]) => ({ month, count }))
     .sort((a, b) => b.count - a.count || compareText(a.month, b.month))[0] ?? null
+  const busiestYearEntry = busiestKey(yearCounts)
+  const busiestYear = busiestYearEntry
+    ? { year: busiestYearEntry.key, count: busiestYearEntry.count }
+    : null
+  const busiestDateEntry = busiestKey(dateCounts)
+  const busiestDate = busiestDateEntry
+    ? { date: busiestDateEntry.key, count: busiestDateEntry.count }
+    : null
+
   let busiestWeekday: { weekday: string; count: number } | null = null
   let bestWeekdayCount = 0
   for (let index = 0; index < weekdayCounts.length; index += 1) {
@@ -338,6 +380,26 @@ export function buildStats(
     if (count > bestWeekdayCount) {
       bestWeekdayCount = count
       busiestWeekday = { weekday: WEEKDAYS[index]!, count }
+    }
+  }
+
+  let mostWatchedMonth: { month: string; count: number } | null = null
+  let bestMonthOfYearCount = 0
+  for (let index = 0; index < monthOfYearCounts.length; index += 1) {
+    const count = monthOfYearCounts[index]!
+    if (count > bestMonthOfYearCount) {
+      bestMonthOfYearCount = count
+      mostWatchedMonth = { month: MONTHS[index]!, count }
+    }
+  }
+
+  let busiestHour: { hour: number; count: number } | null = null
+  let bestHourCount = 0
+  for (let hour = 0; hour < hourCounts.length; hour += 1) {
+    const count = hourCounts[hour]!
+    if (count > bestHourCount) {
+      bestHourCount = count
+      busiestHour = { hour, count }
     }
   }
 
@@ -372,6 +434,10 @@ export function buildStats(
       longestStreak: streaks.longestStreak,
       busiestMonth,
       busiestWeekday,
+      busiestYear,
+      busiestDate,
+      mostWatchedMonth,
+      busiestHour,
       thisMonth,
     },
     completion: {

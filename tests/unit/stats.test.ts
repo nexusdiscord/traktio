@@ -222,6 +222,10 @@ describe('buildStats', () => {
       longestStreak: 3,
       busiestMonth: { month: '2026-12', count: 3 },
       busiestWeekday: { weekday: 'Monday', count: 1 },
+      busiestYear: { year: '2026', count: 4 },
+      busiestDate: { date: '2025-12-31', count: 1 },
+      mostWatchedMonth: { month: 'December', count: 4 },
+      busiestHour: { hour: 10, count: 3 },
       thisMonth: 3,
     })
     expect(stats.completion).toEqual({
@@ -260,6 +264,17 @@ describe('buildStats', () => {
       { name: 'Drama', count: 3, share: 100 },
       { name: 'Sci-Fi', count: 1, share: 33 },
     ])
+    expect(stats.activity).toEqual({
+      currentStreak: 3,
+      longestStreak: 3,
+      busiestMonth: { month: '2026-12', count: 3 },
+      busiestWeekday: { weekday: 'Monday', count: 1 },
+      busiestYear: { year: '2026', count: 4 },
+      busiestDate: { date: '2026-11-30', count: 1 },
+      mostWatchedMonth: { month: 'December', count: 3 },
+      busiestHour: { hour: 10, count: 3 },
+      thisMonth: 3,
+    })
     expect(stats.completion).toMatchObject({ completed: 3, inProgress: 1, watchlist: 1, catalogs: 2 })
   })
 
@@ -281,11 +296,15 @@ describe('buildStats', () => {
       { name: 'Drama', count: 3, share: 100 },
       { name: 'Sci-Fi', count: 1, share: 33 },
     ])
-    expect(stats.activity).toMatchObject({
+    expect(stats.activity).toEqual({
       currentStreak: 3,
       longestStreak: 3,
       busiestMonth: { month: '2026-12', count: 3 },
       busiestWeekday: { weekday: 'Thursday', count: 1 },
+      busiestYear: { year: '2026', count: 3 },
+      busiestDate: { date: '2026-12-17', count: 1 },
+      mostWatchedMonth: { month: 'December', count: 3 },
+      busiestHour: { hour: 10, count: 2 },
       thisMonth: 3,
     })
     expect(stats.completion).toMatchObject({ completed: 3, inProgress: 1, rate: 75 })
@@ -301,6 +320,42 @@ describe('buildStats', () => {
     expect(stats.activity.currentStreak).toBe(3)
     expect(stats.activity.longestStreak).toBe(3)
     expect(stats.activity.busiestMonth).toEqual({ month: '2026-12', count: 3 })
+    expect(stats.activity.busiestWeekday).toEqual({ weekday: 'Wednesday', count: 1 })
+    expect(stats.activity.busiestYear).toEqual({ year: '2026', count: 3 })
+    expect(stats.activity.busiestDate).toEqual({ date: '2026-12-16', count: 1 })
+    expect(stats.activity.mostWatchedMonth).toEqual({ month: 'December', count: 3 })
+    expect(stats.activity.busiestHour).toEqual({ hour: 10, count: 3 })
+  })
+
+  it('aggregates month-of-year counts across years and breaks hour ties by earliest hour', () => {
+    upsertProgress(db, watched(1, 'tt-1', 'tt-1', 'movie', '2026-01-10T08:00:00.000Z'))
+    upsertProgress(db, watched(1, 'tt-2', 'tt-2', 'movie', '2025-01-11T20:00:00.000Z'))
+    upsertProgress(db, watched(1, 'tt-3', 'tt-3', 'movie', '2026-03-12T08:00:00.000Z'))
+
+    const stats = buildStats(db, 1, 'all', NOW)
+
+    expect(stats.activity.busiestYear).toEqual({ year: '2026', count: 2 })
+    expect(stats.activity.busiestDate).toEqual({ date: '2025-01-11', count: 1 })
+    expect(stats.activity.mostWatchedMonth).toEqual({ month: 'January', count: 2 })
+    expect(stats.activity.busiestHour).toEqual({ hour: 8, count: 2 })
+  })
+
+  it('ignores malformed timestamps in activity buckets', () => {
+    upsertProgress(db, watched(1, 'tt-bad-time', 'tt-bad-time', 'movie', 'not-a-date'))
+
+    const stats = buildStats(db, 1, 'all', NOW)
+
+    expect(stats.activity).toEqual({
+      currentStreak: 0,
+      longestStreak: 0,
+      busiestMonth: null,
+      busiestWeekday: null,
+      busiestYear: null,
+      busiestDate: null,
+      mostWatchedMonth: null,
+      busiestHour: null,
+      thisMonth: 0,
+    })
   })
 
   it('resets the current streak when today and yesterday are both empty', () => {
@@ -329,6 +384,10 @@ describe('buildStats', () => {
         longestStreak: 0,
         busiestMonth: null,
         busiestWeekday: null,
+        busiestYear: null,
+        busiestDate: null,
+        mostWatchedMonth: null,
+        busiestHour: null,
         thisMonth: 0,
       },
       completion: { completed: 0, inProgress: 0, rate: null, watchlist: 0, catalogs: 0 },
