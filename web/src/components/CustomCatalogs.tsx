@@ -25,6 +25,7 @@ export function CustomCatalogs({
   const [catalogs, setCatalogs] = useState<CustomCatalog[]>([])
   const [activeId, setActiveId] = useState<number | null>(0)
   const [watchlistPosition, setWatchlistPosition] = useState(0)
+  const [watchlistEnabled, setWatchlistEnabled] = useState(true)
   const [items, setItems] = useState<CustomCatalogItem[]>([])
   const [itemsLoading, setItemsLoading] = useState(false)
   const [error, setError] = useState('')
@@ -44,7 +45,7 @@ export function CustomCatalogs({
       tokenId: 0,
       name: 'Watchlist',
       type: 'movie' as const,
-      enabled: true,
+      enabled: watchlistEnabled,
       position: watchlistPosition,
       createdAt: '',
       updatedAt: '',
@@ -59,6 +60,7 @@ export function CustomCatalogs({
     const result = await api.getCatalogs()
     setCatalogs(result.catalogs)
     setWatchlistPosition(result.watchlistPosition)
+    setWatchlistEnabled(result.watchlistEnabled)
     setActiveId((current) => selectId ?? (current === 0 || result.catalogs.some((catalog) => catalog.id === current)
       ? current
       : result.catalogs[0]?.id ?? 0))
@@ -71,6 +73,7 @@ export function CustomCatalogs({
         if (!mounted) return
         setCatalogs(result.catalogs)
         setWatchlistPosition(result.watchlistPosition)
+        setWatchlistEnabled(result.watchlistEnabled)
       })
       .catch((err: unknown) => { if (mounted) setError(message(err, 'Unable to load catalogs.')) })
     return () => { mounted = false }
@@ -192,6 +195,11 @@ export function CustomCatalogs({
   async function setEnabled(catalog: CustomCatalog, enabled: boolean) {
     setError('')
     try {
+      if (catalog.id === 0) {
+        const result = await api.setWatchlistEnabled(enabled)
+        setWatchlistEnabled(result.enabled)
+        return
+      }
       const result = await api.updateCatalog(catalog.id, { enabled })
       setCatalogs((current) => current.map((entry) => entry.id === catalog.id ? result.catalog : entry))
     } catch (err) {
@@ -205,6 +213,7 @@ export function CustomCatalogs({
       const result = await api.reorderCatalogs(ids)
       setCatalogs(result.catalogs)
       setWatchlistPosition(result.watchlistPosition)
+      setWatchlistEnabled(result.watchlistEnabled)
     } catch (err) {
       setError(message(err, 'Unable to reorder the catalogs.'))
     }

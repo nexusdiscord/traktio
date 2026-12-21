@@ -459,7 +459,14 @@ export const api = {
       method: 'DELETE',
     }),
   getCatalogs: (type?: 'movie' | 'series') =>
-    jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number }>(`/api/catalogs${type ? `?type=${type}` : ''}`),
+    jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number; watchlistEnabled: boolean }>(
+      `/api/catalogs${type ? `?type=${type}` : ''}`,
+    ),
+  setWatchlistEnabled: (enabled: boolean) =>
+    jsonRequest<{ enabled: boolean }>('/api/watchlist', {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    }),
   createCatalog: (name: string, type: 'movie' | 'series') =>
     jsonRequest<{ catalog: CustomCatalog }>('/api/catalogs', {
       method: 'POST',
@@ -476,10 +483,13 @@ export const api = {
       body: JSON.stringify(patch),
     }),
   reorderCatalogs: (ids: number[]) =>
-    jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number }>('/api/catalogs/reorder', {
-      method: 'POST',
-      body: JSON.stringify({ ids }),
-    }),
+    jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number; watchlistEnabled: boolean }>(
+      '/api/catalogs/reorder',
+      {
+        method: 'POST',
+        body: JSON.stringify({ ids }),
+      },
+    ),
   bulkCatalogs: (ids: number[], action: 'enable' | 'disable' | 'delete') =>
     jsonRequest<{ catalogs: CustomCatalog[] }>('/api/catalogs/bulk', {
       method: 'POST',

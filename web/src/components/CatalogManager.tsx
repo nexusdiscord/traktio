@@ -96,16 +96,14 @@ export function CatalogManager({
                 <small>{typeLabel} · {catalog.itemCount} titles</small>
               </button>
               <span className="catalog-manager-actions">
-                {!locked && (
-                  <button
-                    type="button"
-                    aria-pressed={catalog.enabled}
-                    title={catalog.enabled ? 'Disable in Stremio' : 'Enable in Stremio'}
-                    onClick={() => onSetEnabled(catalog, !catalog.enabled)}
-                  >
-                    {catalog.enabled ? 'On' : 'Off'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  aria-pressed={catalog.enabled}
+                  title={catalog.enabled ? 'Disable in Stremio' : 'Enable in Stremio'}
+                  onClick={() => onSetEnabled(catalog, !catalog.enabled)}
+                >
+                  {catalog.enabled ? 'On' : 'Off'}
+                </button>
                 <button type="button" disabled={fullIndex <= 0} aria-label={`Move ${catalog.name} up`} onClick={() => onMove(catalog.id, -1)}>
                   ↑
                 </button>

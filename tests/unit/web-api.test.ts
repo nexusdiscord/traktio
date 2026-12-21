@@ -368,4 +368,21 @@ describe('web API client', () => {
       credentials: 'same-origin',
     })
   })
+
+  it('toggles the watchlist visibility', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ enabled: false }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const result = await api.setWatchlistEnabled(false)
+
+    expect(result.enabled).toBe(false)
+    expect(fetchMock).toHaveBeenCalledWith('/api/watchlist', expect.objectContaining({
+      method: 'PATCH',
+      body: JSON.stringify({ enabled: false }),
+    }))
+  })
 })

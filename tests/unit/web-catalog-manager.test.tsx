@@ -48,8 +48,8 @@ describe('CatalogManager', () => {
     expect(html).toContain('aria-label="Move Beta up"')
   })
 
-  it('locks the watchlist row while keeping it sortable', () => {
-    const watchlist = catalog(0, 'Watchlist', true, 4)
+  it('keeps the watchlist sortable and toggleable but not selectable', () => {
+    const watchlist = catalog(0, 'Watchlist', false, 4)
     const html = renderToStaticMarkup(
       <CatalogManager {...props} catalogs={[watchlist]} lockedIds={[0]} />,
     )
@@ -57,8 +57,10 @@ describe('CatalogManager', () => {
     expect(html).toContain('Watchlist')
     expect(html).toContain('Movies &amp; series')
     expect(html).not.toContain('aria-label="Select Watchlist"')
-    expect(html).not.toContain('aria-pressed')
+    expect(html).toContain('aria-pressed="false"')
+    expect(html).toContain('>Off<')
     expect(html).toContain('aria-label="Move Watchlist up"')
+    expect(html).not.toContain('<button type="button">Delete</button>')
   })
 
   it('hides disabled catalogs when the filter is on', () => {
