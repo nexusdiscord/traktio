@@ -18,6 +18,7 @@ import {
 } from '../db/catalogs'
 import { addToWatchlist, isInWatchlist, isItemWatched, isMetaCompleted, listWatchlistItems, removeFromWatchlist, removeWatchedFromWatchlist } from '../db/watchlist'
 import { buildCalendarPayload } from '../domain/calendar'
+import { buildStats } from '../db/stats'
 import { dismissContinueItem, getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
 import {
   getEffectiveMdblistApiKey,
@@ -114,6 +115,9 @@ const historyQuerySchema = z.object({
 const searchQuerySchema = z.object({
   q: z.string().trim().min(1).max(100),
   page: z.coerce.number().int().min(1).max(500).default(1),
+})
+const statsQuerySchema = z.object({
+  period: z.enum(['all', 'year', 'month']).default('all'),
 })
 // Continue is a fixed-size shelf; Recent can page deeper.
 const CONTINUE_LIMIT_MAX = 50
@@ -721,6 +725,13 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       deps.clock().toISOString(),
     )
     return c.json({ dismissed: true })
+  })
+
+  router.get('/stats', gate, (c) => {
+    const parsed = statsQuerySchema.safeParse({ period: c.req.query('period') ?? 'all' })
+    if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
+    const tokenId = getPrimaryTrackingId(deps.db)
+    return c.json(buildStats(deps.db, tokenId, parsed.data.period, deps.clock()))
   })
 
   router.get('/history', gate, async (c) => {
