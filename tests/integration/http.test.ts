@@ -87,8 +87,9 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token } = ctx.newToken()
+      const { token, tokenId } = ctx.newToken()
       setWatchlistEnabled(ctx.db, false, '2026-12-21T00:00:00.000Z')
+      createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
 
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
@@ -99,6 +100,11 @@ describe('HTTP addon and web routes', () => {
         .not.toContain('traktio-watchlist-series')
       expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
         .toContain('traktio-continue-movie')
+      const customIds = res.body.catalogs
+        .filter((entry: { id: string }) => entry.id.startsWith('traktio-custom-'))
+        .map((entry: { id: string }) => entry.id)
+      expect(customIds).toHaveLength(1)
+      expect(customIds[0]).toMatch(/^traktio-custom-\d+$/)
     } finally {
       ctx.db.close()
     }
@@ -113,6 +119,21 @@ describe('HTTP addon and web routes', () => {
 
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
+      expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
+        .toEqual(expect.arrayContaining(['traktio-watchlist-movie', 'traktio-watchlist-series']))
+    } finally {
+      ctx.db.close()
+    }
+  })
+
+  it('mempertahankan Watchlist di manifest dasar tanpa config', async () => {
+    const ctx = await createTestContext()
+    try {
+      const app = createApp(ctx.deps)
+
+      const res = await request(app).get('/manifest.json')
+
+      expect(res.status).toBe(200)
       expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
         .toEqual(expect.arrayContaining(['traktio-watchlist-movie', 'traktio-watchlist-series']))
     } finally {
