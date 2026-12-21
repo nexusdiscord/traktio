@@ -31,6 +31,7 @@ const props: CatalogManagerProps = {
   onSetEnabled: () => undefined,
   onOpen: () => undefined,
   onEdit: () => undefined,
+  onNew: () => undefined,
   onDelete: () => undefined,
   onMove: () => undefined,
   onDrop: () => undefined,
@@ -71,6 +72,15 @@ describe('CatalogManager', () => {
     expect(html).toContain('aria-label="Edit Alpha"')
     expect(html).toContain('aria-label="Edit Beta"')
     expect(html).not.toContain('aria-label="Edit Watchlist"')
+  })
+
+  it('places New catalog at the right end of the toolbar', () => {
+    const html = renderToStaticMarkup(<CatalogManager {...props} />)
+
+    expect(html).toContain('class="load-more-button catalog-new-button"')
+    const toolbar = html.slice(html.indexOf('catalog-toolbar'), html.indexOf('catalog-manager"'))
+    expect(toolbar.indexOf('New catalog')).toBeGreaterThan(toolbar.indexOf('Hide disabled'))
+    expect(toolbar).toMatch(/<button[^>]*>New catalog<\/button>/)
   })
 
   it('hides disabled catalogs when the filter is on', () => {

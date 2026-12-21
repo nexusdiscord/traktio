@@ -287,9 +287,6 @@ export function CustomCatalogs({
 
   return (
     <div className="catalogs-body">
-      <button className="load-more-button" type="button" onClick={() => setCreating(true)}>
-        New catalog
-      </button>
       {creating && (
         <CreateCatalogModal
           name={newName}
@@ -335,6 +332,7 @@ export function CustomCatalogs({
             onBulk={(action) => void bulk(action)}
             onSetEnabled={(catalog, enabled) => void setEnabled(catalog, enabled)}
             onEdit={openEdit}
+            onNew={() => setCreating(true)}
             onOpen={(catalog) => setActiveId(catalog.id)}
             onDelete={(catalog) => void deleteCatalog(catalog)}
             onMove={move}

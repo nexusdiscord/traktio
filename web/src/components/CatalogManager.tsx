@@ -13,6 +13,7 @@ export interface CatalogManagerProps {
   onBulk: (action: 'enable' | 'disable' | 'delete') => void
   onSetEnabled: (catalog: CustomCatalog, enabled: boolean) => void
   onEdit: (catalog: CustomCatalog) => void
+  onNew: () => void
   onOpen: (catalog: CustomCatalog) => void
   onDelete: (catalog: CustomCatalog) => void
   onMove: (id: number, direction: -1 | 1) => void
@@ -32,6 +33,7 @@ export function CatalogManager({
   onBulk,
   onSetEnabled,
   onEdit,
+  onNew,
   onOpen,
   onDelete,
   onMove,
@@ -62,6 +64,9 @@ export function CatalogManager({
           <input type="checkbox" checked={hideDisabled} onChange={onToggleHideDisabled} />
           Hide disabled
         </label>
+        <button className="load-more-button catalog-new-button" type="button" onClick={onNew}>
+          New catalog
+        </button>
       </div>
 
       <ul className="catalog-manager">
