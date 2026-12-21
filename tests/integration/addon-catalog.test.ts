@@ -293,17 +293,18 @@ describe('Traktio custom catalog handler', () => {
 
   afterEach(() => cleanup?.())
 
-  it('mengembalikan item catalog buatan user', async () => {
+  it('mengembalikan item catalog buatan user per tipe', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token, tokenId } = ctx.newToken()
     upsertItem(ctx.db, cached)
-    const catalog = createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
-    addCatalogItem(ctx.db, catalog.id, 'tt1', '2026-12-01T00:00:00.000Z')
+    const catalog = createCustomCatalog(ctx.db, tokenId, 'My Picks', '2026-12-01T00:00:00.000Z')
+    addCatalogItem(ctx.db, catalog.id, 'tt1', 'movie', '2026-12-01T00:00:00.000Z')
 
-    const res = await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}`, {}, { token })
+    const movieRes = await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}-movie`, {}, { token })
+    const seriesRes = await ctx.addon.get('catalog', 'series', `traktio-custom-${catalog.id}-series`, {}, { token })
 
-    expect(res).toEqual({
+    expect(movieRes).toEqual({
       metas: [{
         id: 'tt1',
         type: 'movie',
@@ -312,18 +313,21 @@ describe('Traktio custom catalog handler', () => {
         releaseInfo: '2020',
       }],
     })
+    expect(seriesRes).toEqual({ metas: [] })
   })
 
-  it('tidak membocorkan catalog milik token lain atau tipe lain', async () => {
+  it('tidak membocorkan catalog milik token lain atau tipe yang salah', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token } = ctx.newToken()
     const other = ctx.newToken()
-    const catalog = createCustomCatalog(ctx.db, other.tokenId, 'Theirs', 'movie', '2026-12-01T00:00:00.000Z')
+    const catalog = createCustomCatalog(ctx.db, other.tokenId, 'Theirs', '2026-12-01T00:00:00.000Z')
 
-    expect(await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}`, {}, { token }))
+    expect(await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}-movie`, {}, { token }))
       .toEqual({ metas: [] })
-    expect(await ctx.addon.get('catalog', 'series', `traktio-custom-${catalog.id}`, {}, { token: other.token }))
+    expect(await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}-series`, {}, { token }))
+      .toEqual({ metas: [] })
+    expect(await ctx.addon.get('catalog', 'series', `traktio-custom-${catalog.id}-series`, {}, { token: other.token }))
       .toEqual({ metas: [] })
   })
 })

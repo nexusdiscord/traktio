@@ -263,7 +263,6 @@ export interface CustomCatalog {
   id: number
   tokenId: number
   name: string
-  type: 'movie' | 'series'
   enabled: boolean
   position: number
   createdAt: string
@@ -458,12 +457,12 @@ export const api = {
     jsonRequest<{ dismissed: boolean }>(`/api/history/continue/${encodeURIComponent(metaId)}`, {
       method: 'DELETE',
     }),
-  getCatalogs: (type?: 'movie' | 'series') =>
-    jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number }>(`/api/catalogs${type ? `?type=${type}` : ''}`),
-  createCatalog: (name: string, type: 'movie' | 'series') =>
+  getCatalogs: () =>
+    jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number }>('/api/catalogs'),
+  createCatalog: (name: string) =>
     jsonRequest<{ catalog: CustomCatalog }>('/api/catalogs', {
       method: 'POST',
-      body: JSON.stringify({ name, type }),
+      body: JSON.stringify({ name }),
     }),
   renameCatalog: (id: number, name: string) =>
     jsonRequest<{ catalog: CustomCatalog }>(`/api/catalogs/${id}`, {
@@ -494,10 +493,10 @@ export const api = {
     jsonRequest<{ deleted: boolean }>(`/api/catalogs/${id}`, { method: 'DELETE' }),
   getCatalogItems: (id: number) =>
     jsonRequest<{ items: CustomCatalogItem[] }>(`/api/catalogs/${id}/items`),
-  addCatalogItem: (id: number, metaId: string) =>
+  addCatalogItem: (id: number, metaId: string, type: 'movie' | 'series') =>
     jsonRequest<{ added: boolean }>(`/api/catalogs/${id}/items`, {
       method: 'POST',
-      body: JSON.stringify({ metaId }),
+      body: JSON.stringify({ metaId, type }),
     }),
   removeCatalogItem: (id: number, metaId: string) =>
     jsonRequest<{ removed: boolean }>(`/api/catalogs/${id}/items/${encodeURIComponent(metaId)}`, {

@@ -28,12 +28,11 @@ afterEach(() => db.close())
 
 describe('custom catalogs repository', () => {
   it('creates, lists, renames, and deletes catalogs per token', () => {
-    const created = createCustomCatalog(db, 1, 'Sci-Fi', 'movie', NOW)
-    createCustomCatalog(db, 2, 'Other', 'series', NOW)
+    const created = createCustomCatalog(db, 1, 'Sci-Fi', NOW)
+    createCustomCatalog(db, 2, 'Other', NOW)
 
-    expect(created).toMatchObject({ tokenId: 1, name: 'Sci-Fi', type: 'movie', itemCount: 0 })
+    expect(created).toMatchObject({ tokenId: 1, name: 'Sci-Fi', itemCount: 0 })
     expect(listCustomCatalogs(db, 1).map((catalog) => catalog.name)).toEqual(['Sci-Fi'])
-    expect(listCustomCatalogs(db, 1, 'series')).toEqual([])
 
     expect(renameCustomCatalog(db, 1, created.id, 'Sci-Fi Picks', NOW)).toBe(true)
     expect(getCustomCatalog(db, created.id)?.name).toBe('Sci-Fi Picks')
@@ -44,8 +43,8 @@ describe('custom catalogs repository', () => {
   })
 
   it('keeps enabled state and manual order', () => {
-    const a = createCustomCatalog(db, 1, 'A', 'movie', NOW)
-    const b = createCustomCatalog(db, 1, 'B', 'movie', NOW)
+    const a = createCustomCatalog(db, 1, 'A', NOW)
+    const b = createCustomCatalog(db, 1, 'B', NOW)
 
     expect(listCustomCatalogs(db, 1).map((catalog) => catalog.name)).toEqual(['A', 'B'])
     expect(setCatalogEnabled(db, 1, a.id, false, NOW)).toBe(true)
@@ -57,16 +56,17 @@ describe('custom catalogs repository', () => {
   })
 
   it('rejects duplicate names for the same token', () => {
-    createCustomCatalog(db, 1, 'Picks', 'movie', NOW)
+    createCustomCatalog(db, 1, 'Picks', NOW)
 
-    expect(() => createCustomCatalog(db, 1, 'Picks', 'series', NOW)).toThrow()
+    expect(() => createCustomCatalog(db, 1, 'Picks', NOW)).toThrow()
   })
 
-  it('adds and removes items with increasing positions and cascades on delete', () => {    const catalog = createCustomCatalog(db, 1, 'Picks', 'movie', NOW)
+  it('adds and removes items with increasing positions and cascades on delete', () => {
+    const catalog = createCustomCatalog(db, 1, 'Picks', NOW)
 
-    addCatalogItem(db, catalog.id, 'tt1', NOW)
-    addCatalogItem(db, catalog.id, 'tt2', NOW)
-    addCatalogItem(db, catalog.id, 'tt1', NOW)
+    addCatalogItem(db, catalog.id, 'tt1', 'movie', NOW)
+    addCatalogItem(db, catalog.id, 'tt2', 'series', NOW)
+    addCatalogItem(db, catalog.id, 'tt1', 'movie', NOW)
 
     expect(listCatalogItems(db, catalog.id).map((item) => ({ id: item.metaId, pos: item.position })))
       .toEqual([{ id: 'tt1', pos: 0 }, { id: 'tt2', pos: 1 }])
@@ -77,5 +77,16 @@ describe('custom catalogs repository', () => {
 
     deleteCustomCatalog(db, 1, catalog.id)
     expect(listCatalogItems(db, catalog.id)).toEqual([])
+  })
+
+  it('keeps movie and series items in one mixed catalog', () => {
+    const catalog = createCustomCatalog(db, 1, 'Mixed', NOW)
+    addCatalogItem(db, catalog.id, 'tt1', 'movie', NOW)
+    addCatalogItem(db, catalog.id, 'tt2', 'series', NOW)
+
+    expect(listCatalogItems(db, catalog.id).map((item) => ({ id: item.metaId, type: item.type })))
+      .toEqual([{ id: 'tt1', type: 'movie' }, { id: 'tt2', type: 'series' }])
+    expect(listCatalogItems(db, catalog.id, 'movie').map((item) => item.metaId)).toEqual(['tt1'])
+    expect(listCatalogItems(db, catalog.id, 'series').map((item) => item.metaId)).toEqual(['tt2'])
   })
 })

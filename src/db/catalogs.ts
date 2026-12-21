@@ -1,12 +1,10 @@
 import type { Database } from 'bun:sqlite'
-
-export type CatalogType = 'movie' | 'series'
+import type { MediaType } from '../domain/progress'
 
 export interface CustomCatalogRecord {
   id: number
   tokenId: number
   name: string
-  type: CatalogType
   enabled: boolean
   position: number
   createdAt: string
@@ -16,6 +14,7 @@ export interface CustomCatalogRecord {
 
 export interface CustomCatalogItemRecord {
   metaId: string
+  type: MediaType
   position: number
   addedAt: string
 }
@@ -24,7 +23,6 @@ interface CatalogRow {
   id: number
   token_id: number
   name: string
-  type: CatalogType
   enabled: number
   position: number
   created_at: string
@@ -37,7 +35,6 @@ function toRecord(row: CatalogRow): CustomCatalogRecord {
     id: row.id,
     tokenId: row.token_id,
     name: row.name,
-    type: row.type,
     enabled: row.enabled !== 0,
     position: row.position,
     createdAt: row.created_at,
@@ -47,19 +44,19 @@ function toRecord(row: CatalogRow): CustomCatalogRecord {
 }
 
 const SELECT_CATALOG = `
-  SELECT c.id, c.token_id, c.name, c.type, c.enabled, c.position, c.created_at, c.updated_at,
+  SELECT c.id, c.token_id, c.name, c.enabled, c.position, c.created_at, c.updated_at,
     COUNT(i.meta_id) AS item_count
   FROM custom_catalogs c
   LEFT JOIN custom_catalog_items i ON i.catalog_id = c.id
 `
 
-export function listCustomCatalogs(db: Database, tokenId: number, type?: CatalogType): CustomCatalogRecord[] {
+export function listCustomCatalogs(db: Database, tokenId: number): CustomCatalogRecord[] {
   const rows = db.query(`
     ${SELECT_CATALOG}
-    WHERE c.token_id = ? AND (? IS NULL OR c.type = ?)
+    WHERE c.token_id = ?
     GROUP BY c.id
     ORDER BY c.position ASC, c.id ASC
-  `).all(tokenId, type ?? null, type ?? null) as CatalogRow[]
+  `).all(tokenId) as CatalogRow[]
   return rows.map(toRecord)
 }
 
@@ -76,16 +73,15 @@ export function createCustomCatalog(
   db: Database,
   tokenId: number,
   name: string,
-  type: CatalogType,
   now: string,
 ): CustomCatalogRecord {
   const next = db.query(
     'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM custom_catalogs WHERE token_id = ?',
   ).get(tokenId) as { next: number }
   const info = db.query(`
-    INSERT INTO custom_catalogs (token_id, name, type, created_at, updated_at, position)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(tokenId, name, type, now, now, next.next)
+    INSERT INTO custom_catalogs (token_id, name, created_at, updated_at, position)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(tokenId, name, now, now, next.next)
   return getCustomCatalog(db, Number(info.lastInsertRowid))!
 }
 
@@ -135,16 +131,17 @@ export function addCatalogItem(
   db: Database,
   catalogId: number,
   metaId: string,
+  type: MediaType,
   now: string,
 ): void {
   const row = db.query(
     'SELECT COALESCE(MAX(position), -1) AS max FROM custom_catalog_items WHERE catalog_id = ?',
   ).get(catalogId) as { max: number }
   db.query(`
-    INSERT INTO custom_catalog_items (catalog_id, meta_id, position, added_at)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO custom_catalog_items (catalog_id, meta_id, type, position, added_at)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(catalog_id, meta_id) DO NOTHING
-  `).run(catalogId, metaId, row.max + 1, now)
+  `).run(catalogId, metaId, type, row.max + 1, now)
 }
 
 export function removeCatalogItem(db: Database, catalogId: number, metaId: string): boolean {
@@ -152,11 +149,21 @@ export function removeCatalogItem(db: Database, catalogId: number, metaId: strin
     .run(catalogId, metaId).changes > 0
 }
 
-export function listCatalogItems(db: Database, catalogId: number): CustomCatalogItemRecord[] {
+export function listCatalogItems(db: Database, catalogId: number, type?: MediaType): CustomCatalogItemRecord[] {
   const rows = db.query(`
-    SELECT meta_id, position, added_at FROM custom_catalog_items
-    WHERE catalog_id = ?
+    SELECT meta_id, type, position, added_at FROM custom_catalog_items
+    WHERE catalog_id = ? AND (? IS NULL OR type = ?)
     ORDER BY position ASC, added_at ASC
-  `).all(catalogId) as Array<{ meta_id: string; position: number; added_at: string }>
-  return rows.map((row) => ({ metaId: row.meta_id, position: row.position, addedAt: row.added_at }))
+  `).all(catalogId, type ?? null, type ?? null) as Array<{
+    meta_id: string
+    type: MediaType
+    position: number
+    added_at: string
+  }>
+  return rows.map((row) => ({
+    metaId: row.meta_id,
+    type: row.type,
+    position: row.position,
+    addedAt: row.added_at,
+  }))
 }

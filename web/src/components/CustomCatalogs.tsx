@@ -29,8 +29,8 @@ export function CustomCatalogs({
   const [itemsLoading, setItemsLoading] = useState(false)
   const [error, setError] = useState('')
   const [newName, setNewName] = useState('')
-  const [newType, setNewType] = useState<'movie' | 'series'>('movie')
   const [metaInput, setMetaInput] = useState('')
+  const [itemType, setItemType] = useState<'movie' | 'series'>('movie')
   const [renameValue, setRenameValue] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
@@ -42,7 +42,6 @@ export function CustomCatalogs({
       id: 0,
       tokenId: 0,
       name: 'Watchlist',
-      type: 'movie' as const,
       enabled: true,
       position: watchlistPosition,
       createdAt: '',
@@ -96,7 +95,7 @@ export function CustomCatalogs({
     setBusy(true)
     setError('')
     try {
-      const result = await api.createCatalog(name, newType)
+      const result = await api.createCatalog(name)
       setNewName('')
       await reload(result.catalog.id)
     } catch (err) {
@@ -113,7 +112,7 @@ export function CustomCatalogs({
     setBusy(true)
     setError('')
     try {
-      await api.addCatalogItem(active.id, metaId)
+      await api.addCatalogItem(active.id, metaId, itemType)
       setMetaInput('')
       setItems((await api.getCatalogItems(active.id)).items)
       await reload(active.id)
@@ -256,14 +255,6 @@ export function CustomCatalogs({
           value={newName}
           onChange={(event) => setNewName(event.target.value)}
         />
-        <select
-          aria-label="Catalog type"
-          value={newType}
-          onChange={(event) => setNewType(event.target.value === 'series' ? 'series' : 'movie')}
-        >
-          <option value="movie">Movies</option>
-          <option value="series">Series</option>
-        </select>
         <button className="load-more-button" type="submit" disabled={busy || !newName.trim()}>
           Create catalog
         </button>
@@ -327,7 +318,7 @@ export function CustomCatalogs({
               <div className="catalog-panel-head">
                 <h3>
                   {active.name}{' '}
-                  <small>{active.type === 'movie' ? 'Movies' : 'Series'} · Stremio catalog</small>
+                  <small>Movies &amp; series · Stremio catalog</small>
                 </h3>
                 <div className="catalog-panel-actions">
                   {renameValue === null ? (
@@ -359,6 +350,14 @@ export function CustomCatalogs({
                   value={metaInput}
                   onChange={(event) => setMetaInput(event.target.value)}
                 />
+                <select
+                  aria-label="Item type"
+                  value={itemType}
+                  onChange={(event) => setItemType(event.target.value === 'series' ? 'series' : 'movie')}
+                >
+                  <option value="movie">Movie</option>
+                  <option value="series">Series</option>
+                </select>
                 <button className="load-more-button" type="submit" disabled={busy || !metaInput.trim()}>
                   Add title
                 </button>
@@ -488,14 +487,14 @@ export function AddToCatalog({
 
   useEffect(() => {
     let mounted = true
-    api.getCatalogs(type)
+    api.getCatalogs()
       .then((result) => {
         if (!mounted) return
         setCatalogs(result.catalogs)
       })
       .catch(() => undefined)
     return () => { mounted = false }
-  }, [type])
+  }, [])
 
   async function addToWatchlist() {
     if (busyId !== null) return
@@ -515,7 +514,7 @@ export function AddToCatalog({
     if (busyId !== null) return
     setBusyId(catalog.id)
     try {
-      await api.addCatalogItem(catalog.id, metaId)
+      await api.addCatalogItem(catalog.id, metaId, type)
       setOpen(false)
       setToast(`Added to ${catalog.name}.`)
     } catch (err) {

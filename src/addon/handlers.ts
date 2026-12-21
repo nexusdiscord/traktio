@@ -50,13 +50,13 @@ export function createAddonInterface(deps: Deps): AddonInterface {
     const type = args.type
     if (type !== 'movie' && type !== 'series') return { metas: [] }
 
-    const customMatch = /^traktio-custom-(\d+)$/.exec(args.id)
+    const customMatch = /^traktio-custom-(\d+)-(movie|series)$/.exec(args.id)
     if (customMatch) {
       const tokenId = getRequestTokenId(deps, args.config)
       if (tokenId === null) return { metas: [] }
       const catalog = getCustomCatalog(deps.db, Number(customMatch[1]))
-      if (!catalog || catalog.tokenId !== tokenId || catalog.type !== type) return { metas: [] }
-      return buildCustomCatalogResponse(deps, catalog)
+      if (!catalog || catalog.tokenId !== tokenId || customMatch[2] !== type) return { metas: [] }
+      return buildCustomCatalogResponse(deps, catalog, type)
     }
 
     if (!continueCatalogIds.has(args.id) && !watchlistCatalogIds.has(args.id)) {

@@ -73,13 +73,14 @@ export function buildWatchlistCatalogResponse(
 export function buildCustomCatalogResponse(
   deps: Deps,
   catalog: CustomCatalogRecord,
+  type: MediaType,
 ): { metas: MetaPreview[] } {
   return {
-    metas: listCatalogItems(deps.db, catalog.id).map((entry) => {
+    metas: listCatalogItems(deps.db, catalog.id, type).map((entry) => {
       const cached = deps.metadata.getCached(entry.metaId)
       const preview: MetaPreview = {
         id: entry.metaId,
-        type: catalog.type,
+        type: entry.type,
         name: cached?.name ?? entry.metaId,
       }
       if (cached?.poster) preview.poster = cached.poster

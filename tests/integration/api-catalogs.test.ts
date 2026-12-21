@@ -42,13 +42,12 @@ describe('custom catalogs API', () => {
   it('creates, lists, renames, and deletes catalogs', async () => {
     const { agent } = await setup()
 
-    const created = await agent.post('/api/catalogs').send({ name: 'Sci-Fi', type: 'movie' })
+    const created = await agent.post('/api/catalogs').send({ name: 'Sci-Fi' })
 
     expect(created.status).toBe(201)
-    expect(created.body.catalog).toMatchObject({ name: 'Sci-Fi', type: 'movie', itemCount: 0 })
+    expect(created.body.catalog).toMatchObject({ name: 'Sci-Fi', itemCount: 0 })
     expect((await agent.get('/api/catalogs')).body.catalogs.map((catalog: { name: string }) => catalog.name))
       .toEqual(['Sci-Fi'])
-    expect((await agent.get('/api/catalogs?type=series')).body.catalogs).toEqual([])
 
     const renamed = await agent.patch(`/api/catalogs/${created.body.catalog.id}`).send({ name: 'Favorites' })
     expect(renamed.body.catalog.name).toBe('Favorites')
@@ -61,9 +60,9 @@ describe('custom catalogs API', () => {
   it('adds cached titles by IMDb id and removes them', async () => {
     const { agent, db } = await setup()
     cacheTitle(db, 'tt1', 'movie', 'Cached Movie')
-    const catalog = (await agent.post('/api/catalogs').send({ name: 'Picks', type: 'movie' })).body.catalog
+    const catalog = (await agent.post('/api/catalogs').send({ name: 'Picks' })).body.catalog
 
-    const added = await agent.post(`/api/catalogs/${catalog.id}/items`).send({ metaId: 'tt1' })
+    const added = await agent.post(`/api/catalogs/${catalog.id}/items`).send({ metaId: 'tt1', type: 'movie' })
 
     expect(added.status).toBe(200)
     expect((await agent.get(`/api/catalogs/${catalog.id}/items`)).body.items).toEqual([
@@ -75,29 +74,49 @@ describe('custom catalogs API', () => {
     expect((await agent.get(`/api/catalogs/${catalog.id}/items`)).body.items).toEqual([])
   })
 
-  it('rejects titles that do not match the catalog type', async () => {
+  it('accepts a series title in the same catalog as a movie', async () => {
+    const { agent, db } = await setup()
+    cacheTitle(db, 'tt1', 'movie', 'Cached Movie')
+    cacheTitle(db, 'tt2', 'series', 'Cached Series')
+    const catalog = (await agent.post('/api/catalogs').send({ name: 'Picks' })).body.catalog
+
+    const movieAdded = await agent.post(`/api/catalogs/${catalog.id}/items`).send({ metaId: 'tt1', type: 'movie' })
+    const seriesAdded = await agent.post(`/api/catalogs/${catalog.id}/items`).send({ metaId: 'tt2', type: 'series' })
+    const wrongType = await agent.post(`/api/catalogs/${catalog.id}/items`).send({ metaId: 'tt2', type: 'movie' })
+
+    expect(movieAdded.status).toBe(200)
+    expect(seriesAdded.status).toBe(200)
+    expect(wrongType.status).toBe(400)
+    expect(wrongType.body).toEqual({ error: 'title not found' })
+
+    const items = (await agent.get(`/api/catalogs/${catalog.id}/items`)).body.items
+    expect(items.map((item: { metaId: string }) => item.metaId).sort()).toEqual(['tt1', 'tt2'])
+    expect(items.map((item: { type: string }) => item.type).sort()).toEqual(['movie', 'series'])
+  })
+
+  it('rejects titles that do not match the requested type', async () => {
     const { agent, db } = await setup()
     cacheTitle(db, 'tt2', 'series', 'Cached Series')
-    const catalog = (await agent.post('/api/catalogs').send({ name: 'Movies', type: 'movie' })).body.catalog
+    const catalog = (await agent.post('/api/catalogs').send({ name: 'Movies' })).body.catalog
 
-    const res = await agent.post(`/api/catalogs/${catalog.id}/items`).send({ metaId: 'tt2' })
+    const res = await agent.post(`/api/catalogs/${catalog.id}/items`).send({ metaId: 'tt2', type: 'movie' })
 
     expect(res.status).toBe(400)
     expect(res.body).toEqual({ error: 'title not found' })
   })
 
-  it('validates names and types and duplicate names', async () => {
+  it('validates names and duplicate names', async () => {
     const { agent } = await setup()
 
-    expect((await agent.post('/api/catalogs').send({ name: '  ', type: 'movie' })).status).toBe(400)
+    expect((await agent.post('/api/catalogs').send({ name: '  ' })).status).toBe(400)
     expect((await agent.post('/api/catalogs').send({ name: 'X', type: 'book' })).status).toBe(400)
-    await agent.post('/api/catalogs').send({ name: 'Picks', type: 'movie' })
-    expect((await agent.post('/api/catalogs').send({ name: 'picks', type: 'series' })).status).toBe(409)
+    await agent.post('/api/catalogs').send({ name: 'Picks' })
+    expect((await agent.post('/api/catalogs').send({ name: 'picks' })).status).toBe(409)
   })
 
   it('returns 404 for catalogs of another token', async () => {
     const { agent, db } = await setup()
-    const catalog = (await agent.post('/api/catalogs').send({ name: 'Mine', type: 'movie' })).body.catalog
+    const catalog = (await agent.post('/api/catalogs').send({ name: 'Mine' })).body.catalog
     db.query('UPDATE custom_catalogs SET token_id = 99 WHERE id = ?').run(catalog.id)
 
     expect((await agent.get(`/api/catalogs/${catalog.id}/items`)).status).toBe(404)
@@ -106,8 +125,8 @@ describe('custom catalogs API', () => {
 
   it('updates enabled state and reorders catalogs', async () => {
     const { agent } = await setup()
-    const a = (await agent.post('/api/catalogs').send({ name: 'A', type: 'movie' })).body.catalog
-    const b = (await agent.post('/api/catalogs').send({ name: 'B', type: 'movie' })).body.catalog
+    const a = (await agent.post('/api/catalogs').send({ name: 'A' })).body.catalog
+    const b = (await agent.post('/api/catalogs').send({ name: 'B' })).body.catalog
 
     const disabled = await agent.patch(`/api/catalogs/${a.id}`).send({ enabled: false })
 
@@ -122,8 +141,8 @@ describe('custom catalogs API', () => {
 
   it('applies bulk actions', async () => {
     const { agent } = await setup()
-    const a = (await agent.post('/api/catalogs').send({ name: 'A', type: 'movie' })).body.catalog
-    const b = (await agent.post('/api/catalogs').send({ name: 'B', type: 'series' })).body.catalog
+    const a = (await agent.post('/api/catalogs').send({ name: 'A' })).body.catalog
+    const b = (await agent.post('/api/catalogs').send({ name: 'B' })).body.catalog
 
     const disabled = await agent.post('/api/catalogs/bulk').send({ ids: [a.id, b.id], action: 'disable' })
     expect(disabled.status).toBe(200)
@@ -145,27 +164,45 @@ describe('custom catalogs API', () => {
       ],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     stubGlobal('fetch', fetchMock)
-    const { agent, db, deps } = await setup()
-    deps.config.mdblistApiKey = 'MDB-KEY'
-    cacheTitle(db, 'tt1', 'movie', 'One')
-    const catalog = (await agent.post('/api/catalogs').send({ name: 'Imported', type: 'movie' })).body.catalog
+    const { agent } = await setup()
+    const catalog = (await agent.post('/api/catalogs').send({ name: 'Imported' })).body.catalog
 
     const res = await agent.post(`/api/catalogs/${catalog.id}/import`)
       .send({ url: 'https://mdblist.com/lists/someone/best-of' })
 
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ imported: 2, skipped: 1 })
+    expect(res.body).toEqual({ imported: 3, skipped: 0 })
     const url = new URL(String(fetchMock.mock.calls[0]?.[0]))
     expect(url.pathname).toBe('/lists/someone/best-of/items')
     expect(url.searchParams.get('unified')).toBe('true')
     expect(url.searchParams.get('apikey')).toBe('MDB-KEY')
     expect((await agent.get(`/api/catalogs/${catalog.id}/items`)).body.items.map((item: { metaId: string }) => item.metaId).sort())
-      .toEqual(['tt1', 'tt3'])
+      .toEqual(['tt1', 'tt2', 'tt3'])
+    expect((await agent.get(`/api/catalogs/${catalog.id}/items`)).body.items.map((item: { type: string }) => item.type).sort())
+      .toEqual(['movie', 'movie', 'series'])
+  })
+
+  it('skips playlist entries without a known media type', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      items: [
+        { imdb_id: 'tt1', mediatype: 'movie' },
+        { imdb_id: 'tt2' },
+      ],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    stubGlobal('fetch', fetchMock)
+    const { agent } = await setup()
+    const catalog = (await agent.post('/api/catalogs').send({ name: 'Imported' })).body.catalog
+
+    const res = await agent.post(`/api/catalogs/${catalog.id}/import`)
+      .send({ url: 'https://mdblist.com/lists/someone/best-of' })
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ imported: 1, skipped: 1 })
   })
 
   it('validates import URLs and requires an MDBList key', async () => {
     const { agent, deps } = await setup()
-    const catalog = (await agent.post('/api/catalogs').send({ name: 'Imported', type: 'movie' })).body.catalog
+    const catalog = (await agent.post('/api/catalogs').send({ name: 'Imported' })).body.catalog
 
     expect((await agent.post(`/api/catalogs/${catalog.id}/import`).send({ url: 'not-a-url' })).status).toBe(400)
 
