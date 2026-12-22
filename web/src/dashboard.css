@@ -30,7 +30,12 @@
   padding: 0 clamp(22px, 5vw, 76px);
   border: 0;
   background: transparent;
+  pointer-events: none;
 }
+
+/* The header is transparent and spans the full width, so only its visible
+   contents should catch clicks; the empty sides must not block the page. */
+.dashboard-page .dashboard-topbar > * { pointer-events: auto; }
 
 .dashboard-page .brand {
   gap: 9px;
