@@ -1,4 +1,4 @@
-import type { CalendarEpisode, NextEpisode } from './api'
+import type { CalendarEpisode, CalendarSeries, NextEpisode } from './api'
 import { formatAirCountdown } from './dashboard'
 
 export function currentMonth(today: string): string {
@@ -45,6 +45,41 @@ export function groupEpisodesByDate(episodes: CalendarEpisode[]): Record<string,
     else grouped[episode.date] = [episode]
   }
   return grouped
+}
+
+export type FollowingGroupStatus = 'ongoing' | 'ended' | 'discontinued'
+
+export interface FollowingGroup {
+  status: FollowingGroupStatus
+  label: string
+  series: CalendarSeries[]
+}
+
+const FOLLOWING_GROUPS: Array<{ status: FollowingGroupStatus; label: string }> = [
+  { status: 'ongoing', label: 'Ongoing' },
+  { status: 'ended', label: 'Ended' },
+  { status: 'discontinued', label: 'Discontinued' },
+]
+
+export function groupFollowingSeries(series: CalendarSeries[]): FollowingGroup[] {
+  const buckets: Record<FollowingGroupStatus, CalendarSeries[]> = {
+    ongoing: [],
+    ended: [],
+    discontinued: [],
+  }
+  for (const item of series) {
+    // Ended and discontinued are their own groups; every other status (including
+    // in production, planned, pilot, unknown) stays with active ongoing shows.
+    const status: FollowingGroupStatus = item.status === 'ended'
+      ? 'ended'
+      : item.status === 'discontinued'
+        ? 'discontinued'
+        : 'ongoing'
+    buckets[status].push(item)
+  }
+  return FOLLOWING_GROUPS
+    .map((group) => ({ ...group, series: buckets[group.status] }))
+    .filter((group) => group.series.length > 0)
 }
 
 export function formatNextEpisodeLabel(

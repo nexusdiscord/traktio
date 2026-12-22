@@ -12,6 +12,7 @@ import {
   formatMonthLabel,
   formatNextEpisodeLabel,
   groupEpisodesByDate,
+  groupFollowingSeries,
   shiftMonth,
 } from '../calendar'
 import { formatSeriesStatus } from '../dashboard'
@@ -134,6 +135,7 @@ export function CalendarView({
 }: CalendarViewProps) {
   const cells = calendarCells(data.month)
   const episodesByDate = groupEpisodesByDate(data.episodes)
+  const followingGroups = groupFollowingSeries(data.series)
   const viewingCurrentMonth = data.month === currentMonth(data.today)
 
   return (
@@ -240,14 +242,24 @@ export function CalendarView({
             <p>Watch a full episode of a series and it will appear here.</p>
           </div>
         ) : (
-          <div className="following-grid">
-            {data.series.map((series) => (
-              <FollowingCard
-                key={series.metaId}
-                series={series}
-                today={data.today}
-                onSelect={onSelectSeries}
-              />
+          <div className="calendar-following-groups">
+            {followingGroups.map((group) => (
+              <div className={`following-group is-${group.status}`} key={group.status}>
+                <div className="following-group-heading">
+                  <h3 className={`following-group-title is-${group.status}`}>{group.label}</h3>
+                  <span className="following-group-count">{group.series.length} series</span>
+                </div>
+                <div className="following-grid">
+                  {group.series.map((series) => (
+                    <FollowingCard
+                      key={series.metaId}
+                      series={series}
+                      today={data.today}
+                      onSelect={onSelectSeries}
+                    />
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         )}

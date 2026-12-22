@@ -103,6 +103,60 @@ describe('CalendarView', () => {
     expect(html).toContain('Ended')
     expect(html).toContain('9 episodes watched')
     expect(html).not.toContain('watched-badge')
+    expect(html).toContain('class="following-group is-ongoing"')
+    expect(html).toContain('class="following-group is-ended"')
+    expect(html).not.toContain('class="following-group is-discontinued"')
+  })
+
+  it('separates following series into ongoing, ended, and discontinued groups', () => {
+    const base = fixture()
+    const html = renderToStaticMarkup(
+      <CalendarView
+        data={fixture({
+          series: [
+            base.series[0]!,
+            {
+              metaId: 'tt-production',
+              name: 'Production Show',
+              poster: null,
+              background: null,
+              status: 'in_production',
+              nextEpisode: null,
+              watchedEpisodes: 1,
+              completed: false,
+            },
+            base.series[1]!,
+            {
+              metaId: 'tt-c',
+              name: 'Dark',
+              poster: null,
+              background: null,
+              status: 'discontinued',
+              nextEpisode: null,
+              watchedEpisodes: 2,
+              completed: false,
+            },
+          ],
+        })}
+      />,
+    )
+
+    const ongoingIndex = html.indexOf('class="following-group is-ongoing"')
+    const endedIndex = html.indexOf('class="following-group is-ended"')
+    const discontinuedIndex = html.indexOf('class="following-group is-discontinued"')
+    expect(ongoingIndex).toBeGreaterThan(-1)
+    expect(endedIndex).toBeGreaterThan(ongoingIndex)
+    expect(discontinuedIndex).toBeGreaterThan(endedIndex)
+    expect(html).toContain('<h3 class="following-group-title is-ongoing">Ongoing</h3>')
+    expect(html).toContain('<h3 class="following-group-title is-ended">Ended</h3>')
+    expect(html).toContain('<h3 class="following-group-title is-discontinued">Discontinued</h3>')
+    expect(html).toContain('class="following-group-count">2 series</span>')
+
+    const productionIndex = html.indexOf('View details for Production Show')
+    expect(productionIndex).toBeGreaterThan(ongoingIndex)
+    expect(productionIndex).toBeLessThan(endedIndex)
+    const darkIndex = html.indexOf('View details for Dark')
+    expect(darkIndex).toBeGreaterThan(discontinuedIndex)
   })
 
   it('shows a watched badge on followed series covers when fully watched', () => {

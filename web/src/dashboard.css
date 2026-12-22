@@ -233,12 +233,12 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .dialog-score strong { color: #ddd; font-size: 13px; font-weight: 400; }
 .dialog-status-line { display: flex; align-items: center; min-height: 15px; margin-top: 14px; }
 .series-status-badge { display: inline-block; padding: 1px 5px; border: 1px solid currentColor; border-radius: 2px; background: transparent; box-shadow: none; color: #ccc; font-size: 9px; font-weight: 700; letter-spacing: .7px; line-height: 1.2; text-transform: uppercase; white-space: nowrap; }
-.series-status-badge.is-ongoing, .following-status.is-ongoing { color: #7ee787; }
+.series-status-badge.is-ongoing, .following-status.is-ongoing, .following-group-title.is-ongoing { color: #7ee787; }
 .series-status-badge.is-in_production, .series-status-badge.is-post_production, .following-status.is-in_production, .following-status.is-post_production { color: #8ab4f8; }
 .series-status-badge.is-planned, .following-status.is-planned { color: #f5c518; }
 .series-status-badge.is-pilot, .following-status.is-pilot { color: #79d2ff; }
-.series-status-badge.is-ended, .following-status.is-ended { color: #bbb; }
-.series-status-badge.is-discontinued, .following-status.is-discontinued { color: #ff8c8c; }
+.series-status-badge.is-ended, .following-status.is-ended, .following-group-title.is-ended { color: #bbb; }
+.series-status-badge.is-discontinued, .following-status.is-discontinued, .following-group-title.is-discontinued { color: #ff8c8c; }
 .dialog-close { border: 0; background: rgba(0,0,0,.55); color: #fff; }
 .episode-list { gap: 0; margin-top: 24px; }
 .episode-row { grid-template-columns: minmax(180px, 285px) minmax(0, 1fr); gap: clamp(14px, 3vw, 24px); padding: 18px 0; border-top: 1px solid rgba(255,255,255,.15); }
@@ -470,6 +470,10 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .calendar-episode.is-tooltip-end .calendar-episode-tooltip { right: 0; left: auto; transform: translateY(4px); }
 .calendar-episode.is-tooltip-end:hover .calendar-episode-tooltip, .calendar-episode.is-tooltip-end:focus-visible .calendar-episode-tooltip { transform: translateY(0); }
 .calendar-empty-month { margin: 14px 0 0; color: #999; font-size: 12px; }
+.calendar-following-groups { display: grid; gap: 20px; }
+.following-group-heading { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.following-group-title { margin: 0; color: #ccc; font-size: 12px; font-weight: 700; letter-spacing: .7px; line-height: 1.2; text-transform: uppercase; }
+.following-group-count { color: #777; font-size: 10px; }
 .following-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .following-card { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; gap: 12px; padding: 9px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 3px; background: rgba(255, 255, 255, .03); color: #eee; text-align: left; cursor: pointer; }
 .following-card:hover { background: rgba(255, 255, 255, .08); }
