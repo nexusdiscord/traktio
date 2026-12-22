@@ -1,5 +1,5 @@
 import type { Database } from '../db/database'
-import { isMetaCompleted } from '../db/watchlist'
+import { getCompletedMetaIds } from '../db/watchlist'
 
 export interface TmdbCandidate {
   tmdbId: number
@@ -26,26 +26,42 @@ export async function completedTmdbIds(
 
   const ids = [...unique.keys()]
   const placeholders = ids.map(() => '?').join(', ')
-  const rows = await db.query(`SELECT meta_id, type, tmdb_id FROM items WHERE tmdb_id IN (${placeholders})`)
-    .all(...ids) as Array<{ meta_id: string; type: 'movie' | 'series'; tmdb_id: number }>
+  const rows = await db.query<{ meta_id: string; type: 'movie' | 'series'; tmdb_id: number }>(
+    `SELECT meta_id, type, tmdb_id FROM items WHERE tmdb_id IN (${placeholders})`,
+  ).all(...ids)
 
-  const completed = new Set<number>()
-  for (const row of rows) {
-    if (await isMetaCompleted(db, tokenId, row.type, row.meta_id)) completed.add(row.tmdb_id)
-  }
-
+  const matchedRows = [...rows]
+  const updates: Array<{ sql: string; params: unknown[] }> = []
   const mapped = new Set(rows.map((row) => row.tmdb_id))
   for (const candidate of unique.values()) {
     if (mapped.has(candidate.tmdbId) || !candidate.year) continue
-    const matches = await db.query(`
+    const matches = await db.query<{ meta_id: string; type: 'movie' | 'series' }>(`
       SELECT meta_id, type FROM items
       WHERE tmdb_id IS NULL AND lower(name) = lower(?) AND release_info LIKE ?
-    `).all(candidate.title, `${candidate.year}%`) as Array<{ meta_id: string; type: 'movie' | 'series' }>
+    `).all(candidate.title, `${candidate.year}%`)
     if (matches.length !== 1) continue
     const match = matches[0]!
-    await db.query('UPDATE items SET tmdb_id = ? WHERE meta_id = ?').run(candidate.tmdbId, match.meta_id)
+    updates.push({
+      sql: 'UPDATE items SET tmdb_id = ? WHERE meta_id = ?',
+      params: [candidate.tmdbId, match.meta_id],
+    })
     mapped.add(candidate.tmdbId)
-    if (await isMetaCompleted(db, tokenId, match.type, match.meta_id)) completed.add(candidate.tmdbId)
+    matchedRows.push({
+      meta_id: match.meta_id,
+      type: match.type,
+      tmdb_id: candidate.tmdbId,
+    })
+  }
+  if (updates.length > 0) await db.batch(updates)
+
+  const completedIds = await getCompletedMetaIds(
+    db,
+    tokenId,
+    matchedRows.map((row) => ({ type: row.type, metaId: row.meta_id })),
+  )
+  const completed = new Set<number>()
+  for (const row of matchedRows) {
+    if (completedIds.has(row.meta_id)) completed.add(row.tmdb_id)
   }
   return completed
 }

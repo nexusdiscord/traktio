@@ -10,6 +10,7 @@ directory = "./web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = [
+  "/api",
   "/api/*",
   "/healthz",
   "/manifest.json",
@@ -30,7 +31,8 @@ crons = ["0 */6 * * *"]
 
 # Required Worker variables/secrets:
 # BASE_URL              e.g. https://traktio.example.workers.dev
-# APP_PASSWORD_HASH     preferred: `bun run hash-password <password>`
+# APP_PASSWORD_HASH     preferred: `bun run hash-password <password> [iterations]`
+#                       (use fewer iterations, e.g. 10000, if unlock exceeds Free CPU)
 # APP_PASSWORD          alternative, hashed at runtime (may exceed Free CPU limit)
 # SESSION_SECRET        recommended random secret for gate cookies
 # TURSO_DATABASE_URL    libsql://... or https://...

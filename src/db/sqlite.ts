@@ -1,5 +1,5 @@
 import { Database as BunSqliteDatabase } from 'bun:sqlite'
-import type { Database, RunResult, SqlStatement } from './database'
+import type { BatchStatement, Database, RunResult, SqlStatement } from './database'
 
 function toRunResult(result: { changes: number | bigint; lastInsertRowid: number | bigint }): RunResult {
   return {
@@ -9,6 +9,7 @@ function toRunResult(result: { changes: number | bigint; lastInsertRowid: number
 }
 
 class SqliteDatabase implements Database {
+  readonly kind = 'sqlite'
   private queue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -45,6 +46,33 @@ class SqliteDatabase implements Database {
   exec(sql: string): Promise<void> {
     return this.enqueue(() => {
       this.raw.run(sql)
+    })
+  }
+
+  private runBatch(statements: BatchStatement[]): void {
+    for (const statement of statements) {
+      const prepared = this.raw.query(statement.sql)
+      if (statement.params === undefined) prepared.run()
+      else if (Array.isArray(statement.params)) prepared.run(...(statement.params as never[]))
+      else prepared.run(statement.params as never)
+    }
+  }
+
+  batch(statements: BatchStatement[]): Promise<void> {
+    if (statements.length === 0) return Promise.resolve()
+    if (!this.serialize) {
+      this.runBatch(statements)
+      return Promise.resolve()
+    }
+    return this.enqueue(() => {
+      this.raw.run('BEGIN')
+      try {
+        this.runBatch(statements)
+        this.raw.run('COMMIT')
+      } catch (error) {
+        this.raw.run('ROLLBACK')
+        throw error
+      }
     })
   }
 

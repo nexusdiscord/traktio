@@ -36,6 +36,7 @@ class FakeTransaction implements LibsqlTransactionLike {
 
 class FakeClient implements LibsqlClientLike {
   executed: Array<{ sql: string; args: unknown[] }> = []
+  batches: Array<{ statements: Array<{ sql: string; args: unknown[] }>; mode?: string }> = []
   transactions: FakeTransaction[] = []
 
   constructor(private readonly result: (sql: string, args: unknown[]) => LibsqlResultLike) {}
@@ -45,6 +46,14 @@ class FakeClient implements LibsqlClientLike {
     const values = typeof query === 'string' ? args ?? [] : query.args
     this.executed.push({ sql, args: values })
     return this.result(sql, values)
+  }
+
+  async batch(
+    statements: Array<{ sql: string; args: unknown[] }>,
+    mode?: string,
+  ): Promise<unknown> {
+    this.batches.push({ statements, mode })
+    return statements.map((statement) => this.result(statement.sql, statement.args))
   }
 
   async transaction(): Promise<FakeTransaction> {
@@ -85,6 +94,42 @@ describe('Turso database adapter', () => {
     expect(client.executed).toEqual([
       { sql: 'DELETE FROM events WHERE created_at < ?', args: ['2026-06-01'] },
     ])
+  })
+
+  it('does not rewrite named parameter tokens inside literals or comments', async () => {
+    const client = new FakeClient(() => ({ columns: [], rows: [], rowsAffected: 0, lastInsertRowid: 0 }))
+    const db = createTursoDatabase('libsql://example.turso.io', 'token', client)
+
+    await db.query(`
+      SELECT '@literal', 'x' AS kept -- @comment
+      FROM items /* :block */ WHERE id = @id
+    `).all({ '@id': 7 })
+
+    expect(client.executed).toEqual([
+      {
+        sql: "\n      SELECT '@literal', 'x' AS kept -- @comment\n      FROM items /* :block */ WHERE id = ?\n    ",
+        args: [7],
+      },
+    ])
+  })
+
+  it('sends batched statements in one libSQL batch call', async () => {
+    const client = new FakeClient(() => ({ columns: [], rows: [], rowsAffected: 1, lastInsertRowid: 0 }))
+    const db = createTursoDatabase('libsql://example.turso.io', 'token', client)
+
+    await db.batch([
+      { sql: 'INSERT INTO items (name) VALUES (@name)', params: { '@name': 'Alpha' } },
+      { sql: 'INSERT INTO items (name) VALUES (?)', params: ['Beta'] },
+    ])
+
+    expect(client.executed).toEqual([])
+    expect(client.batches).toEqual([{
+      statements: [
+        { sql: 'INSERT INTO items (name) VALUES (?)', args: ['Alpha'] },
+        { sql: 'INSERT INTO items (name) VALUES (?)', args: ['Beta'] },
+      ],
+      mode: 'write',
+    }])
   })
 
   it('executes multi-statement SQL as separate statements', async () => {

@@ -96,47 +96,60 @@ export async function getItemsByIds(db: Database, metaIds: string[]): Promise<Ma
   return new Map(rows.map((row) => [row.meta_id, toCachedMeta(row)]))
 }
 
+const ITEM_UPSERT_SQL = `
+  INSERT INTO items (
+    meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
+    tmdb_id, tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
+  ) VALUES (
+    @metaId, @type, @name, @poster, @background, @releaseInfo, @videosJson, @nextEpisodeJson,
+    @tmdbId, @tmdbCheckedAt, @mdblistCheckedAt, @rating, @scoresJson, @detailsJson, @fetchedAt
+  )
+  ON CONFLICT(meta_id) DO UPDATE SET
+    type = excluded.type,
+    name = excluded.name,
+    poster = excluded.poster,
+    background = excluded.background,
+    release_info = excluded.release_info,
+    videos_json = excluded.videos_json,
+    next_episode_json = excluded.next_episode_json,
+    tmdb_id = COALESCE(excluded.tmdb_id, items.tmdb_id),
+    tmdb_checked_at = excluded.tmdb_checked_at,
+    mdblist_checked_at = excluded.mdblist_checked_at,
+    rating = excluded.rating,
+    scores_json = excluded.scores_json,
+    details_json = excluded.details_json,
+    fetched_at = excluded.fetched_at
+`
+
+export function itemUpsertStatement(item: CachedMeta): {
+  sql: string
+  params: Record<string, unknown>
+} {
+  return {
+    sql: ITEM_UPSERT_SQL,
+    params: {
+      '@metaId': item.metaId,
+      '@type': item.type,
+      '@name': item.name,
+      '@poster': item.poster,
+      '@background': item.background,
+      '@releaseInfo': item.releaseInfo,
+      '@videosJson': item.videos === null ? null : JSON.stringify(item.videos),
+      '@nextEpisodeJson': item.nextEpisode === undefined ? null : JSON.stringify(item.nextEpisode),
+      '@tmdbId': item.tmdbId ?? null,
+      '@tmdbCheckedAt': item.tmdbCheckedAt ?? null,
+      '@mdblistCheckedAt': item.mdblistCheckedAt ?? null,
+      '@rating': item.rating ?? null,
+      '@scoresJson': item.scores == null ? null : JSON.stringify(item.scores),
+      '@detailsJson': item.details == null ? null : JSON.stringify(item.details),
+      '@fetchedAt': item.fetchedAt,
+    },
+  }
+}
+
 export async function upsertItem(db: Database, item: CachedMeta): Promise<void> {
-  await db.query(`
-    INSERT INTO items (
-      meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
-      tmdb_id, tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
-    ) VALUES (
-      @metaId, @type, @name, @poster, @background, @releaseInfo, @videosJson, @nextEpisodeJson,
-      @tmdbId, @tmdbCheckedAt, @mdblistCheckedAt, @rating, @scoresJson, @detailsJson, @fetchedAt
-    )
-    ON CONFLICT(meta_id) DO UPDATE SET
-      type = excluded.type,
-      name = excluded.name,
-      poster = excluded.poster,
-      background = excluded.background,
-      release_info = excluded.release_info,
-      videos_json = excluded.videos_json,
-      next_episode_json = excluded.next_episode_json,
-      tmdb_id = COALESCE(excluded.tmdb_id, items.tmdb_id),
-      tmdb_checked_at = excluded.tmdb_checked_at,
-      mdblist_checked_at = excluded.mdblist_checked_at,
-      rating = excluded.rating,
-      scores_json = excluded.scores_json,
-      details_json = excluded.details_json,
-      fetched_at = excluded.fetched_at
-  `).run({
-    '@metaId': item.metaId,
-    '@type': item.type,
-    '@name': item.name,
-    '@poster': item.poster,
-    '@background': item.background,
-    '@releaseInfo': item.releaseInfo,
-    '@videosJson': item.videos === null ? null : JSON.stringify(item.videos),
-    '@nextEpisodeJson': item.nextEpisode === undefined ? null : JSON.stringify(item.nextEpisode),
-    '@tmdbId': item.tmdbId ?? null,
-    '@tmdbCheckedAt': item.tmdbCheckedAt ?? null,
-    '@mdblistCheckedAt': item.mdblistCheckedAt ?? null,
-    '@rating': item.rating ?? null,
-    '@scoresJson': item.scores == null ? null : JSON.stringify(item.scores),
-    '@detailsJson': item.details == null ? null : JSON.stringify(item.details),
-    '@fetchedAt': item.fetchedAt,
-  })
+  const statement = itemUpsertStatement(item)
+  await db.query(statement.sql).run(statement.params)
 }
 
 export async function clearTmdbChecks(db: Database): Promise<void> {

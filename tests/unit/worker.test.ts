@@ -98,4 +98,26 @@ describe('Workers entrypoint', () => {
     expect(await response.json()).toEqual({ success: true })
     expect(waitUntil).toHaveBeenCalledTimes(1)
   })
+
+  it('logs scheduled failures instead of rejecting waitUntil', async () => {
+    const handler = createWorker(async () => {
+      throw new Error('database unavailable')
+    })
+    const waitUntil = vi.fn()
+    const logged: unknown[][] = []
+    const originalError = console.error
+    console.error = (...args: unknown[]) => { logged.push(args) }
+    try {
+      await handler.scheduled({}, {
+        BASE_URL: 'https://traktio.example.workers.dev',
+        APP_PASSWORD: 'test-password',
+        TURSO_DATABASE_URL: 'libsql://example.turso.io',
+      }, { waitUntil })
+      expect(waitUntil).toHaveBeenCalledTimes(1)
+      await waitUntil.mock.calls[0]?.[0]
+    } finally {
+      console.error = originalError
+    }
+    expect(logged).toHaveLength(1)
+  })
 })

@@ -15,6 +15,9 @@ describe('token', () => {
     expect(verifyTokenHash(t, hashToken('lain'))).toBe(false)
     expect(verifyTokenHash(t, 'bukan-hex')).toBe(false)
   })
+  it('matches the standard SHA-256 vector for stored token hashes', () => {
+    expect(hashToken('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+  })
   it('menolak hash yang bukan tepat 64 digit hex lowercase', () => {
     const t = generateToken()
     const valid = hashToken(t)

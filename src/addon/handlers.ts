@@ -154,10 +154,10 @@ export function createAddonInterface(deps: Deps): AddonInterface {
         videoIds,
         now,
       }
-      if (action === 'libraryAdd' || action === 'libraryRemove') {
-        await setLibraryState(deps.db, tokenId, args.id, action === 'libraryAdd', now)
-      }
       await deps.db.transaction(async (tx) => {
+        if (action === 'libraryAdd' || action === 'libraryRemove') {
+          await setLibraryState(tx, tokenId, args.id, action === 'libraryAdd', now)
+        }
         await recordEvent(tx, {
           tokenId,
           resource: 'library',

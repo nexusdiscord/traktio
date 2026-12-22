@@ -95,20 +95,20 @@ Traktio can also run on Cloudflare Workers with a Turso (libSQL) database. The D
 2. Copy `wrangler.toml.example` to `wrangler.toml` and set `BASE_URL`, `TURSO_DATABASE_URL`, and optional non-secret variables.
 3. Add secrets (never commit them):
    ```sh
-   bun run hash-password 'your-dashboard-password'
+   bun run hash-password 'your-dashboard-password' 10000
    bunx wrangler secret put APP_PASSWORD_HASH
    bunx wrangler secret put SESSION_SECRET
    bunx wrangler secret put TURSO_AUTH_TOKEN
    # Optional: TMDB_API_KEY, MDBLIST_API_KEY, TRAKT_CLIENT_ID
    ```
-   Precomputing `APP_PASSWORD_HASH` avoids running PBKDF2 during a Workers Free request; `APP_PASSWORD` still works but may exceed the 10 ms CPU limit.
+   Precomputing `APP_PASSWORD_HASH` avoids hashing at startup, but unlocking the dashboard still runs PBKDF2 with the iteration count stored in the hash. `bun run hash-password` defaults to 100,000 iterations; use fewer (such as 10,000 above) if unlocking exceeds the Workers Free 10 ms CPU limit. Fewer iterations reduce brute-force resistance. `APP_PASSWORD` also works but hashes at startup.
 4. Build the dashboard and deploy:
    ```sh
    bun run deploy:worker
    ```
 5. Point Stremio at `https://<your-worker>.workers.dev/<config>/manifest.json`.
 
-The Worker uses a Cron Trigger every six hours for event retention and Trakt sync. Workers Static Assets serve the dashboard; API and add-on JSON requests run through the Worker. Turso access is batched where possible to stay within the Workers Free subrequest limit.
+The Worker uses a Cron Trigger every six hours for event retention and Trakt sync. Workers Static Assets serve the dashboard; API and add-on JSON requests run through the Worker. Turso access is batched where possible to stay within the Workers Free 50-subrequest limit, but very large histories, watchlists, or Trakt sync datasets may still need a paid plan or manual cleanup.
 
 ## Install the Stremio add-on
 
@@ -125,6 +125,8 @@ Regenerating the add-on token invalidates the old URL. Install the new URL on ea
 | --- | --- | --- |
 | `BASE_URL` | Yes | Public URL used to generate add-on links and the Trakt OAuth callback. |
 | `APP_PASSWORD` | Yes | Owner password for add-on link generation and private dashboard access. |
+| `APP_PASSWORD_HASH` | No | Precomputed PBKDF2 hash from `bun run hash-password`; alternative to `APP_PASSWORD`. |
+| `SESSION_SECRET` | No | Optional secret used to sign the dashboard gate cookie. |
 | `PORT` | No | Server port. Defaults to `7000`. |
 | `DATABASE_PATH` | No | SQLite database path. Defaults to `./data/traktio.db`. |
 | `TRAKTIO_PUBLIC` | No | Set to `true` to allow public dashboard access; defaults to `false`. |

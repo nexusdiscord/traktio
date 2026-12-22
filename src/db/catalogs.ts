@@ -126,8 +126,23 @@ export async function renameCustomCatalog(
 }
 
 export async function deleteCustomCatalog(db: Database, tokenId: number, id: number): Promise<boolean> {
-  return (await db.query('DELETE FROM custom_catalogs WHERE id = ? AND token_id = ?')
-    .run(id, tokenId)).changes > 0
+  const owned = await db.query(
+    'SELECT 1 AS present FROM custom_catalogs WHERE id = ? AND token_id = ?',
+  ).get(id, tokenId)
+  if (!owned) return false
+
+  // Turso does not enforce foreign keys over remote connections, so delete the
+  // child rows explicitly instead of relying on ON DELETE CASCADE.
+  await db.batch([
+    {
+      sql: `DELETE FROM custom_catalog_items WHERE catalog_id IN (
+        SELECT id FROM custom_catalogs WHERE id = ? AND token_id = ?
+      )`,
+      params: [id, tokenId],
+    },
+    { sql: 'DELETE FROM custom_catalogs WHERE id = ? AND token_id = ?', params: [id, tokenId] },
+  ])
+  return true
 }
 
 export async function catalogContainsItem(db: Database, catalogId: number, metaId: string): Promise<boolean> {

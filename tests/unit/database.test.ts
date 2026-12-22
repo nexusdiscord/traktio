@@ -78,4 +78,27 @@ describe('Database adapter', () => {
 
     expect(await db.query('SELECT name FROM items').all()).toEqual([{ name: 'Committed' }])
   })
+
+  it('applies a batch atomically and supports named parameters', async () => {
+    db = openDatabase(':memory:')
+    await db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)')
+
+    await db.batch([
+      { sql: 'INSERT INTO items (name) VALUES (@name)', params: { '@name': 'Alpha' } },
+      { sql: 'INSERT INTO items (name) VALUES (?)', params: ['Beta'] },
+    ])
+    expect(await db.query('SELECT name FROM items ORDER BY id').all()).toEqual([
+      { name: 'Alpha' },
+      { name: 'Beta' },
+    ])
+
+    await expect(db.batch([
+      { sql: 'INSERT INTO items (name) VALUES (?)', params: ['Gamma'] },
+      { sql: 'INSERT INTO missing_table (name) VALUES (?)', params: ['Delta'] },
+    ])).rejects.toThrow()
+    expect(await db.query('SELECT name FROM items ORDER BY id').all()).toEqual([
+      { name: 'Alpha' },
+      { name: 'Beta' },
+    ])
+  })
 })

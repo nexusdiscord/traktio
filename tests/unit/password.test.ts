@@ -17,4 +17,12 @@ describe('portable password hashing', () => {
     expect(await verifyPassword('rahasia', 'not-a-hash')).toBe(false)
     expect(await verifyPassword('rahasia', 'pbkdf2-sha256$bad$salt$hash')).toBe(false)
   })
+
+  it('stores custom iteration counts in the hash and verifies with them', async () => {
+    const hash = await hashPassword('rahasia', 1_000)
+
+    expect(hash).toMatch(/^pbkdf2-sha256\$1000\$/)
+    expect(await verifyPassword('rahasia', hash)).toBe(true)
+    expect(await verifyPassword('salah', hash)).toBe(false)
+  })
 })

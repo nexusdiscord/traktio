@@ -1,8 +1,8 @@
-import type { Database } from './database'
+import type { BatchStatement, Database } from './database'
 import type { ProgressState } from '../domain/progress'
 import { parseVideoId } from '../domain/progress'
-import { getProgress, upsertProgress } from './progress'
-import { removeFromWatchlist } from './watchlist'
+import { progressUpsertStatement } from './progress'
+import { isMetaCompleted, removeFromWatchlist } from './watchlist'
 import type { MetaVideo } from '../metadata/types'
 
 interface MetaMarkRow {
@@ -89,36 +89,6 @@ export async function clearMetaMark(db: Database, tokenId: number, metaId: strin
   await db.query('DELETE FROM meta_marks WHERE token_id = ? AND meta_id = ?').run(tokenId, metaId)
 }
 
-async function applyMarkToVideo(
-  db: Database,
-  tokenId: number,
-  metaId: string,
-  state: ProgressState,
-  video: MetaVideo,
-  markedAt: string,
-): Promise<void> {
-  const prev = await getProgress(db, tokenId, video.id)
-  if (prev && prev.updatedAt > markedAt) {
-    return
-  }
-  const durationMs = prev?.durationMs ?? 0
-  const parsed = parseVideoId(video.id)
-
-  await upsertProgress(db, {
-    tokenId,
-    videoId: video.id,
-    metaId: parsed.metaId || metaId,
-    type: 'series',
-    season: video.season,
-    episode: video.episode,
-    episodeTitle: video.title,
-    positionMs: state === 'watched' ? durationMs : 0,
-    durationMs,
-    state,
-    updatedAt: markedAt,
-  })
-}
-
 export async function expandMetaMarks(
   db: Database,
   metaId: string,
@@ -132,14 +102,54 @@ export async function expandMetaMarks(
   const marks = await db.query(`
     SELECT token_id, state, updated_at FROM meta_marks WHERE meta_id = ?
   `).all(metaId) as MetaMarkRow[]
+  if (marks.length === 0) return
 
-  await db.transaction(async (tx) => {
-    for (const mark of marks) {
-      const progressState: ProgressState = mark.state === 'watched' ? 'watched' : 'in_progress'
-      for (const video of videos) {
-        await applyMarkToVideo(tx, mark.token_id, metaId, progressState, video, mark.updated_at || now)
-      }
-      await clearMetaMark(tx, mark.token_id, metaId)
+  const statements: BatchStatement[] = []
+  for (const mark of marks) {
+    const markedAt = mark.updated_at || now
+    const progressState: ProgressState = mark.state === 'watched' ? 'watched' : 'in_progress'
+    const existing = await db.query<{
+      video_id: string
+      duration_ms: number
+      updated_at: string
+    }>(`
+      SELECT video_id, duration_ms, updated_at FROM progress
+      WHERE token_id = ? AND meta_id = ?
+    `).all(mark.token_id, metaId)
+    const existingByVideo = new Map(existing.map((row) => [row.video_id, row]))
+
+    for (const video of videos) {
+      const previous = existingByVideo.get(video.id)
+      if (previous && previous.updated_at > markedAt) continue
+      const parsed = parseVideoId(video.id)
+      const durationMs = previous?.duration_ms ?? 0
+      const statement = progressUpsertStatement({
+        tokenId: mark.token_id,
+        videoId: video.id,
+        metaId: parsed.metaId || metaId,
+        type: 'series',
+        season: video.season,
+        episode: video.episode,
+        episodeTitle: video.title,
+        positionMs: progressState === 'watched' ? durationMs : 0,
+        durationMs,
+        state: progressState,
+        updatedAt: markedAt,
+      })
+      statements.push(statement)
     }
-  })
+    statements.push({
+      sql: 'DELETE FROM meta_marks WHERE token_id = ? AND meta_id = ?',
+      params: [mark.token_id, metaId],
+    })
+  }
+
+  await db.batch(statements)
+
+  for (const mark of marks) {
+    if (mark.state !== 'watched') continue
+    if (await isMetaCompleted(db, mark.token_id, 'series', metaId)) {
+      await removeFromWatchlist(db, mark.token_id, metaId)
+    }
+  }
 }

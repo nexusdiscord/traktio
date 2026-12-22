@@ -1,5 +1,5 @@
-import type { Database } from '../db/database'
-import { getItem, upsertItem } from '../db/items'
+import type { BatchStatement, Database } from '../db/database'
+import { getItemsByIds, itemUpsertStatement } from '../db/items'
 import {
   getTraktAccount,
   recordTraktAttempt,
@@ -7,7 +7,8 @@ import {
   recordTraktSyncResult,
   updateTraktTokens,
 } from '../db/trakt'
-import { getProgress, upsertProgress } from '../db/progress'
+import { listAllProgress, progressUpsertStatement } from '../db/progress'
+import { removeWatchedFromWatchlist } from '../db/watchlist'
 import { getPrimaryTrackingId } from '../db/tokens'
 import type { Logger } from '../logger'
 import type { ProgressRow } from '../domain/progress'
@@ -136,22 +137,6 @@ function rememberCandidate(map: Map<string, ProgressRow>, candidate: ProgressRow
   }
 }
 
-async function cacheName(db: Database, row: ProgressRow, name: string | null, now: string): Promise<void> {
-  if (!name || await getItem(db, row.metaId)) return
-  await upsertItem(db, {
-    metaId: row.metaId,
-    type: row.type,
-    name,
-    poster: null,
-    background: null,
-    releaseInfo: null,
-    videos: null,
-    // Keep the imported display name as a fallback while allowing the existing
-    // metadata service to enrich the cache on its next request.
-    fetchedAt: new Date(Date.parse(now) - 8 * 24 * 60 * 60 * 1000).toISOString(),
-  })
-}
-
 export class TraktSyncService {
   private inFlight: Promise<TraktSyncCounts> | null = null
 
@@ -243,19 +228,50 @@ export class TraktSyncService {
 
       const counts = EMPTY_COUNTS()
       counts.skipped = skipped
-      await db.transaction(async (tx) => {
-        for (const candidate of candidates.values()) {
-          const previous = await getProgress(tx, tokenId, candidate.videoId)
-          if (!shouldReplace(previous, candidate)) {
-            counts.unchanged += 1
-            continue
-          }
-          await cacheName(tx, candidate, names.get(candidate.metaId) ?? null, startedAt)
-          await upsertProgress(tx, candidate)
-          if (previous) counts.updated += 1
-          else counts.imported += 1
+
+      // Load existing state up front and write everything in one batch so a
+      // sync uses a fixed number of Turso round trips instead of one per item.
+      const existingByVideo = new Map(
+        (await listAllProgress(db, tokenId)).map((row) => [row.videoId, row]),
+      )
+      const cachedItems = await getItemsByIds(db, [...names.keys()])
+      const pendingItems = new Set<string>()
+      const statements: BatchStatement[] = []
+      let wroteWatched = false
+
+      for (const candidate of candidates.values()) {
+        const previous = existingByVideo.get(candidate.videoId) ?? null
+        if (!shouldReplace(previous, candidate)) {
+          counts.unchanged += 1
+          continue
         }
-      })
+
+        const name = names.get(candidate.metaId) ?? null
+        if (name && !cachedItems.has(candidate.metaId) && !pendingItems.has(candidate.metaId)) {
+          statements.push(itemUpsertStatement({
+            metaId: candidate.metaId,
+            type: candidate.type,
+            name,
+            poster: null,
+            background: null,
+            releaseInfo: null,
+            videos: null,
+            // Keep the imported display name as a fallback while allowing the
+            // metadata service to enrich the cache on its next request.
+            fetchedAt: new Date(Date.parse(startedAt) - 8 * 24 * 60 * 60 * 1000).toISOString(),
+          }))
+          pendingItems.add(candidate.metaId)
+        }
+
+        statements.push(progressUpsertStatement(candidate))
+        if (candidate.state === 'watched') wroteWatched = true
+        if (previous) counts.updated += 1
+        else counts.imported += 1
+      }
+
+      await db.batch(statements)
+      if (wroteWatched) await removeWatchedFromWatchlist(db, tokenId)
+
       await recordTraktSyncResult(db, clock().toISOString(), counts)
       return counts
     } catch (error) {

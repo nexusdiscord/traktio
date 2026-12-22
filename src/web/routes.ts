@@ -17,10 +17,10 @@ import {
   reorderCatalogs,
   setCatalogEnabled,
 } from '../db/catalogs'
-import { addToWatchlist, isInWatchlist, isItemWatched, isMetaCompleted, listWatchlistItems, removeFromWatchlist, removeWatchedFromWatchlist } from '../db/watchlist'
+import { addToWatchlist, getCompletedMetaIds, isInWatchlist, isItemWatched, listWatchlistItems, pruneWatchedFromWatchlist, removeFromWatchlist } from '../db/watchlist'
 import { buildCalendarPayload } from '../domain/calendar'
 import { buildStats } from '../db/stats'
-import { dismissContinueItem, getProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
+import { dismissContinueItem, getProgress, listAllProgress, listContinueWatching, listItemProgress, listRecent, type ContinueItem } from '../db/progress'
 import {
   getEffectiveMdblistApiKey,
   getEffectiveTmdbApiKey,
@@ -41,7 +41,7 @@ import { averageEpisodeRating } from '../metadata/scores'
 import { fetchCompanyWithTmdb, fetchPersonWithTmdb, fetchSearchWithTmdb, fetchTitleImdbIdWithTmdb, fetchTitleRecommendationsWithTmdb, fetchTitleTrailersWithTmdb } from '../metadata/tmdb'
 import { buildInstallUrl } from '../domain/install'
 import { generateToken, hashToken } from '../domain/token'
-import type { MediaType } from '../domain/progress'
+import type { MediaType, ProgressRow } from '../domain/progress'
 import { applyLibraryEvent } from '../domain/library'
 import { completedTmdbIds } from '../domain/watched'
 import { dayInTimeZone } from '../domain/time'
@@ -56,7 +56,7 @@ import {
   requireOwnerGate,
   setGateCookie,
 } from './auth'
-import { createRateLimiter } from './rateLimit'
+import { createRateLimiter, type RateLimiter } from './rateLimit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { getTraktAccount, getTraktAccountStatus, saveTraktAccount, clearTraktAccount } from '../db/trakt'
 import {
@@ -128,9 +128,13 @@ async function getUpcomingEpisodeForWatchedSeries(
   db: Deps['db'],
   tokenId: number,
   cached: CachedMeta | null,
+  progressByVideo?: Map<string, ProgressRow>,
 ) {
   const nextEpisode = cached?.nextEpisode
   if (!nextEpisode) return null
+
+  const progressFor = async (videoId: string) => progressByVideo?.get(videoId) ??
+    await getProgress(db, tokenId, videoId)
 
   const previousVideo = (cached.videos ?? [])
     .filter((video) => video.season !== null && video.episode !== null)
@@ -145,7 +149,7 @@ async function getUpcomingEpisodeForWatchedSeries(
     )
     let previousSeasonWatched = previousSeasonEpisodes.length > 0
     for (const video of previousSeasonEpisodes) {
-      if ((await getProgress(db, tokenId, video.id))?.state !== 'watched') {
+      if ((await progressFor(video.id))?.state !== 'watched') {
         previousSeasonWatched = false
         break
       }
@@ -153,12 +157,17 @@ async function getUpcomingEpisodeForWatchedSeries(
     return previousSeasonWatched ? nextEpisode : null
   }
 
-  return (await getProgress(db, tokenId, previousVideo.id))?.state === 'watched' ? nextEpisode : null
+  return (await progressFor(previousVideo.id))?.state === 'watched' ? nextEpisode : null
 }
 
 function scheduleBackground(deps: Deps, work: Promise<unknown>): void {
-  if (deps.waitUntil) deps.waitUntil(work)
-  else void work
+  const guarded = work.catch((error) => {
+    deps.logger.warn('background task failed', {
+      errorType: error instanceof Error ? error.name : 'internal',
+    })
+  })
+  if (deps.waitUntil) deps.waitUntil(guarded)
+  else void guarded
 }
 
 async function getJsonBody(c: Context<AppEnv>): Promise<unknown> {
@@ -202,9 +211,22 @@ function parseMdblistUrl(value: string): { username: string; slug: string } | nu
   }
 }
 
+// The router is rebuilt per request on Workers, so keep the limiter attached to
+// the shared config object instead of resetting the counter on every request.
+const unlockLimiters = new WeakMap<object, RateLimiter>()
+
+function unlockLimiterFor(config: object): RateLimiter {
+  let limiter = unlockLimiters.get(config)
+  if (!limiter) {
+    limiter = createRateLimiter(5, 15 * 60 * 1000)
+    unlockLimiters.set(config, limiter)
+  }
+  return limiter
+}
+
 export function createApiRouter(deps: Deps): Hono<AppEnv> {
   const router = new Hono<AppEnv>()
-  const allowUnlock = createRateLimiter(5, 15 * 60 * 1000)
+  const allowUnlock = unlockLimiterFor(deps.config)
   const gateDeps = {
     appPasswordHash: deps.config.appPasswordHash,
     publicDashboard: deps.config.publicDashboard,
@@ -467,18 +489,19 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
 
   router.get('/watchlist', gate, async (c) => {
     const tokenId = await getPrimaryTrackingId(deps.db)
-    await removeWatchedFromWatchlist(deps.db, tokenId)
+    await pruneWatchedFromWatchlist(deps.db, tokenId)
     const entries = await listWatchlistItems(deps.db, tokenId)
+    const prefetched = await getItemsByIds(deps.db, entries.map((entry) => entry.metaId))
     let index = 0
     await Promise.all(Array.from({ length: Math.min(4, entries.length) }, async () => {
       while (index < entries.length) {
         const entry = entries[index++]
-        if (!entry || await deps.metadata.getCached(entry.metaId)) continue
+        if (!entry || prefetched.has(entry.metaId)) continue
         await deps.metadata.ensure(entry.type, entry.metaId)
       }
     }))
     const cachedById = await getItemsByIds(deps.db, entries.map((entry) => entry.metaId))
-    const items = await Promise.all(entries.map(async (entry) => {
+    const items = entries.map((entry) => {
       const cached = cachedById.get(entry.metaId)
       return {
         metaId: entry.metaId,
@@ -488,9 +511,8 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         background: cached?.background ?? null,
         releaseInfo: cached?.releaseInfo ?? null,
         addedAt: entry.addedAt,
-        ...(await isMetaCompleted(deps.db, tokenId, entry.type, entry.metaId) ? { watched: true } : {}),
       }
-    }))
+    })
     return c.json({ items })
   })
 
@@ -768,15 +790,6 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }
 
     const tokenId = await getPrimaryTrackingId(deps.db)
-    const completedCache = new Map<string, boolean>()
-    const isCompleted = async (type: MediaType, metaId: string) => {
-      const key = `${type}:${metaId}`
-      const cached = completedCache.get(key)
-      if (cached !== undefined) return cached
-      const value = await isMetaCompleted(deps.db, tokenId, type, metaId)
-      completedCache.set(key, value)
-      return value
-    }
     const filter = c.req.query('filter') === 'recent' ? 'recent' : 'continue'
     const limit = filter === 'continue'
       ? Math.min(query.data.limit, CONTINUE_LIMIT_MAX)
@@ -802,10 +815,12 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           updatedAt: row.updatedAt,
         })
       }
-      for (const mark of await listMetaMarks(deps.db, tokenId)) {
+      const marks = await listMetaMarks(deps.db, tokenId)
+      const markItems = await getItemsByIds(deps.db, marks.map((mark) => mark.metaId))
+      for (const mark of marks) {
         const existing = entriesById.get(mark.metaId)
         if (existing && existing.updatedAt > mark.updatedAt) continue
-        const cached = await getItem(deps.db, mark.metaId)
+        const cached = markItems.get(mark.metaId)
         entriesById.set(mark.metaId, {
           metaId: mark.metaId,
           type: existing?.type ?? cached?.type ?? 'series',
@@ -838,13 +853,14 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const mdblistKeyAvailable = mdblistKey !== null
     const ratingsAvailable = tmdbKeyAvailable || mdblistKeyAvailable
     const uniqueEntries = [...new Map(entries.map((entry) => [`${entry.type}:${entry.metaId}`, entry])).values()]
-    const metadataRows = (await Promise.all(uniqueEntries.map(async (entry) => {
-      const cached = await deps.metadata.getCached(entry.metaId)
-      if (!cached || !cached.poster) return entry
+    const cachedById = await getItemsByIds(deps.db, entries.map((entry) => entry.metaId))
+    const metadataRows = uniqueEntries.filter((entry) => {
+      const cached = cachedById.get(entry.metaId)
+      if (!cached || !cached.poster) return true
       const needsTmdb = !cached.tmdbCheckedAt && (entry.type === 'series' || tmdbKeyAvailable)
       const needsMdblist = mdblistKeyAvailable && !cached.mdblistCheckedAt
-      return needsTmdb || needsMdblist ? entry : null
-    }))).filter((entry): entry is (typeof uniqueEntries)[number] => entry !== null)
+      return needsTmdb || needsMdblist
+    })
     let metadataIndex = 0
     await Promise.all(Array.from({ length: Math.min(4, metadataRows.length) }, async () => {
       while (metadataIndex < metadataRows.length) {
@@ -852,14 +868,21 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         if (entry) await deps.metadata.ensure(entry.type, entry.metaId)
       }
     }))
-    const cachedById = await getItemsByIds(deps.db, entries.map((entry) => entry.metaId))
+    if (metadataRows.length > 0) {
+      const refreshed = await getItemsByIds(deps.db, entries.map((entry) => entry.metaId))
+      for (const [metaId, meta] of refreshed) cachedById.set(metaId, meta)
+    }
+    const completedIds = await getCompletedMetaIds(deps.db, tokenId, uniqueEntries)
+    const progressByVideo = uniqueEntries.some((entry) => entry.type === 'series')
+      ? new Map((await listAllProgress(deps.db, tokenId)).map((row) => [row.videoId, row]))
+      : undefined
     const items = await Promise.all(entries.map(async (entry) => {
       const cached = cachedById.get(entry.metaId)
       if (entry.mark) {
         return {
           metaId: entry.metaId,
           type: entry.type,
-          completed: await isCompleted(entry.type, entry.metaId),
+          completed: completedIds.has(entry.metaId),
           name: cached?.name ?? entry.metaId,
           poster: cached?.poster ?? null,
           background: cached?.background ?? null,
@@ -867,7 +890,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           episodeStillUrl: null,
           episodeRating: null,
           nextEpisode: entry.type === 'series'
-            ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached ?? null)
+            ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached ?? null, progressByVideo)
             : null,
           season: null,
           episode: null,
@@ -888,7 +911,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       return {
         metaId: row.metaId,
         type: row.type,
-        completed: await isCompleted(row.type, row.metaId),
+        completed: completedIds.has(row.metaId),
         name: cached?.name ?? row.metaId,
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,
@@ -896,7 +919,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         episodeStillUrl: currentVideo?.stillUrl ?? null,
         episodeRating: ratingsAvailable ? averageEpisodeRating(currentVideo ?? {}) : null,
         nextEpisode: row.type === 'series'
-          ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached ?? null)
+          ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached ?? null, progressByVideo)
           : null,
         season: row.season,
         episode: row.episode,

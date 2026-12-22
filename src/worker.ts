@@ -1,5 +1,6 @@
 import { createCoreApp } from './coreApp'
 import { loadConfig } from './config'
+import { createMonotonicClock } from './domain/clock'
 import { migrate } from './db/migrate'
 import { createTursoDatabase } from './db/turso'
 import { getEffectiveMdblistApiKey, getEffectiveTmdbApiKey, isTraktAutoSyncEnabled } from './db/settings'
@@ -90,7 +91,7 @@ export async function createWorkerDeps(env: WorkerEnv): Promise<Deps> {
       },
     },
   )
-  const clock = () => new Date()
+  const clock = createMonotonicClock()
   const traktClient = config.traktClientId
     ? createTraktClient({
       clientId: config.traktClientId,
@@ -171,7 +172,17 @@ export function createWorker(getDeps: DepsProvider = getBaseDeps) {
     },
 
     async scheduled(_event: unknown, env: WorkerEnv, ctx: WorkerContext): Promise<void> {
-      ctx.waitUntil(getDeps(env).then(runScheduledTasks))
+      ctx.waitUntil(
+        getDeps(env)
+          .then(runScheduledTasks)
+          .catch((error) => {
+            console.error(JSON.stringify({
+              level: 'error',
+              message: 'worker scheduled task failed',
+              error: error instanceof Error ? error.message : String(error),
+            }))
+          }),
+      )
     },
   }
 }

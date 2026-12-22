@@ -189,13 +189,23 @@ describe('Traktio event handlers', () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token } = await ctx.newToken()
-    const brokenDb = new Proxy(ctx.db, {
+    const failOnLibraryInsert = <T extends Database>(database: T): Database => new Proxy(database, {
       get(target, property) {
         if (property === 'query') {
           return (sql: string) => {
             if (sql.includes('INSERT INTO library_items')) throw new Error('simulated disk error')
             return target.query(sql)
           }
+        }
+        const value = Reflect.get(target, property, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    }) as Database
+    const brokenDb = new Proxy(ctx.db, {
+      get(target, property) {
+        if (property === 'transaction') {
+          return (fn: (tx: Database) => Promise<unknown>) =>
+            target.transaction((tx) => fn(failOnLibraryInsert(tx)))
         }
         const value = Reflect.get(target, property, target)
         return typeof value === 'function' ? value.bind(target) : value

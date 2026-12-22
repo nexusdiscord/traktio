@@ -56,6 +56,7 @@ describe('migrate', () => {
     expect(watchlistColumns.filter((column) => column.notnull === 1).map((column) => column.name).sort())
       .toEqual(['added_at', 'meta_id', 'token_id', 'type'])
     expect((await db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(26)
+    expect((await db.query('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number }).version).toBe(26)
   })
 
   it('resets TMDB checks when adding rating storage to existing metadata', async () => {
@@ -383,11 +384,11 @@ describe('migrate', () => {
     db = openDatabase(':memory:')
 
     await expect(migrate(db, migrations)).rejects.toThrow()
-    // Migrations are per-file transactions: 001 stays applied, 002 rolls back whole.
-    expect((await db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(1)
+    // A pending migration batch is atomic: nothing is applied and no version is recorded.
+    expect((await db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(0)
     const tables = (await db.query("SELECT name FROM sqlite_master WHERE type='table'").all())
       .map((row) => (row as { name: string }).name)
-    expect(tables).toContain('good')
+    expect(tables).not.toContain('good')
     expect(tables).not.toContain('partly')
   })
 

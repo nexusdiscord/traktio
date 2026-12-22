@@ -1,13 +1,33 @@
-import type { Database } from './database'
+import type { BatchStatement, Database } from './database'
 import { MIGRATIONS, type Migration } from './migrations'
+import { splitStatements } from './sql'
 
 const OPTIONAL_ITEM_COLUMNS = ['next_episode_json', 'tmdb_checked_at'] as const
+// Turso Cloud keeps `PRAGMA user_version` read-only, so the schema version is
+// stored in a normal table. SQLite databases still get the pragma for legacy
+// tooling and to seed the table when upgrading an older database.
+const SCHEMA_VERSION_TABLE = 'schema_migrations'
+
+async function tableExists(db: Database, name: string): Promise<boolean> {
+  const row = await db.query(
+    "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?",
+  ).get(name)
+  return row !== undefined
+}
+
+async function readAppliedVersion(db: Database, hasSchemaTable: boolean): Promise<number> {
+  if (!hasSchemaTable) {
+    const legacy = await db.query<{ user_version: number }>('PRAGMA user_version').get()
+    return legacy?.user_version ?? 0
+  }
+  const row = await db.query<{ version: number | null }>(
+    `SELECT MAX(version) AS version FROM ${SCHEMA_VERSION_TABLE}`,
+  ).get()
+  return row?.version ?? 0
+}
 
 async function repairOptionalItemColumns(db: Database): Promise<void> {
-  const itemsTable = await db.query(
-    "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'items'",
-  ).get()
-  if (!itemsTable) return
+  if (!await tableExists(db, 'items')) return
 
   const columns = await db.query('PRAGMA table_info(items)').all() as Array<{ name: string }>
   const existing = new Set(columns.map((column) => column.name))
@@ -21,28 +41,54 @@ async function repairOptionalItemColumns(db: Database): Promise<void> {
   })
 }
 
+function migrationStatements(applications: Migration[]): BatchStatement[] {
+  const statements: BatchStatement[] = []
+  for (const migration of applications) {
+    for (const sql of splitStatements(migration.sql)) statements.push({ sql })
+    statements.push({
+      sql: `INSERT INTO ${SCHEMA_VERSION_TABLE} (version) VALUES (?)`,
+      params: [migration.version],
+    })
+  }
+  return statements
+}
+
 export async function migrate(
   db: Database,
   migrations: Migration[] = MIGRATIONS,
 ): Promise<void> {
   const ordered = [...migrations].sort((a, b) => a.version - b.version)
-  const currentVersion = await db.query<{ user_version: number }>('PRAGMA user_version').get()
-  let applied = currentVersion?.user_version ?? 0
-  if (applied >= 2) await repairOptionalItemColumns(db)
+  const hasSchemaTable = await tableExists(db, SCHEMA_VERSION_TABLE)
+  const applied = await readAppliedVersion(db, hasSchemaTable)
 
-  for (const migration of ordered) {
-    if (migration.version <= applied) {
-      continue
-    }
-
-    await db.transaction(async (tx) => {
-      await tx.exec(migration.sql)
-      await tx.exec(`PRAGMA user_version = ${migration.version}`)
-    })
-
-    applied = migration.version
+  // Older SQLite databases could record a version without the optional columns.
+  if (db.kind === 'sqlite' && applied >= 2 && applied < 26) {
+    await repairOptionalItemColumns(db)
   }
 
-  // Repair databases that recorded the TMDB migration before all nullable fields existed.
-  await repairOptionalItemColumns(db)
+  if (!hasSchemaTable) {
+    const bootstrap: BatchStatement[] = [{
+      sql: `CREATE TABLE IF NOT EXISTS ${SCHEMA_VERSION_TABLE} (version INTEGER PRIMARY KEY)`,
+    }]
+    if (applied > 0) {
+      // Upgrade path: seed the new table from the legacy pragma version.
+      bootstrap.push({
+        sql: `INSERT INTO ${SCHEMA_VERSION_TABLE} (version) VALUES (?)`,
+        params: [applied],
+      })
+    }
+    await db.batch(bootstrap)
+  }
+
+  const pending = ordered.filter((migration) => migration.version > applied)
+  if (pending.length === 0) return
+
+  // One batch keeps migrations atomic on both adapters and uses a single
+  // libSQL round trip instead of one subrequest per statement.
+  await db.batch(migrationStatements(pending))
+
+  const finalVersion = pending.at(-1)!.version
+  if (db.kind === 'sqlite') {
+    await db.exec(`PRAGMA user_version = ${finalVersion}`)
+  }
 }

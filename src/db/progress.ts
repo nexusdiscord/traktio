@@ -75,43 +75,77 @@ function toContinueItem(row: ContinueDbRow): ContinueItem {
   }
 }
 
-export async function upsertProgress(db: Database, row: ProgressRow): Promise<void> {
-  await db.query(`
-    INSERT INTO progress (
-      token_id, video_id, meta_id, type, season, episode, episode_title,
-      position_ms, duration_ms, state, updated_at, progress_percent
-    ) VALUES (
-      @tokenId, @videoId, @metaId, @type, @season, @episode, @episodeTitle,
-      @positionMs, @durationMs, @state, @updatedAt, @progressPercent
-    )
-    ON CONFLICT(token_id, video_id) DO UPDATE SET
-      meta_id = excluded.meta_id,
-      type = excluded.type,
-      season = excluded.season,
-      episode = excluded.episode,
-      episode_title = excluded.episode_title,
-      position_ms = excluded.position_ms,
-      duration_ms = excluded.duration_ms,
-      state = excluded.state,
-      updated_at = excluded.updated_at,
-      progress_percent = excluded.progress_percent
-  `).run({
-    '@tokenId': row.tokenId,
-    '@videoId': row.videoId,
-    '@metaId': row.metaId,
-    '@type': row.type,
-    '@season': row.season,
-    '@episode': row.episode,
-    '@episodeTitle': row.episodeTitle,
-    '@positionMs': row.positionMs,
-    '@durationMs': row.durationMs,
-    '@state': row.state,
-    '@updatedAt': row.updatedAt,
-    '@progressPercent': row.progressPercent ?? null,
-  })
+const PROGRESS_UPSERT_SQL = `
+  INSERT INTO progress (
+    token_id, video_id, meta_id, type, season, episode, episode_title,
+    position_ms, duration_ms, state, updated_at, progress_percent
+  ) VALUES (
+    @tokenId, @videoId, @metaId, @type, @season, @episode, @episodeTitle,
+    @positionMs, @durationMs, @state, @updatedAt, @progressPercent
+  )
+  ON CONFLICT(token_id, video_id) DO UPDATE SET
+    meta_id = excluded.meta_id,
+    type = excluded.type,
+    season = excluded.season,
+    episode = excluded.episode,
+    episode_title = excluded.episode_title,
+    position_ms = excluded.position_ms,
+    duration_ms = excluded.duration_ms,
+    state = excluded.state,
+    updated_at = excluded.updated_at,
+    progress_percent = excluded.progress_percent
+`
+
+export function progressUpsertStatement(row: ProgressRow): {
+  sql: string
+  params: Record<string, unknown>
+} {
+  return {
+    sql: PROGRESS_UPSERT_SQL,
+    params: {
+      '@tokenId': row.tokenId,
+      '@videoId': row.videoId,
+      '@metaId': row.metaId,
+      '@type': row.type,
+      '@season': row.season,
+      '@episode': row.episode,
+      '@episodeTitle': row.episodeTitle,
+      '@positionMs': row.positionMs,
+      '@durationMs': row.durationMs,
+      '@state': row.state,
+      '@updatedAt': row.updatedAt,
+      '@progressPercent': row.progressPercent ?? null,
+    },
+  }
+}
+
+export interface UpsertProgressOptions {
+  /** Skip the watchlist completion check when the caller prunes in bulk later. */
+  skipWatchlistCleanup?: boolean
+}
+
+export async function upsertProgress(
+  db: Database,
+  row: ProgressRow,
+  options: UpsertProgressOptions = {},
+): Promise<void> {
+  const statement = progressUpsertStatement(row)
+  await db.query(statement.sql).run(statement.params)
+  if (options.skipWatchlistCleanup) return
   if (row.state === 'watched' && await isMetaCompleted(db, row.tokenId, row.type, row.metaId)) {
     await removeFromWatchlist(db, row.tokenId, row.metaId)
   }
+}
+
+export async function listAllProgress(db: Database, tokenId: number): Promise<ProgressRow[]> {
+  const rows = await db.query(`
+    SELECT token_id, video_id, meta_id, type, season, episode, episode_title,
+      position_ms, duration_ms, state, updated_at, progress_percent
+    FROM progress
+    WHERE token_id = ?
+  `).all(tokenId) as ProgressDbRow[]
+
+  return rows.map(toProgressRow)
 }
 
 export async function getProgress(

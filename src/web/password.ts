@@ -23,10 +23,13 @@ async function derive(password: string, salt: Uint8Array, iterations: number): P
   return new Uint8Array(bits)
 }
 
-export async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string, iterations = ITERATIONS): Promise<string> {
+  if (!Number.isInteger(iterations) || iterations <= 0) {
+    throw new Error('PBKDF2 iterations must be a positive integer')
+  }
   const salt = randomBytes(SALT_BYTES)
-  const derived = await derive(password, salt, ITERATIONS)
-  return `pbkdf2-sha256$${ITERATIONS}$${bytesToBase64Url(salt)}$${bytesToBase64Url(derived)}`
+  const derived = await derive(password, salt, iterations)
+  return `pbkdf2-sha256$${iterations}$${bytesToBase64Url(salt)}$${bytesToBase64Url(derived)}`
 }
 
 export async function verifyPassword(password: unknown, expectedHash: string): Promise<boolean> {
