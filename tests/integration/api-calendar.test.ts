@@ -47,11 +47,11 @@ function series(metaId: string, name: string, values: Partial<CachedMeta> = {}):
 
 describe('calendar API', () => {
   let closeDb: (() => void) | undefined
-  afterEach(() => closeDb?.())
+  afterEach(async () => closeDb?.())
 
   async function setup(publicDashboard = true, metadata?: {
     ensure: (type: 'movie' | 'series', metaId: string) => Promise<null>
-    getCached: () => null
+    getCached: () => Promise<null>
   }) {
     const ctx = await createTestContext(metadata ? { metadata } : {})
     ctx.deps.config.publicDashboard = publicDashboard
@@ -83,12 +83,12 @@ describe('calendar API', () => {
     const ensure = vi.fn(async () => null)
     const { db, agent, newToken, deps } = await setup(true, {
       ensure,
-      getCached: () => null,
+      getCached: async () => null,
     })
     deps.clock = () => new Date('2026-11-19T10:00:00.000Z')
-    const { tokenId } = newToken()
+    const { tokenId } = await newToken()
 
-    upsertItem(db, series('tt-a', 'Alpha Show', {
+    await upsertItem(db, series('tt-a', 'Alpha Show', {
       videos: [
         {
           id: 'tt-a:1:1', title: 'Pilot', season: 1, episode: 1,
@@ -126,7 +126,7 @@ describe('calendar API', () => {
         status: 'ongoing',
       },
     }))
-    upsertItem(db, series('tt-b', 'Beta Show', {
+    await upsertItem(db, series('tt-b', 'Beta Show', {
       videos: [
         {
           id: 'tt-b:1:1', title: 'Beta Intro', season: 1, episode: 1,
@@ -152,33 +152,33 @@ describe('calendar API', () => {
         status: 'ended',
       },
     }))
-    upsertItem(db, series('tt-in-progress', 'Partial Show'))
-    upsertItem(db, {
+    await upsertItem(db, series('tt-in-progress', 'Partial Show'))
+    await upsertItem(db, {
       ...series('tt-movie', 'Followed Movie'),
       type: 'movie',
     })
 
-    upsertProgress(db, row(tokenId, 'tt-a:1:1', 'tt-a', {
+    await upsertProgress(db, row(tokenId, 'tt-a:1:1', 'tt-a', {
       updatedAt: '2026-11-18T10:00:00.000Z',
     }))
-    upsertProgress(db, row(tokenId, 'tt-a:1:2', 'tt-a', {
+    await upsertProgress(db, row(tokenId, 'tt-a:1:2', 'tt-a', {
       episode: 2,
       updatedAt: '2026-11-18T11:00:00.000Z',
     }))
-    upsertProgress(db, row(tokenId, 'tt-a:1:3', 'tt-a', {
+    await upsertProgress(db, row(tokenId, 'tt-a:1:3', 'tt-a', {
       episode: 3,
       state: 'in_progress',
       positionMs: 600_000,
       updatedAt: '2026-11-18T12:00:00.000Z',
     }))
-    upsertProgress(db, row(tokenId, 'tt-b:1:1', 'tt-b', {
+    await upsertProgress(db, row(tokenId, 'tt-b:1:1', 'tt-b', {
       updatedAt: '2026-11-19T09:00:00.000Z',
     }))
-    upsertProgress(db, row(tokenId, 'tt-in-progress:1:1', 'tt-in-progress', {
+    await upsertProgress(db, row(tokenId, 'tt-in-progress:1:1', 'tt-in-progress', {
       state: 'in_progress',
       positionMs: 600_000,
     }))
-    upsertProgress(db, row(tokenId, 'tt-movie', 'tt-movie', {
+    await upsertProgress(db, row(tokenId, 'tt-movie', 'tt-movie', {
       type: 'movie',
       season: null,
       episode: null,
@@ -274,14 +274,14 @@ describe('calendar API', () => {
   it('defaults to the current month and filters episodes by month', async () => {
     const { db, agent, newToken, deps } = await setup()
     deps.clock = () => new Date('2026-11-19T10:00:00.000Z')
-    const { tokenId } = newToken()
-    upsertItem(db, series('tt-a', 'Alpha Show', {
+    const { tokenId } = await newToken()
+    await upsertItem(db, series('tt-a', 'Alpha Show', {
       videos: [
         { id: 'tt-a:1:1', title: 'November', season: 1, episode: 1, airDate: '2026-11-05' },
         { id: 'tt-a:1:2', title: 'December', season: 1, episode: 2, airDate: '2026-12-03' },
       ],
     }))
-    upsertProgress(db, row(tokenId, 'tt-a:1:1', 'tt-a'))
+    await upsertProgress(db, row(tokenId, 'tt-a:1:1', 'tt-a'))
 
     const current = await agent.get('/api/calendar')
     expect(current.body.month).toBe('2026-11')

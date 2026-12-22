@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { recordEvent, pruneEvents } from '../../src/db/events'
@@ -12,11 +12,11 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => db.close())
+afterEach(async () => db.close())
 
 describe('event retention', () => {
-  it('menghapus event lama dan mempertahankan progres', () => {
-    recordEvent(db, {
+  it('menghapus event lama dan mempertahankan progres', async () => {
+    await recordEvent(db, {
       tokenId: 1,
       resource: 'player',
       action: 'stop',
@@ -27,7 +27,7 @@ describe('event retention', () => {
       durationMs: 2,
       createdAt: '2026-05-13T00:00:00.000Z',
     })
-    recordEvent(db, {
+    await recordEvent(db, {
       tokenId: 1,
       resource: 'player',
       action: 'stop',
@@ -38,7 +38,7 @@ describe('event retention', () => {
       durationMs: 2,
       createdAt: '2026-11-19T00:00:00.000Z',
     })
-    upsertProgress(db, {
+    await upsertProgress(db, {
       tokenId: 1,
       videoId: 'tt-old',
       metaId: 'tt-old',
@@ -52,10 +52,10 @@ describe('event retention', () => {
       updatedAt: '2026-05-13T00:00:00.000Z',
     })
 
-    const removed = pruneEvents(db, '2026-08-21T00:00:00.000Z')
+    const removed = await pruneEvents(db, '2026-08-21T00:00:00.000Z')
 
     expect(removed).toBe(1)
-    expect(db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
-    expect(db.query('SELECT COUNT(*) AS count FROM progress').get()).toEqual({ count: 1 })
+    expect(await db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 1 })
+    expect(await db.query('SELECT COUNT(*) AS count FROM progress').get()).toEqual({ count: 1 })
   })
 })

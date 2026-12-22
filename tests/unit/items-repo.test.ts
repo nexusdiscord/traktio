@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
@@ -31,39 +31,39 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => db.close())
+afterEach(async () => db.close())
 
 describe('items repository', () => {
-  it('menyimpan tmdb id untuk pemetaan cover', () => {
-    upsertItem(db, { ...item, tmdbId: 693134 })
+  it('menyimpan tmdb id untuk pemetaan cover', async () => {
+    await upsertItem(db, { ...item, tmdbId: 693134 })
 
-    expect(getItem(db, item.metaId)?.tmdbId).toBe(693134)
+    expect((await getItem(db, item.metaId))?.tmdbId).toBe(693134)
 
-    upsertItem(db, { ...item, tmdbId: null })
+    await upsertItem(db, { ...item, tmdbId: null })
 
-    expect(getItem(db, item.metaId)?.tmdbId).toBe(693134)
+    expect((await getItem(db, item.metaId))?.tmdbId).toBe(693134)
   })
 
-  it('menyimpan dan mengambil cache metadata termasuk daftar video', () => {
-    upsertItem(db, item)
+  it('menyimpan dan mengambil cache metadata termasuk daftar video', async () => {
+    await upsertItem(db, item)
 
-    expect(getItem(db, item.metaId)).toEqual(item)
+    expect(await getItem(db, item.metaId)).toEqual(item)
   })
 
-  it('mengganti cache metadata untuk id yang sama', () => {
-    upsertItem(db, item)
+  it('mengganti cache metadata untuk id yang sama', async () => {
+    await upsertItem(db, item)
     const updated = { ...item, name: 'Nama baru', videos: null, fetchedAt: '2026-11-20T10:00:00.000Z' }
 
-    upsertItem(db, updated)
+    await upsertItem(db, updated)
 
-    expect(getItem(db, item.metaId)).toEqual(updated)
+    expect(await getItem(db, item.metaId)).toEqual(updated)
   })
 
-  it('mengembalikan null jika cache tidak ada', () => {
-    expect(getItem(db, 'tt-missing')).toBeNull()
+  it('mengembalikan null jika cache tidak ada', async () => {
+    expect(await getItem(db, 'tt-missing')).toBeNull()
   })
 
-  it('menyimpan dan mengambil detail judul', () => {
+  it('menyimpan dan mengambil detail judul', async () => {
     const withDetails: CachedMeta = {
       ...item,
       details: {
@@ -77,19 +77,19 @@ describe('items repository', () => {
         productionCountries: ['United States of America'],
       },
     }
-    upsertItem(db, withDetails)
+    await upsertItem(db, withDetails)
 
-    expect(getItem(db, withDetails.metaId)).toEqual(withDetails)
+    expect(await getItem(db, withDetails.metaId)).toEqual(withDetails)
   })
 
-  it('menyimpan skor agregat dan status pengecekan MDBList', () => {
+  it('menyimpan skor agregat dan status pengecekan MDBList', async () => {
     const withScores: CachedMeta = {
       ...item,
       scores: { imdb: 8.1, tmdb: 8.3, rottenTomatoes: 92, metacritic: 83, trakt: 8.4, letterboxd: 4.1 },
       mdblistCheckedAt: '2026-12-17T00:00:00.000Z',
     }
-    upsertItem(db, withScores)
+    await upsertItem(db, withScores)
 
-    expect(getItem(db, withScores.metaId)).toEqual(withScores)
+    expect(await getItem(db, withScores.metaId)).toEqual(withScores)
   })
 })

@@ -7,7 +7,7 @@ import { createTestContext } from '../helpers/context'
 
 describe('add-on installation API', () => {
   let closeDb: (() => void) | undefined
-  afterEach(() => closeDb?.())
+  afterEach(async () => closeDb?.())
 
   async function setup(baseUrl = 'http://localhost:7000') {
     const config = await loadConfig({ BASE_URL: baseUrl, APP_PASSWORD: 'test-password' })
@@ -34,7 +34,7 @@ describe('add-on installation API', () => {
 
     const token = tokenFromInstallUrl(res.body.installUrl)
     expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/)
-    expect(db.query('SELECT token_hash FROM tokens').get()).toEqual({ token_hash: hashToken(token) })
+    expect(await db.query('SELECT token_hash FROM tokens').get()).toEqual({ token_hash: hashToken(token) })
   })
 
   it('rejects install URL generation without an owner session', async () => {
@@ -44,7 +44,7 @@ describe('add-on installation API', () => {
 
     expect(res.status).toBe(403)
     expect(res.body).toEqual({ error: 'password required', gate: 'password' })
-    expect(db.query('SELECT COUNT(*) AS count FROM tokens').get()).toEqual({ count: 0 })
+    expect(await db.query('SELECT COUNT(*) AS count FROM tokens').get()).toEqual({ count: 0 })
   })
 
   it('regenerates the primary token while keeping a single tracking account', async () => {
@@ -58,8 +58,8 @@ describe('add-on installation API', () => {
     const secondToken = tokenFromInstallUrl(second.body.installUrl)
 
     expect(secondToken).not.toBe(firstToken)
-    expect(db.query('SELECT COUNT(*) AS count FROM tokens').get()).toEqual({ count: 1 })
-    expect(db.query('SELECT token_hash FROM tokens').get()).toEqual({ token_hash: hashToken(secondToken) })
+    expect(await db.query('SELECT COUNT(*) AS count FROM tokens').get()).toEqual({ count: 1 })
+    expect(await db.query('SELECT token_hash FROM tokens').get()).toEqual({ token_hash: hashToken(secondToken) })
   })
 
   it('does not ask for the password again once the owner session is unlocked', async () => {
@@ -101,7 +101,7 @@ describe('add-on installation API', () => {
 
   it('returns a null install URL for a legacy token without a stored value', async () => {
     const { app, db } = await setup()
-    db.query("INSERT INTO tokens (token_hash, created_at) VALUES ('legacy-hash', '2026-01-01')").run()
+    await db.query("INSERT INTO tokens (token_hash, created_at) VALUES ('legacy-hash', '2026-01-01')").run()
     const agent = request.agent(app)
     await agent.post('/api/session/unlock').send({ password: 'test-password' })
 

@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from '../db/database'
 import { getItem, upsertItem } from '../db/items'
 import {
   getTraktAccount,
@@ -136,9 +136,9 @@ function rememberCandidate(map: Map<string, ProgressRow>, candidate: ProgressRow
   }
 }
 
-function cacheName(deps: TraktSyncDeps, row: ProgressRow, name: string | null, now: string): void {
-  if (!name || getItem(deps.db, row.metaId)) return
-  upsertItem(deps.db, {
+async function cacheName(db: Database, row: ProgressRow, name: string | null, now: string): Promise<void> {
+  if (!name || await getItem(db, row.metaId)) return
+  await upsertItem(db, {
     metaId: row.metaId,
     type: row.type,
     name,
@@ -166,10 +166,10 @@ export class TraktSyncService {
   private async run(): Promise<TraktSyncCounts> {
     const { db, client, clock, logger } = this.deps
     const startedAt = clock().toISOString()
-    let account = getTraktAccount(db)
+    let account = await getTraktAccount(db)
     if (!account) throw new TraktApiError(401, 'Connect a Trakt account before syncing')
 
-    recordTraktAttempt(db, startedAt)
+    await recordTraktAttempt(db, startedAt)
     try {
       if (Date.parse(account.expiresAt) <= Date.parse(startedAt) + 60_000) {
         const refreshed = await client.refreshToken(account.refreshToken)
@@ -179,7 +179,7 @@ export class TraktSyncService {
           refreshToken: refreshed.refresh_token,
           expiresAt: new Date(refreshed.created_at * 1000 + refreshed.expires_in * 1000).toISOString(),
         }
-        updateTraktTokens(db, account)
+        await updateTraktTokens(db, account)
       }
 
       const startAt = account.lastSyncedAt
@@ -189,7 +189,7 @@ export class TraktSyncService {
         client.getHistory(account.accessToken, startAt),
         client.getPlayback(account.accessToken, startAt),
       ])
-      const tokenId = getPrimaryTrackingId(db)
+      const tokenId = await getPrimaryTrackingId(db)
       const candidates = new Map<string, ProgressRow>()
       const names = new Map<string, string>()
       let skipped = 0
@@ -243,27 +243,26 @@ export class TraktSyncService {
 
       const counts = EMPTY_COUNTS()
       counts.skipped = skipped
-      const apply = db.transaction(() => {
+      await db.transaction(async (tx) => {
         for (const candidate of candidates.values()) {
-          const previous = getProgress(db, tokenId, candidate.videoId)
+          const previous = await getProgress(tx, tokenId, candidate.videoId)
           if (!shouldReplace(previous, candidate)) {
             counts.unchanged += 1
             continue
           }
-          cacheName(this.deps, candidate, names.get(candidate.metaId) ?? null, startedAt)
-          upsertProgress(db, candidate)
+          await cacheName(tx, candidate, names.get(candidate.metaId) ?? null, startedAt)
+          await upsertProgress(tx, candidate)
           if (previous) counts.updated += 1
           else counts.imported += 1
         }
       })
-      apply()
-      recordTraktSyncResult(db, clock().toISOString(), counts)
+      await recordTraktSyncResult(db, clock().toISOString(), counts)
       return counts
     } catch (error) {
       const message = error instanceof TraktApiError
         ? error.message
         : 'Trakt sync failed'
-      recordTraktSyncError(db, clock().toISOString(), message)
+      await recordTraktSyncError(db, clock().toISOString(), message)
       logger.warn('Trakt sync failed', {
         errorType: error instanceof TraktApiError ? error.status : 'internal',
         message,
@@ -276,11 +275,13 @@ export class TraktSyncService {
 export function startTraktSyncScheduler(
   service: TraktSyncService,
   logger: Logger,
-  isAutoSyncEnabled: () => boolean = () => true,
+  isAutoSyncEnabled: () => boolean | Promise<boolean> = () => true,
 ): { stop: () => void } {
   const runIfEnabled = () => {
-    if (!isAutoSyncEnabled()) return
-    void service.syncNow().catch(() => undefined)
+    void Promise.resolve()
+      .then(() => isAutoSyncEnabled())
+      .then((enabled) => enabled ? service.syncNow() : undefined)
+      .catch(() => undefined)
   }
   const interval = setInterval(runIfEnabled, 6 * 60 * 60 * 1000)
   const initial = setTimeout(runIfEnabled, 5_000)

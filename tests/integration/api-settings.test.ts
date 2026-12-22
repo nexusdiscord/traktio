@@ -10,7 +10,7 @@ const timestamp = '2026-12-17T00:00:00.000Z'
 
 describe('TMDB settings API', () => {
   let closeDb: (() => void) | undefined
-  afterEach(() => closeDb?.())
+  afterEach(async () => closeDb?.())
 
   async function setup(publicDashboard = false) {
     const config = await loadConfig({
@@ -53,7 +53,7 @@ describe('TMDB settings API', () => {
     const { agent, db } = await setup()
     const login = await agent.post('/api/session/unlock').send({ password: 'rahasia' })
     expect(login.status).toBe(200)
-    upsertItem(db, {
+    await upsertItem(db, {
       metaId: 'tt1234567',
       type: 'series',
       name: 'Cached Series',
@@ -71,7 +71,7 @@ describe('TMDB settings API', () => {
     expect(saved.status).toBe(200)
     expect(saved.body).toEqual({ configured: true, source: 'settings' })
     expect(saved.text).not.toContain('TMDB-KEY-SENTINEL')
-    expect(db.query('SELECT tmdb_checked_at FROM items WHERE meta_id = ?').get('tt1234567')).toEqual({
+    expect(await db.query('SELECT tmdb_checked_at FROM items WHERE meta_id = ?').get('tt1234567')).toEqual({
       tmdb_checked_at: null,
     })
 
@@ -120,7 +120,7 @@ describe('TMDB settings API', () => {
     const { agent, db } = await setup()
     const login = await agent.post('/api/session/unlock').send({ password: 'rahasia' })
     expect(login.status).toBe(200)
-    upsertItem(db, {
+    await upsertItem(db, {
       metaId: 'tt1234567',
       type: 'series',
       name: 'Cached Series',
@@ -138,7 +138,7 @@ describe('TMDB settings API', () => {
     expect(saved.status).toBe(200)
     expect(saved.body).toEqual({ configured: true, source: 'settings' })
     expect(saved.text).not.toContain('MDBLIST-KEY-SENTINEL')
-    expect(db.query('SELECT mdblist_checked_at FROM items WHERE meta_id = ?').get('tt1234567')).toEqual({
+    expect(await db.query('SELECT mdblist_checked_at FROM items WHERE meta_id = ?').get('tt1234567')).toEqual({
       mdblist_checked_at: null,
     })
 

@@ -20,7 +20,7 @@ describe('optional dashboard password', () => {
 
   it('tanpa APP_PASSWORD, history tidak meminta password', async () => {
     const { app, newToken } = await setup()
-    const { token } = newToken()
+    const { token } = await newToken()
 
     const res = await request(app).get('/api/history').set('Cookie', `traktio_token=${token}`)
 
@@ -30,7 +30,7 @@ describe('optional dashboard password', () => {
 
   it('dengan APP_PASSWORD, session saja belum cukup', async () => {
     const { app, newToken } = await setup('rahasia')
-    const { token } = newToken()
+    const { token } = await newToken()
 
     const res = await request(app).get('/api/history').set('Cookie', `traktio_token=${token}`)
 
@@ -40,7 +40,7 @@ describe('optional dashboard password', () => {
 
   it('password yang benar membuka akses dan mengeset cookie gate', async () => {
     const { app, newToken } = await setup('rahasia')
-    const { token } = newToken()
+    const { token } = await newToken()
 
     const login = await request(app).post('/api/session/unlock').send({ password: 'rahasia' })
 

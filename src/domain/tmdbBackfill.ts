@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from '../db/database'
 import type { Logger } from '../logger'
 
 export interface TmdbBackfillDeps {
@@ -14,7 +14,7 @@ export interface TmdbBackfillDeps {
  * so covers elsewhere can show watched badges without opening each detail first.
  */
 export async function backfillItemTmdbIds(deps: TmdbBackfillDeps): Promise<number> {
-  const rows = deps.db.query(`
+  const rows = await deps.db.query(`
     SELECT i.meta_id AS metaId, i.type AS type
     FROM items i
     WHERE i.tmdb_id IS NULL
@@ -33,7 +33,7 @@ export async function backfillItemTmdbIds(deps: TmdbBackfillDeps): Promise<numbe
       try {
         const tmdbId = await deps.resolve(row.type, row.metaId)
         if (tmdbId === null) continue
-        deps.db.query('UPDATE items SET tmdb_id = ? WHERE meta_id = ? AND tmdb_id IS NULL')
+        await deps.db.query('UPDATE items SET tmdb_id = ? WHERE meta_id = ? AND tmdb_id IS NULL')
           .run(tmdbId, row.metaId)
         updated += 1
       } catch (error) {

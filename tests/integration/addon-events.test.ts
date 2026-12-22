@@ -4,18 +4,18 @@ import { createTestContext } from '../helpers/context'
 import type { Deps } from '../../src/deps'
 import type { MetaInfo } from '../../src/metadata/types'
 import { getMetaMark, setMetaMark } from '../../src/db/library'
-import type { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { createAddonInterface } from '../../src/addon/handlers'
 
 describe('Traktio event handlers', () => {
   let cleanup: (() => void) | undefined
 
-  afterEach(() => cleanup?.())
+  afterEach(async () => cleanup?.())
 
   it('menyimpan progres dari event player', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
+    const { token, tokenId } = await ctx.newToken()
 
     const res = await ctx.addon.get(
       'player', 'movie', 'tt1',
@@ -24,7 +24,7 @@ describe('Traktio event handlers', () => {
     )
 
     expect(res).toEqual({ success: true })
-    expect(getProgress(ctx.db, tokenId, 'tt1')).toMatchObject({
+    expect(await getProgress(ctx.db, tokenId, 'tt1')).toMatchObject({
       state: 'in_progress',
       positionMs: 3_300_000,
       durationMs: 6_000_000,
@@ -34,7 +34,7 @@ describe('Traktio event handlers', () => {
   it('selalu sukses untuk durasi nol atau hilang dan tidak membuat progres', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
+    const { token, tokenId } = await ctx.newToken()
 
     expect(await ctx.addon.get(
       'player', 'movie', 'tt1', { action: 'stop', currentTime: '1000' }, { token },
@@ -42,13 +42,13 @@ describe('Traktio event handlers', () => {
     expect(await ctx.addon.get(
       'player', 'movie', 'tt1', { action: 'stop', currentTime: 'x', duration: 'y' }, { token },
     )).toEqual({ success: true })
-    expect(getProgress(ctx.db, tokenId, 'tt1')).toBeNull()
+    expect(await getProgress(ctx.db, tokenId, 'tt1')).toBeNull()
   })
 
   it('mencatat event library watched dan mengubah progres', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
+    const { token, tokenId } = await ctx.newToken()
 
     const res = await ctx.addon.get(
       'library', 'movie', 'tt1',
@@ -57,7 +57,7 @@ describe('Traktio event handlers', () => {
     )
 
     expect(res).toEqual({ success: true })
-    expect(getProgress(ctx.db, tokenId, 'tt1')?.state).toBe('watched')
+    expect((await getProgress(ctx.db, tokenId, 'tt1'))?.state).toBe('watched')
   })
 
   it('rejects an invalid token without recording the event', async () => {
@@ -69,13 +69,13 @@ describe('Traktio event handlers', () => {
       { action: 'start', currentTime: '0', duration: '1000' },
       { token: 'palsu' },
     )).toEqual({ success: false })
-    expect(ctx.db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 0 })
+    expect(await ctx.db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 0 })
   })
 
   it('mencatat log mentah di tabel events', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
+    const { token, tokenId } = await ctx.newToken()
 
     await ctx.addon.get(
       'player', 'series', 'tt0898266:9:17',
@@ -83,7 +83,7 @@ describe('Traktio event handlers', () => {
       { token },
     )
 
-    expect(ctx.db.query(`
+    expect(await ctx.db.query(`
       SELECT token_id, resource, action, type, meta_id, video_id, position_ms, duration_ms
       FROM events
     `).get()).toEqual({
@@ -101,12 +101,12 @@ describe('Traktio event handlers', () => {
   it('menerima respons segera untuk event watched seluruh serial', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
+    const { token, tokenId } = await ctx.newToken()
     let resolveMetadata!: (value: MetaInfo | null) => void
     const pending = new Promise<MetaInfo | null>((resolve) => { resolveMetadata = resolve })
     const metadata: Deps['metadata'] = {
       ensure: vi.fn(() => pending),
-      getCached: () => null,
+      getCached: async () => null,
     }
     // Replace the interface after the context helper constructed its default one.
     const addon = (await import('../../src/addon/handlers')).createAddonInterface({
@@ -119,16 +119,16 @@ describe('Traktio event handlers', () => {
     )
 
     expect(response).toEqual({ success: true })
-    expect(getMetaMark(ctx.db, tokenId, 'tt1')).toBe('watched')
+    expect(await getMetaMark(ctx.db, tokenId, 'tt1')).toBe('watched')
     resolveMetadata(null)
   })
 
   it('menerapkan mark watched tertunda pada event player sebelum metadata tersedia', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    setMetaMark(ctx.db, tokenId, 'tt1', 'watched', '2026-11-19T09:00:00.000Z')
-    upsertProgress(ctx.db, {
+    const { token, tokenId } = await ctx.newToken()
+    await setMetaMark(ctx.db, tokenId, 'tt1', 'watched', '2026-11-19T09:00:00.000Z')
+    await upsertProgress(ctx.db, {
       tokenId,
       videoId: 'tt1:1:1',
       metaId: 'tt1',
@@ -148,7 +148,7 @@ describe('Traktio event handlers', () => {
       { token },
     )
 
-    expect(getProgress(ctx.db, tokenId, 'tt1:1:1')).toMatchObject({
+    expect(await getProgress(ctx.db, tokenId, 'tt1:1:1')).toMatchObject({
       state: 'watched',
       positionMs: 6_000_000,
     })
@@ -157,8 +157,8 @@ describe('Traktio event handlers', () => {
   it('memulai dari awal saat mark unwatched tertunda lebih baru dari progres', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    upsertProgress(ctx.db, {
+    const { token, tokenId } = await ctx.newToken()
+    await upsertProgress(ctx.db, {
       tokenId,
       videoId: 'tt1:1:1',
       metaId: 'tt1',
@@ -171,7 +171,7 @@ describe('Traktio event handlers', () => {
       state: 'watched',
       updatedAt: '2026-11-19T08:00:00.000Z',
     })
-    setMetaMark(ctx.db, tokenId, 'tt1', 'unwatched', '2026-11-19T09:00:00.000Z')
+    await setMetaMark(ctx.db, tokenId, 'tt1', 'unwatched', '2026-11-19T09:00:00.000Z')
 
     await ctx.addon.get(
       'player', 'series', 'tt1:1:1',
@@ -179,7 +179,7 @@ describe('Traktio event handlers', () => {
       { token },
     )
 
-    expect(getProgress(ctx.db, tokenId, 'tt1:1:1')).toMatchObject({
+    expect(await getProgress(ctx.db, tokenId, 'tt1:1:1')).toMatchObject({
       state: 'in_progress',
       positionMs: 5_000,
     })
@@ -188,7 +188,7 @@ describe('Traktio event handlers', () => {
   it('tidak mengakui perubahan library bila state lokal gagal disimpan', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token } = ctx.newToken()
+    const { token } = await ctx.newToken()
     const brokenDb = new Proxy(ctx.db, {
       get(target, property) {
         if (property === 'query') {
@@ -208,6 +208,6 @@ describe('Traktio event handlers', () => {
     )
 
     expect(response).toEqual({ success: false })
-    expect(ctx.db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 0 })
+    expect(await ctx.db.query('SELECT COUNT(*) AS count FROM events').get()).toEqual({ count: 0 })
   })
 })

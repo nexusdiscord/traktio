@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
@@ -31,10 +31,10 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => db.close())
+afterEach(async () => db.close())
 
 describe('progress repository', () => {
-  it('menyimpan dan mengambil progres per video', () => {
+  it('menyimpan dan mengambil progres per video', async () => {
     const row = progress({
       videoId: 'tt1:1:2',
       metaId: 'tt1',
@@ -43,20 +43,20 @@ describe('progress repository', () => {
       episodeTitle: 'Episode 2',
     })
 
-    upsertProgress(db, row)
+    await upsertProgress(db, row)
 
-    expect(getProgress(db, 1, 'tt1:1:2')).toEqual(row)
+    expect(await getProgress(db, 1, 'tt1:1:2')).toEqual(row)
   })
 
-  it('mengambil episode terbaru per serial', () => {
-    upsertProgress(db, progress({
+  it('mengambil episode terbaru per serial', async () => {
+    await upsertProgress(db, progress({
       videoId: 'tt1:1:1',
       metaId: 'tt1',
       season: 1,
       episode: 1,
       updatedAt: '2026-11-19T09:50:00.000Z',
     }))
-    upsertProgress(db, progress({
+    await upsertProgress(db, progress({
       videoId: 'tt1:1:2',
       metaId: 'tt1',
       season: 1,
@@ -65,24 +65,24 @@ describe('progress repository', () => {
       updatedAt: '2026-11-19T09:59:00.000Z',
     }))
 
-    const items = listContinueWatching(db, 1)
+    const items = await listContinueWatching(db, 1)
 
     expect(items.filter((item) => item.metaId === 'tt1')).toHaveLength(1)
     expect(items.find((item) => item.metaId === 'tt1')?.episode).toBe(2)
   })
 
-  it('menyembunyikan item yang baru dibuka', () => {
-    upsertProgress(db, progress({
+  it('menyembunyikan item yang baru dibuka', async () => {
+    await upsertProgress(db, progress({
       videoId: 'tt9',
       metaId: 'tt9',
       type: 'movie',
       positionMs: 30_000,
     }))
 
-    expect(listContinueWatching(db, 1).some((item) => item.metaId === 'tt9')).toBe(false)
+    expect((await listContinueWatching(db, 1)).some((item) => item.metaId === 'tt9')).toBe(false)
   })
 
-  it('menyembunyikan item yang di-dismiss sampai ada progress baru', () => {
+  it('menyembunyikan item yang di-dismiss sampai ada progress baru', async () => {
     const row = (updatedAt: string) => progress({
       videoId: 'tt3:1:1',
       metaId: 'tt3',
@@ -90,18 +90,18 @@ describe('progress repository', () => {
       episode: 1,
       updatedAt,
     })
-    upsertProgress(db, row('2026-11-19T10:00:00.000Z'))
-    expect(listContinueWatching(db, 1).some((item) => item.metaId === 'tt3')).toBe(true)
+    await upsertProgress(db, row('2026-11-19T10:00:00.000Z'))
+    expect((await listContinueWatching(db, 1)).some((item) => item.metaId === 'tt3')).toBe(true)
 
-    dismissContinueItem(db, 1, 'tt3', '2026-11-19T11:00:00.000Z')
-    expect(listContinueWatching(db, 1).some((item) => item.metaId === 'tt3')).toBe(false)
+    await dismissContinueItem(db, 1, 'tt3', '2026-11-19T11:00:00.000Z')
+    expect((await listContinueWatching(db, 1)).some((item) => item.metaId === 'tt3')).toBe(false)
 
-    upsertProgress(db, row('2026-11-19T12:00:00.000Z'))
-    expect(listContinueWatching(db, 1).some((item) => item.metaId === 'tt3')).toBe(true)
+    await upsertProgress(db, row('2026-11-19T12:00:00.000Z'))
+    expect((await listContinueWatching(db, 1)).some((item) => item.metaId === 'tt3')).toBe(true)
   })
 
-  it('mengeluarkan item watched dari Lanjut Tonton', () => {
-    upsertProgress(db, progress({
+  it('mengeluarkan item watched dari Lanjut Tonton', async () => {
+    await upsertProgress(db, progress({
       videoId: 'tt2',
       metaId: 'tt2',
       type: 'movie',
@@ -109,29 +109,29 @@ describe('progress repository', () => {
       state: 'watched',
     }))
 
-    expect(listContinueWatching(db, 1).some((item) => item.metaId === 'tt2')).toBe(false)
+    expect((await listContinueWatching(db, 1)).some((item) => item.metaId === 'tt2')).toBe(false)
   })
 
-  it('tidak mencampur data token lain', () => {
-    upsertProgress(db, progress({
+  it('tidak mencampur data token lain', async () => {
+    await upsertProgress(db, progress({
       tokenId: 1,
       videoId: 'tt1',
       metaId: 'tt1',
       type: 'movie',
     }))
 
-    expect(listContinueWatching(db, 2)).toHaveLength(0)
+    expect(await listContinueWatching(db, 2)).toHaveLength(0)
   })
 
-  it('mengembalikan satu baris per item di recent, urut terbaru', () => {
-    upsertProgress(db, progress({
+  it('mengembalikan satu baris per item di recent, urut terbaru', async () => {
+    await upsertProgress(db, progress({
       videoId: 'tt1:1:1',
       metaId: 'tt1',
       season: 1,
       episode: 1,
       updatedAt: '2026-11-19T09:50:00.000Z',
     }))
-    upsertProgress(db, progress({
+    await upsertProgress(db, progress({
       videoId: 'tt1:1:2',
       metaId: 'tt1',
       season: 1,
@@ -139,34 +139,34 @@ describe('progress repository', () => {
       state: 'watched',
       updatedAt: '2026-11-19T09:59:00.000Z',
     }))
-    upsertProgress(db, progress({
+    await upsertProgress(db, progress({
       videoId: 'tt2',
       metaId: 'tt2',
       type: 'movie',
       updatedAt: '2026-11-19T09:55:00.000Z',
     }))
 
-    const items = listRecent(db, 1)
+    const items = await listRecent(db, 1)
 
     expect(new Set(items.map((item) => item.metaId)).size).toBe(items.length)
     expect(items.map((item) => item.metaId)).toEqual(['tt1', 'tt2'])
     expect(items[0].updatedAt >= items[1].updatedAt).toBe(true)
   })
 
-  it('menghormati limit', () => {
-    upsertProgress(db, progress({ videoId: 'tt1', metaId: 'tt1', type: 'movie' }))
-    upsertProgress(db, progress({
+  it('menghormati limit', async () => {
+    await upsertProgress(db, progress({ videoId: 'tt1', metaId: 'tt1', type: 'movie' }))
+    await upsertProgress(db, progress({
       videoId: 'tt2',
       metaId: 'tt2',
       type: 'movie',
       updatedAt: '2026-11-19T10:01:00.000Z',
     }))
 
-    expect(listContinueWatching(db, 1, 1)).toHaveLength(1)
+    expect(await listContinueWatching(db, 1, 1)).toHaveLength(1)
   })
 
-  it('menyembunyikan progres lama saat mark series tertunda berstatus unwatched', () => {
-    upsertProgress(db, progress({
+  it('menyembunyikan progres lama saat mark series tertunda berstatus unwatched', async () => {
+    await upsertProgress(db, progress({
       videoId: 'tt1:1:1',
       metaId: 'tt1',
       season: 1,
@@ -174,16 +174,16 @@ describe('progress repository', () => {
       positionMs: 3_000_000,
       updatedAt: '2026-11-19T09:00:00.000Z',
     }))
-    db.query(`
+    await db.query(`
       INSERT INTO meta_marks (token_id, meta_id, state, updated_at)
       VALUES (1, 'tt1', 'unwatched', '2026-11-19T10:00:00.000Z')
     `).run()
 
-    expect(listContinueWatching(db, 1)).toHaveLength(0)
+    expect(await listContinueWatching(db, 1)).toHaveLength(0)
   })
 
-  it('menampilkan lagi progres episode yang lebih baru dari mark unwatched', () => {
-    upsertProgress(db, progress({
+  it('menampilkan lagi progres episode yang lebih baru dari mark unwatched', async () => {
+    await upsertProgress(db, progress({
       videoId: 'tt1:1:1',
       metaId: 'tt1',
       season: 1,
@@ -191,12 +191,12 @@ describe('progress repository', () => {
       positionMs: 3_000_000,
       updatedAt: '2026-11-19T11:00:00.000Z',
     }))
-    db.query(`
+    await db.query(`
       INSERT INTO meta_marks (token_id, meta_id, state, updated_at)
       VALUES (1, 'tt1', 'unwatched', '2026-11-19T10:00:00.000Z')
     `).run()
 
-    const items = listContinueWatching(db, 1)
+    const items = await listContinueWatching(db, 1)
 
     expect(items).toHaveLength(1)
     expect(items[0].metaId).toBe('tt1')

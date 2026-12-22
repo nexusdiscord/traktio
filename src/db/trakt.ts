@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './database'
 
 export interface TraktAccount {
   username: string
@@ -62,13 +62,13 @@ const SELECT_ACCOUNT = `
   FROM trakt_account WHERE singleton_id = 1
 `
 
-export function getTraktAccount(db: Database): TraktAccount | null {
-  const row = db.query(SELECT_ACCOUNT).get() as TraktAccountDbRow | undefined
+export async function getTraktAccount(db: Database): Promise<TraktAccount | null> {
+  const row = await db.query(SELECT_ACCOUNT).get() as TraktAccountDbRow | undefined
   return row ? toAccount(row) : null
 }
 
-export function getTraktAccountStatus(db: Database): TraktAccountStatus {
-  const account = getTraktAccount(db)
+export async function getTraktAccountStatus(db: Database): Promise<TraktAccountStatus> {
+  const account = await getTraktAccount(db)
   return {
     connected: account !== null,
     username: account?.username ?? null,
@@ -82,11 +82,11 @@ export function getTraktAccountStatus(db: Database): TraktAccountStatus {
   }
 }
 
-export function saveTraktAccount(
+export async function saveTraktAccount(
   db: Database,
   account: Pick<TraktAccount, 'username' | 'accessToken' | 'refreshToken' | 'expiresAt'>,
-): void {
-  db.query(`
+): Promise<void> {
+  await db.query(`
     INSERT INTO trakt_account (singleton_id, username, access_token, refresh_token, expires_at)
     VALUES (1, @username, @accessToken, @refreshToken, @expiresAt)
     ON CONFLICT(singleton_id) DO UPDATE SET
@@ -103,11 +103,11 @@ export function saveTraktAccount(
   })
 }
 
-export function updateTraktTokens(
+export async function updateTraktTokens(
   db: Database,
   tokens: Pick<TraktAccount, 'accessToken' | 'refreshToken' | 'expiresAt'>,
-): void {
-  db.query(`
+): Promise<void> {
+  await db.query(`
     UPDATE trakt_account
     SET access_token = @accessToken, refresh_token = @refreshToken, expires_at = @expiresAt
     WHERE singleton_id = 1
@@ -118,17 +118,17 @@ export function updateTraktTokens(
   })
 }
 
-export function recordTraktAttempt(db: Database, attemptedAt: string): void {
-  db.query(`UPDATE trakt_account SET last_attempt_at = ?, last_error = NULL WHERE singleton_id = 1`)
+export async function recordTraktAttempt(db: Database, attemptedAt: string): Promise<void> {
+  await db.query(`UPDATE trakt_account SET last_attempt_at = ?, last_error = NULL WHERE singleton_id = 1`)
     .run(attemptedAt)
 }
 
-export function recordTraktSyncResult(
+export async function recordTraktSyncResult(
   db: Database,
   syncedAt: string,
   result: { imported: number; updated: number; unchanged: number; skipped: number },
-): void {
-  db.query(`
+): Promise<void> {
+  await db.query(`
     UPDATE trakt_account SET
       last_attempt_at = @syncedAt,
       last_synced_at = @syncedAt,
@@ -147,11 +147,11 @@ export function recordTraktSyncResult(
   })
 }
 
-export function recordTraktSyncError(db: Database, attemptedAt: string, message: string): void {
-  db.query(`UPDATE trakt_account SET last_attempt_at = ?, last_error = ? WHERE singleton_id = 1`)
+export async function recordTraktSyncError(db: Database, attemptedAt: string, message: string): Promise<void> {
+  await db.query(`UPDATE trakt_account SET last_attempt_at = ?, last_error = ? WHERE singleton_id = 1`)
     .run(attemptedAt, message.slice(0, 240))
 }
 
-export function clearTraktAccount(db: Database): void {
-  db.query('DELETE FROM trakt_account WHERE singleton_id = 1').run()
+export async function clearTraktAccount(db: Database): Promise<void> {
+  await db.query('DELETE FROM trakt_account WHERE singleton_id = 1').run()
 }

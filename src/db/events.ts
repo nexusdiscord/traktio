@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './database'
 import type { MediaType } from '../domain/progress'
 
 export interface EventRecord {
@@ -13,8 +13,8 @@ export interface EventRecord {
   createdAt: string
 }
 
-export function recordEvent(db: Database, event: EventRecord): void {
-  db.query(`
+export async function recordEvent(db: Database, event: EventRecord): Promise<void> {
+  await db.query(`
     INSERT INTO events (
       token_id, resource, action, type, meta_id, video_id, position_ms, duration_ms, created_at
     ) VALUES (
@@ -33,7 +33,7 @@ export function recordEvent(db: Database, event: EventRecord): void {
   })
 }
 
-export function pruneEvents(db: Database, cutoffIso: string): number {
-  const result = db.query('DELETE FROM events WHERE created_at < @cutoff').run({ '@cutoff': cutoffIso })
+export async function pruneEvents(db: Database, cutoffIso: string): Promise<number> {
+  const result = await db.query('DELETE FROM events WHERE created_at < @cutoff').run({ '@cutoff': cutoffIso })
   return result.changes
 }

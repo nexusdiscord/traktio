@@ -158,5 +158,5 @@ export type CachedMeta = MetaInfo
 
 export interface MetadataService {
   ensure(type: MediaType, metaId: string): Promise<MetaInfo | null>
-  getCached(metaId: string): CachedMeta | null
+  getCached(metaId: string): Promise<CachedMeta | null>
 }

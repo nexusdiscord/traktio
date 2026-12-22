@@ -25,8 +25,8 @@ export async function createTestContext(overrides: Partial<Deps> = {}) {
     logger: createLogger(),
     ...overrides,
   }
-  const newToken = (raw = generateToken()) => {
-    const record = createToken(db, hashToken(raw), '2026-11-19T09:00:00.000Z')
+  const newToken = async (raw = generateToken()) => {
+    const record = await createToken(db, hashToken(raw), '2026-11-19T09:00:00.000Z')
     return { token: raw, tokenId: record.id }
   }
   return { db, deps, addon: createAddonInterface(deps), newToken }

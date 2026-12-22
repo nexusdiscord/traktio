@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './database'
 import { hashToken, verifyTokenHash } from '../domain/token'
 
 export interface TokenRecord {
@@ -27,14 +27,14 @@ function toRecord(row: TokenRow): TokenRecord {
   }
 }
 
-export function createToken(
+export async function createToken(
   db: Database,
   tokenHash: string,
   now: string,
   label?: string | null,
   tokenValue?: string | null,
-): TokenRecord {
-  const info = db
+): Promise<TokenRecord> {
+  const info = await db
     .query('INSERT INTO tokens (token_hash, token_value, label, created_at) VALUES (?, ?, ?, ?)')
     .run(tokenHash, tokenValue ?? null, label ?? null, now)
 
@@ -47,56 +47,56 @@ export function createToken(
   }
 }
 
-export function hasAnyToken(db: Database): boolean {
-  return Boolean(db.query('SELECT 1 AS present FROM tokens LIMIT 1').get())
+export async function hasAnyToken(db: Database): Promise<boolean> {
+  return Boolean(await db.query('SELECT 1 AS present FROM tokens LIMIT 1').get())
 }
 
 /** Returns the internal single-tracking key without exposing or validating a raw token. */
-export function getPrimaryTrackingId(db: Database): number {
-  const row = db.query('SELECT id FROM tokens ORDER BY id LIMIT 1').get() as { id: number } | undefined
+export async function getPrimaryTrackingId(db: Database): Promise<number> {
+  const row = await db.query('SELECT id FROM tokens ORDER BY id LIMIT 1').get() as { id: number } | undefined
   return row?.id ?? 1
 }
 
-export function findPrimaryTrackingIdByRawToken(
+export async function findPrimaryTrackingIdByRawToken(
   db: Database,
   raw: unknown,
   now: string = new Date().toISOString(),
-): number | null {
+): Promise<number | null> {
   if (typeof raw !== 'string' || raw.length === 0) return null
-  const row = db.query('SELECT id, token_hash FROM tokens ORDER BY id LIMIT 1').get() as
+  const row = await db.query('SELECT id, token_hash FROM tokens ORDER BY id LIMIT 1').get() as
     { id: number; token_hash: string } | undefined
   if (!row || !verifyTokenHash(raw, row.token_hash)) return null
-  touchToken(db, row.id, now)
+  await touchToken(db, row.id, now)
   return row.id
 }
 
-export function regeneratePrimaryToken(
+export async function regeneratePrimaryToken(
   db: Database,
   tokenHash: string,
   now: string,
   tokenValue?: string | null,
-): number {
-  const primary = db.query('SELECT id FROM tokens ORDER BY id LIMIT 1').get() as
+): Promise<number> {
+  const primary = await db.query('SELECT id FROM tokens ORDER BY id LIMIT 1').get() as
     { id: number } | undefined
-  if (!primary) return createToken(db, tokenHash, now, null, tokenValue).id
+  if (!primary) return (await createToken(db, tokenHash, now, null, tokenValue)).id
 
-  db.query('UPDATE tokens SET token_hash = ?, token_value = COALESCE(?, token_value), last_seen_at = NULL WHERE id = ?')
+  await db.query('UPDATE tokens SET token_hash = ?, token_value = COALESCE(?, token_value), last_seen_at = NULL WHERE id = ?')
     .run(tokenHash, tokenValue ?? null, primary.id)
   return primary.id
 }
 
 /** Raw primary token, kept only so the owner can see and copy the install URL again. */
-export function getPrimaryTokenValue(db: Database): string | null {
-  const row = db.query('SELECT token_value FROM tokens ORDER BY id LIMIT 1').get() as
+export async function getPrimaryTokenValue(db: Database): Promise<string | null> {
+  const row = await db.query('SELECT token_value FROM tokens ORDER BY id LIMIT 1').get() as
     { token_value: string | null } | undefined
   return row?.token_value ?? null
 }
 
-export function findTokenByHash(
+export async function findTokenByHash(
   db: Database,
   hash: string,
-): TokenRecord | null {
-  const row = db
+): Promise<TokenRecord | null> {
+  const row = await db
     .query(
       'SELECT id, token_hash, label, created_at, last_seen_at FROM tokens WHERE token_hash = ?',
     )
@@ -105,24 +105,24 @@ export function findTokenByHash(
   return row ? toRecord(row) : null
 }
 
-export function findTokenIdByRawToken(
+export async function findTokenIdByRawToken(
   db: Database,
   raw: string,
   now: string = new Date().toISOString(),
-): number | null {
+): Promise<number | null> {
   if (typeof raw !== 'string' || raw === '') {
     return null
   }
 
-  const record = findTokenByHash(db, hashToken(raw))
+  const record = await findTokenByHash(db, hashToken(raw))
   if (!record) {
     return null
   }
 
-  touchToken(db, record.id, now)
+  await touchToken(db, record.id, now)
   return record.id
 }
 
-export function touchToken(db: Database, id: number, now: string): void {
-  db.query('UPDATE tokens SET last_seen_at = ? WHERE id = ?').run(now, id)
+export async function touchToken(db: Database, id: number, now: string): Promise<void> {
+  await db.query('UPDATE tokens SET last_seen_at = ? WHERE id = ?').run(now, id)
 }

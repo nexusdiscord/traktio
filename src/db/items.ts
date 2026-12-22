@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './database'
 import type { CachedMeta } from '../metadata/types'
 
 interface ItemDbRow {
@@ -72,8 +72,8 @@ function toCachedMeta(row: ItemDbRow): CachedMeta {
   }
 }
 
-export function getItem(db: Database, metaId: string): CachedMeta | null {
-  const row = db.query(`
+export async function getItem(db: Database, metaId: string): Promise<CachedMeta | null> {
+  const row = await db.query(`
     SELECT meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
       tmdb_id, tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
     FROM items
@@ -83,8 +83,21 @@ export function getItem(db: Database, metaId: string): CachedMeta | null {
   return row ? toCachedMeta(row) : null
 }
 
-export function upsertItem(db: Database, item: CachedMeta): void {
-  db.query(`
+export async function getItemsByIds(db: Database, metaIds: string[]): Promise<Map<string, CachedMeta>> {
+  const unique = [...new Set(metaIds)]
+  if (unique.length === 0) return new Map()
+  const placeholders = unique.map(() => '?').join(', ')
+  const rows = await db.query(`
+    SELECT meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
+      tmdb_id, tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
+    FROM items
+    WHERE meta_id IN (${placeholders})
+  `).all(...unique) as ItemDbRow[]
+  return new Map(rows.map((row) => [row.meta_id, toCachedMeta(row)]))
+}
+
+export async function upsertItem(db: Database, item: CachedMeta): Promise<void> {
+  await db.query(`
     INSERT INTO items (
       meta_id, type, name, poster, background, release_info, videos_json, next_episode_json,
       tmdb_id, tmdb_checked_at, mdblist_checked_at, rating, scores_json, details_json, fetched_at
@@ -126,10 +139,10 @@ export function upsertItem(db: Database, item: CachedMeta): void {
   })
 }
 
-export function clearTmdbChecks(db: Database): void {
-  db.run('UPDATE items SET tmdb_checked_at = NULL')
+export async function clearTmdbChecks(db: Database): Promise<void> {
+  await db.run('UPDATE items SET tmdb_checked_at = NULL')
 }
 
-export function clearMdblistChecks(db: Database): void {
-  db.run('UPDATE items SET mdblist_checked_at = NULL')
+export async function clearMdblistChecks(db: Database): Promise<void> {
+  await db.run('UPDATE items SET mdblist_checked_at = NULL')
 }

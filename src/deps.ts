@@ -1,5 +1,5 @@
-import type { Database } from 'bun:sqlite'
 import type { AppConfig } from './config'
+import type { Database } from './db/database'
 import type { Logger } from './logger'
 import type { MetadataService } from './metadata/types'
 import type { TraktApiClient } from './trakt/types'
@@ -18,6 +18,7 @@ export interface Deps {
   metadata: MetadataService
   clock: () => Date
   logger: Logger
+  waitUntil?: (promise: Promise<unknown>) => void
   traktClient?: TraktApiClient
   traktSync?: TraktSyncService
 }

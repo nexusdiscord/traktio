@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './database'
 import type { MediaType, ProgressRow, ProgressState } from '../domain/progress'
 import { isMetaCompleted, removeFromWatchlist } from './watchlist'
 
@@ -75,8 +75,8 @@ function toContinueItem(row: ContinueDbRow): ContinueItem {
   }
 }
 
-export function upsertProgress(db: Database, row: ProgressRow): void {
-  db.query(`
+export async function upsertProgress(db: Database, row: ProgressRow): Promise<void> {
+  await db.query(`
     INSERT INTO progress (
       token_id, video_id, meta_id, type, season, episode, episode_title,
       position_ms, duration_ms, state, updated_at, progress_percent
@@ -109,17 +109,17 @@ export function upsertProgress(db: Database, row: ProgressRow): void {
     '@updatedAt': row.updatedAt,
     '@progressPercent': row.progressPercent ?? null,
   })
-  if (row.state === 'watched' && isMetaCompleted(db, row.tokenId, row.type, row.metaId)) {
-    removeFromWatchlist(db, row.tokenId, row.metaId)
+  if (row.state === 'watched' && await isMetaCompleted(db, row.tokenId, row.type, row.metaId)) {
+    await removeFromWatchlist(db, row.tokenId, row.metaId)
   }
 }
 
-export function getProgress(
+export async function getProgress(
   db: Database,
   tokenId: number,
   videoId: string,
-): ProgressRow | null {
-  const row = db.query(`
+): Promise<ProgressRow | null> {
+  const row = await db.query(`
     SELECT token_id, video_id, meta_id, type, season, episode, episode_title,
       position_ms, duration_ms, state, updated_at, progress_percent
     FROM progress
@@ -130,26 +130,26 @@ export function getProgress(
 }
 
 /** Hides a title from Continue watching until newer progress arrives. */
-export function dismissContinueItem(
+export async function dismissContinueItem(
   db: Database,
   tokenId: number,
   metaId: string,
   now: string,
-): void {
-  db.query(`
+): Promise<void> {
+  await db.query(`
     INSERT INTO dismissed_continue (token_id, meta_id, dismissed_at)
     VALUES (?, ?, ?)
     ON CONFLICT(token_id, meta_id) DO UPDATE SET dismissed_at = excluded.dismissed_at
   `).run(tokenId, metaId, now)
 }
 
-export function listContinueWatching(
+export async function listContinueWatching(
   db: Database,
   tokenId: number,
   limit = 50,
   type?: MediaType,
-): ContinueItem[] {
-  const rows = db.query(`
+): Promise<ContinueItem[]> {
+  const rows = await db.query(`
     SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, state, updated_at,
       progress_percent
     FROM (
@@ -182,12 +182,12 @@ export function listContinueWatching(
   return rows.map(toContinueItem)
 }
 
-export function listRecent(
+export async function listRecent(
   db: Database,
   tokenId: number,
   limit: number | null = 100,
-): ContinueItem[] {
-  const rows = db.query(`
+): Promise<ContinueItem[]> {
+  const rows = await db.query(`
     SELECT meta_id, type, season, episode, episode_title, position_ms, duration_ms, state, updated_at,
       progress_percent
     FROM (
@@ -202,12 +202,12 @@ export function listRecent(
   return rows.map(toContinueItem)
 }
 
-export function listItemProgress(
+export async function listItemProgress(
   db: Database,
   tokenId: number,
   metaId: string,
-): ProgressRow[] {
-  const rows = db.query(`
+): Promise<ProgressRow[]> {
+  const rows = await db.query(`
     SELECT token_id, video_id, meta_id, type, season, episode, episode_title,
       position_ms, duration_ms, state, updated_at, progress_percent
     FROM progress

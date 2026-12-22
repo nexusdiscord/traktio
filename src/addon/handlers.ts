@@ -1,12 +1,12 @@
 import { addonBuilder, type AddonInterface } from 'stremio-addon-sdk'
 import { recordEvent } from '../db/events'
 import { getCustomCatalog } from '../db/catalogs'
-import { getMetaMarkRecord } from '../db/library'
+import { getMetaMarkRecord, setLibraryState } from '../db/library'
 import { getProgress, upsertProgress } from '../db/progress'
 import { isWatchlistEnabled } from '../db/settings'
 import { findPrimaryTrackingIdByRawToken } from '../db/tokens'
 import type { Deps } from '../deps'
-import { applyLibraryEvent, type LibraryEvent } from '../domain/library'
+import { applyLibraryEvent, expandPendingMark, type LibraryEvent } from '../domain/library'
 import { applyPlayerEvent, parseVideoId, type MediaType, type ProgressRow } from '../domain/progress'
 import { enrichInBackground } from '../metadata/service'
 import { buildCustomCatalogResponse, buildWatchlistCatalogResponse } from './catalog'
@@ -31,13 +31,18 @@ function logHandlerError(deps: Deps, resource: string, type: string, id: string,
   })
 }
 
-function getRequestTokenId(deps: Deps, config: unknown): number | null {
+async function getRequestTokenId(deps: Deps, config: unknown): Promise<number | null> {
   if (typeof config !== 'object' || config === null) return null
   return findPrimaryTrackingIdByRawToken(
     deps.db,
     (config as Record<string, unknown>).token,
     deps.clock().toISOString(),
   )
+}
+
+function scheduleBackground(deps: Deps, work: Promise<unknown>): void {
+  if (deps.waitUntil) deps.waitUntil(work)
+  else void work
 }
 
 export function createAddonInterface(deps: Deps): AddonInterface {
@@ -52,17 +57,17 @@ export function createAddonInterface(deps: Deps): AddonInterface {
 
     const customMatch = /^traktio-custom-(\d+)$/.exec(args.id)
     if (customMatch) {
-      const tokenId = getRequestTokenId(deps, args.config)
+      const tokenId = await getRequestTokenId(deps, args.config)
       if (tokenId === null) return { metas: [] }
-      const catalog = getCustomCatalog(deps.db, Number(customMatch[1]))
+      const catalog = await getCustomCatalog(deps.db, Number(customMatch[1]))
       if (!catalog || !catalog.enabled || catalog.tokenId !== tokenId || catalog.type !== type) return { metas: [] }
       return buildCustomCatalogResponse(deps, catalog)
     }
 
-    if (!watchlistCatalogIds.has(args.id) || !isWatchlistEnabled(deps.db)) {
+    if (!watchlistCatalogIds.has(args.id) || !await isWatchlistEnabled(deps.db)) {
       return { metas: [] }
     }
-    const tokenId = getRequestTokenId(deps, args.config)
+    const tokenId = await getRequestTokenId(deps, args.config)
     if (tokenId === null) return { metas: [] }
     return buildWatchlistCatalogResponse(deps, tokenId, type)
   })
@@ -79,15 +84,15 @@ export function createAddonInterface(deps: Deps): AddonInterface {
     }
     try {
       const now = deps.clock().toISOString()
-      const tokenId = getRequestTokenId(deps, args.config)
+      const tokenId = await getRequestTokenId(deps, args.config)
       if (tokenId === null) return { success: false }
 
       const positionMs = parseMillis(extra.currentTime)
       const durationMs = parseMillis(extra.duration)
       const parsed = parseVideoId(args.id)
       let progress: ProgressRow | null = null
-      const persistEvent = deps.db.transaction(() => {
-        recordEvent(deps.db, {
+      await deps.db.transaction(async (tx) => {
+        await recordEvent(tx, {
           tokenId,
           resource: 'player',
           action,
@@ -98,7 +103,7 @@ export function createAddonInterface(deps: Deps): AddonInterface {
           durationMs,
           createdAt: now,
         })
-        progress = applyPlayerEvent(getProgress(deps.db, tokenId, args.id), {
+        progress = applyPlayerEvent(await getProgress(tx, tokenId, args.id), {
           tokenId,
           videoId: args.id,
           type,
@@ -107,15 +112,14 @@ export function createAddonInterface(deps: Deps): AddonInterface {
           durationMs,
           now,
           pendingMark: type === 'series'
-            ? getMetaMarkRecord(deps.db, tokenId, parsed.metaId)
+            ? await getMetaMarkRecord(tx, tokenId, parsed.metaId)
             : null,
         })
         if (progress) {
-          upsertProgress(deps.db, progress)
+          await upsertProgress(tx, progress)
         }
       })
-      persistEvent()
-      enrichInBackground(deps.metadata, args.type, parsed.metaId)
+      scheduleBackground(deps, enrichInBackground(deps.metadata, args.type, parsed.metaId))
       return { success: true }
     } catch (error) {
       logHandlerError(deps, 'player', args.type, args.id, error)
@@ -136,7 +140,7 @@ export function createAddonInterface(deps: Deps): AddonInterface {
     }
     try {
       const now = deps.clock().toISOString()
-      const tokenId = getRequestTokenId(deps, args.config)
+      const tokenId = await getRequestTokenId(deps, args.config)
       if (tokenId === null) return { success: false }
 
       const videoIds = typeof extra.videoId === 'string'
@@ -150,9 +154,11 @@ export function createAddonInterface(deps: Deps): AddonInterface {
         videoIds,
         now,
       }
-      let libraryWork = Promise.resolve()
-      const persistEvent = deps.db.transaction(() => {
-        recordEvent(deps.db, {
+      if (action === 'libraryAdd' || action === 'libraryRemove') {
+        await setLibraryState(deps.db, tokenId, args.id, action === 'libraryAdd', now)
+      }
+      await deps.db.transaction(async (tx) => {
+        await recordEvent(tx, {
           tokenId,
           resource: 'library',
           action,
@@ -163,15 +169,18 @@ export function createAddonInterface(deps: Deps): AddonInterface {
           durationMs: null,
           createdAt: now,
         })
-        libraryWork = applyLibraryEvent(deps, event)
+        if (action === 'watched' || action === 'unwatched') {
+          await applyLibraryEvent({ ...deps, db: tx }, event, { deferMetadata: true })
+        }
       })
-      persistEvent()
-      void libraryWork.catch((error) => {
-        logHandlerError(deps, 'library', args.type, args.id, error)
-      })
+      if ((action === 'watched' || action === 'unwatched') && type === 'series' && videoIds.length === 0) {
+        scheduleBackground(deps, expandPendingMark(deps, args.id, now).catch((error) => {
+          logHandlerError(deps, 'library', args.type, args.id, error)
+        }))
+      }
       if (action === 'libraryAdd' || action === 'libraryRemove' ||
           args.type === 'movie' || videoIds.length > 0) {
-        enrichInBackground(deps.metadata, args.type, args.id)
+        scheduleBackground(deps, enrichInBackground(deps.metadata, args.type, args.id))
       }
       return { success: true }
     } catch (error) {

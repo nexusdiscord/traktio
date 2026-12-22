@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './database'
 import type { MediaType } from '../domain/progress'
 import type { MetaDetails } from '../metadata/types'
 
@@ -181,15 +181,15 @@ function topCounts(counts: Map<string, number>, limit: number): Array<{ name: st
     .slice(0, limit)
 }
 
-export function buildStats(
+export async function buildStats(
   db: Database,
   tokenId: number,
   period: StatsPeriod,
   now: Date,
-): WatchStats {
+): Promise<WatchStats> {
   const start = periodStart(period, now)
   const rows = (start === null
-    ? db.query(`
+    ? await db.query(`
         SELECT p.meta_id, p.type, p.video_id, p.duration_ms, p.updated_at,
           i.name, i.poster, i.release_info, i.rating, i.details_json
         FROM progress p
@@ -197,7 +197,7 @@ export function buildStats(
         WHERE p.token_id = ? AND p.state = 'watched'
         ORDER BY p.updated_at ASC
       `).all(tokenId)
-    : db.query(`
+    : await db.query(`
         SELECT p.meta_id, p.type, p.video_id, p.duration_ms, p.updated_at,
           i.name, i.poster, i.release_info, i.rating, i.details_json
         FROM progress p
@@ -206,15 +206,20 @@ export function buildStats(
         ORDER BY p.updated_at ASC
       `).all(tokenId, start)) as unknown as WatchedRow[]
 
-  const inProgress = (db.query(
-    `SELECT COUNT(DISTINCT meta_id) AS count FROM progress WHERE token_id = ? AND state = 'in_progress'`,
-  ).get(tokenId) as { count: number }).count
-  const watchlist = (db.query(
-    'SELECT COUNT(*) AS count FROM watchlist_items WHERE token_id = ?',
-  ).get(tokenId) as { count: number }).count
-  const catalogs = (db.query(
-    'SELECT COUNT(*) AS count FROM custom_catalogs WHERE token_id = ?',
-  ).get(tokenId) as { count: number }).count
+  const [inProgressRow, watchlistRow, catalogsRow] = await Promise.all([
+    db.query(
+      `SELECT COUNT(DISTINCT meta_id) AS count FROM progress WHERE token_id = ? AND state = 'in_progress'`,
+    ).get(tokenId) as Promise<{ count: number }>,
+    db.query(
+      'SELECT COUNT(*) AS count FROM watchlist_items WHERE token_id = ?',
+    ).get(tokenId) as Promise<{ count: number }>,
+    db.query(
+      'SELECT COUNT(*) AS count FROM custom_catalogs WHERE token_id = ?',
+    ).get(tokenId) as Promise<{ count: number }>,
+  ])
+  const inProgress = inProgressRow.count
+  const watchlist = watchlistRow.count
+  const catalogs = catalogsRow.count
 
   const detailsCache = new Map<string, Partial<MetaDetails> | null>()
   const detailsFor = (row: WatchedRow): Partial<MetaDetails> | null => {

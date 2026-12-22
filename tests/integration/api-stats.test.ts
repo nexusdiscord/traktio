@@ -108,7 +108,7 @@ describe('watch stats API', () => {
 
   it('returns aggregated all-time stats and filters by month', async () => {
     const { db, agent, newToken } = await setup()
-    const { tokenId } = newToken()
+    const { tokenId } = await newToken()
     upsertItem(db, meta('tt1', 'First'))
     upsertItem(db, meta('tt2', 'Second'))
     upsertProgress(db, watched(tokenId, 'tt1', '2026-11-10T10:00:00.000Z'))

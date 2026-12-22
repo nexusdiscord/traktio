@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './database'
 
 export type CatalogType = 'movie' | 'series'
 
@@ -53,8 +53,8 @@ const SELECT_CATALOG = `
   LEFT JOIN custom_catalog_items i ON i.catalog_id = c.id
 `
 
-export function listCustomCatalogs(db: Database, tokenId: number, type?: CatalogType): CustomCatalogRecord[] {
-  const rows = db.query(`
+export async function listCustomCatalogs(db: Database, tokenId: number, type?: CatalogType): Promise<CustomCatalogRecord[]> {
+  const rows = await db.query(`
     ${SELECT_CATALOG}
     WHERE c.token_id = ? AND (? IS NULL OR c.type = ?)
     GROUP BY c.id
@@ -63,8 +63,8 @@ export function listCustomCatalogs(db: Database, tokenId: number, type?: Catalog
   return rows.map(toRecord)
 }
 
-export function getCustomCatalog(db: Database, id: number): CustomCatalogRecord | null {
-  const row = db.query(`
+export async function getCustomCatalog(db: Database, id: number): Promise<CustomCatalogRecord | null> {
+  const row = await db.query(`
     ${SELECT_CATALOG}
     WHERE c.id = ?
     GROUP BY c.id
@@ -72,95 +72,94 @@ export function getCustomCatalog(db: Database, id: number): CustomCatalogRecord 
   return row ? toRecord(row) : null
 }
 
-export function createCustomCatalog(
+export async function createCustomCatalog(
   db: Database,
   tokenId: number,
   name: string,
   type: CatalogType,
   now: string,
-): CustomCatalogRecord {
-  const next = db.query(
+): Promise<CustomCatalogRecord> {
+  const next = await db.query(
     'SELECT COALESCE(MAX(position), -1) + 1 AS next FROM custom_catalogs WHERE token_id = ?',
   ).get(tokenId) as { next: number }
-  const info = db.query(`
+  const info = await db.query(`
     INSERT INTO custom_catalogs (token_id, name, type, created_at, updated_at, position)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(tokenId, name, type, now, now, next.next)
-  return getCustomCatalog(db, Number(info.lastInsertRowid))!
+  return (await getCustomCatalog(db, Number(info.lastInsertRowid)))!
 }
 
-export function setCatalogEnabled(
+export async function setCatalogEnabled(
   db: Database,
   tokenId: number,
   id: number,
   enabled: boolean,
   now: string,
-): boolean {
-  return db.query('UPDATE custom_catalogs SET enabled = ?, updated_at = ? WHERE id = ? AND token_id = ?')
-    .run(enabled ? 1 : 0, now, id, tokenId).changes > 0
+): Promise<boolean> {
+  return (await db.query('UPDATE custom_catalogs SET enabled = ?, updated_at = ? WHERE id = ? AND token_id = ?')
+    .run(enabled ? 1 : 0, now, id, tokenId)).changes > 0
 }
 
-export function reorderCatalogs(db: Database, tokenId: number, orderedIds: number[]): boolean {
+export async function reorderCatalogs(db: Database, tokenId: number, orderedIds: number[]): Promise<boolean> {
   const custom = orderedIds.filter((id) => id !== 0)
-  const owned = new Set(listCustomCatalogs(db, tokenId).map((catalog) => catalog.id))
+  const owned = new Set((await listCustomCatalogs(db, tokenId)).map((catalog) => catalog.id))
   if (custom.some((id) => !owned.has(id))) return false
-  const apply = db.transaction(() => {
-    orderedIds.forEach((id, index) => {
-      if (id === 0) return
-      db.query('UPDATE custom_catalogs SET position = ? WHERE id = ? AND token_id = ?')
+  await db.transaction(async (tx) => {
+    for (const [index, id] of orderedIds.entries()) {
+      if (id === 0) continue
+      await tx.query('UPDATE custom_catalogs SET position = ? WHERE id = ? AND token_id = ?')
         .run(index, id, tokenId)
-    })
+    }
   })
-  apply()
   return true
 }
 
-export function renameCustomCatalog(
+export async function renameCustomCatalog(
   db: Database,
   tokenId: number,
   id: number,
   name: string,
   now: string,
-): boolean {
-  return db.query('UPDATE custom_catalogs SET name = ?, updated_at = ? WHERE id = ? AND token_id = ?')
-    .run(name, now, id, tokenId).changes > 0
+): Promise<boolean> {
+  return (await db.query('UPDATE custom_catalogs SET name = ?, updated_at = ? WHERE id = ? AND token_id = ?')
+    .run(name, now, id, tokenId)).changes > 0
 }
 
-export function deleteCustomCatalog(db: Database, tokenId: number, id: number): boolean {
-  return db.query('DELETE FROM custom_catalogs WHERE id = ? AND token_id = ?')
-    .run(id, tokenId).changes > 0
+export async function deleteCustomCatalog(db: Database, tokenId: number, id: number): Promise<boolean> {
+  return (await db.query('DELETE FROM custom_catalogs WHERE id = ? AND token_id = ?')
+    .run(id, tokenId)).changes > 0
 }
 
-export function catalogContainsItem(db: Database, catalogId: number, metaId: string): boolean {
-  const row = db.query(
+export async function catalogContainsItem(db: Database, catalogId: number, metaId: string): Promise<boolean> {
+  const row = await db.query(
     'SELECT 1 AS present FROM custom_catalog_items WHERE catalog_id = ? AND meta_id = ? LIMIT 1',
   ).get(catalogId, metaId) as { present: number } | undefined
   return Boolean(row)
 }
 
-export function addCatalogItem(
+export async function addCatalogItem(
   db: Database,
   catalogId: number,
   metaId: string,
   now: string,
-): void {
-  const row = db.query(
+): Promise<void> {
+  const row = await db.query(
     'SELECT COALESCE(MAX(position), -1) AS max FROM custom_catalog_items WHERE catalog_id = ?',
   ).get(catalogId) as { max: number }
-  db.query(`
+  await db.query(`
     INSERT INTO custom_catalog_items (catalog_id, meta_id, position, added_at)
     VALUES (?, ?, ?, ?)
     ON CONFLICT(catalog_id, meta_id) DO NOTHING
   `).run(catalogId, metaId, row.max + 1, now)
 }
 
-export function removeCatalogItem(db: Database, catalogId: number, metaId: string): boolean {
-  return db.query('DELETE FROM custom_catalog_items WHERE catalog_id = ? AND meta_id = ?')
-    .run(catalogId, metaId).changes > 0
+export async function removeCatalogItem(db: Database, catalogId: number, metaId: string): Promise<boolean> {
+  return (await db.query('DELETE FROM custom_catalog_items WHERE catalog_id = ? AND meta_id = ?')
+    .run(catalogId, metaId)).changes > 0
 }
 
-export function listCatalogItems(db: Database, catalogId: number): CustomCatalogItemRecord[] {
-  const rows = db.query(`
+export async function listCatalogItems(db: Database, catalogId: number): Promise<CustomCatalogItemRecord[]> {
+  const rows = await db.query(`
     SELECT meta_id, position, added_at FROM custom_catalog_items
     WHERE catalog_id = ?
     ORDER BY position ASC, added_at ASC

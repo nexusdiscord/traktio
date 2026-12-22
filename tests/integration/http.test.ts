@@ -38,7 +38,7 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token } = ctx.newToken()
+      const { token } = await ctx.newToken()
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
       expect(res.status).toBe(200)
@@ -53,8 +53,8 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token, tokenId } = ctx.newToken()
-      createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
+      const { token, tokenId } = await ctx.newToken()
+      await createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
 
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
@@ -71,13 +71,13 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token, tokenId } = ctx.newToken()
-      const first = createCustomCatalog(ctx.db, tokenId, 'First', 'movie', '2026-12-01T00:00:00.000Z')
-      const second = createCustomCatalog(ctx.db, tokenId, 'Second', 'series', '2026-12-01T00:00:00.000Z')
-      const hidden = createCustomCatalog(ctx.db, tokenId, 'Hidden', 'movie', '2026-12-01T00:00:00.000Z')
-      setCatalogEnabled(ctx.db, tokenId, hidden.id, false, '2026-12-01T00:00:00.000Z')
-      expect(reorderCatalogs(ctx.db, tokenId, [second.id, 0, hidden.id, first.id])).toBe(true)
-      setWatchlistPosition(ctx.db, 1, '2026-12-01T00:00:00.000Z')
+      const { token, tokenId } = await ctx.newToken()
+      const first = await createCustomCatalog(ctx.db, tokenId, 'First', 'movie', '2026-12-01T00:00:00.000Z')
+      const second = await createCustomCatalog(ctx.db, tokenId, 'Second', 'series', '2026-12-01T00:00:00.000Z')
+      const hidden = await createCustomCatalog(ctx.db, tokenId, 'Hidden', 'movie', '2026-12-01T00:00:00.000Z')
+      await setCatalogEnabled(ctx.db, tokenId, hidden.id, false, '2026-12-01T00:00:00.000Z')
+      expect(await reorderCatalogs(ctx.db, tokenId, [second.id, 0, hidden.id, first.id])).toBe(true)
+      await setWatchlistPosition(ctx.db, 1, '2026-12-01T00:00:00.000Z')
 
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
@@ -96,9 +96,9 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token, tokenId } = ctx.newToken()
-      const catalog = createCustomCatalog(ctx.db, tokenId, 'Hidden Picks', 'movie', '2026-12-01T00:00:00.000Z')
-      setCatalogEnabled(ctx.db, tokenId, catalog.id, false, '2026-12-01T00:00:00.000Z')
+      const { token, tokenId } = await ctx.newToken()
+      const catalog = await createCustomCatalog(ctx.db, tokenId, 'Hidden Picks', 'movie', '2026-12-01T00:00:00.000Z')
+      await setCatalogEnabled(ctx.db, tokenId, catalog.id, false, '2026-12-01T00:00:00.000Z')
 
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
@@ -112,9 +112,9 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token, tokenId } = ctx.newToken()
-      setWatchlistEnabled(ctx.db, false, '2026-12-21T00:00:00.000Z')
-      createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
+      const { token, tokenId } = await ctx.newToken()
+      await setWatchlistEnabled(ctx.db, false, '2026-12-21T00:00:00.000Z')
+      await createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
 
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
@@ -141,8 +141,8 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token } = ctx.newToken()
-      setWatchlistEnabled(ctx.db, true, '2026-12-21T00:00:00.000Z')
+      const { token } = await ctx.newToken()
+      await setWatchlistEnabled(ctx.db, true, '2026-12-21T00:00:00.000Z')
 
       const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
 
@@ -174,8 +174,8 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token, tokenId } = ctx.newToken()
-      addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:30:00.000Z')
+      const { token, tokenId } = await ctx.newToken()
+      await addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:30:00.000Z')
       const res = await request(app).get(
         `/${buildConfigSegment(token)}/catalog/movie/traktio-watchlist-movie.json`,
       )
@@ -191,7 +191,7 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token } = ctx.newToken()
+      const { token } = await ctx.newToken()
       const path = `/${buildConfigSegment(token)}/player/movie/tt-cache/action=stop&currentTime=300000&duration=6000000.json`
 
       const res = await request(app).get(path)
@@ -207,7 +207,7 @@ describe('HTTP addon and web routes', () => {
     const ctx = await createTestContext()
     try {
       const app = createApp(ctx.deps)
-      const { token } = ctx.newToken()
+      const { token } = await ctx.newToken()
 
       for (const suffix of ['.json', '.JSON', '.Json', '.jSoN']) {
         const res = await request(app)
@@ -310,7 +310,7 @@ describe('HTTP addon and web routes', () => {
     })
     try {
       const app = createApp(ctx.deps)
-      ctx.db.query('DROP TABLE tokens').run()
+      await ctx.db.query('DROP TABLE tokens').run()
 
       const res = await request(app).get('/api/session')
 
@@ -340,8 +340,8 @@ describe('HTTP addon and web routes', () => {
     })
     try {
       const app = createApp(ctx.deps)
-      const { token } = ctx.newToken()
-      ctx.db.query('DROP TABLE watchlist_items').run()
+      const { token } = await ctx.newToken()
+      await ctx.db.query('DROP TABLE watchlist_items').run()
 
       const res = await request(app).get(
         `/${buildConfigSegment(token)}/catalog/movie/traktio-watchlist-movie.json`,

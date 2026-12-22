@@ -40,16 +40,16 @@ export async function startServer() {
   const metadata = createMetadataService(
     db,
     createMetadataFetcher(
-      () => getEffectiveTmdbApiKey(db, config.tmdbApiKey) ?? undefined,
+      () => getEffectiveTmdbApiKey(db, config.tmdbApiKey),
       logger,
-      { mdblistApiKey: () => getEffectiveMdblistApiKey(db, config.mdblistApiKey) ?? undefined },
+      { mdblistApiKey: () => getEffectiveMdblistApiKey(db, config.mdblistApiKey) },
     ),
     logger,
     {
-      shouldRefreshCached: (cached) => {
+      shouldRefreshCached: async (cached) => {
         if (!/^tt\d+$/.test(cached.metaId)) return false
-        const tmdbConfigured = getEffectiveTmdbApiKey(db, config.tmdbApiKey) !== null
-        const mdblistConfigured = getEffectiveMdblistApiKey(db, config.mdblistApiKey) !== null
+        const tmdbConfigured = await getEffectiveTmdbApiKey(db, config.tmdbApiKey) !== null
+        const mdblistConfigured = await getEffectiveMdblistApiKey(db, config.mdblistApiKey) !== null
         return (tmdbConfigured && !cached.tmdbCheckedAt) ||
           (mdblistConfigured && !cached.mdblistCheckedAt)
       },
@@ -88,7 +88,7 @@ export async function startServer() {
 
   const retention = startEventRetention(db, logger)
   const backfillAbort = new AbortController()
-  const tmdbApiKey = getEffectiveTmdbApiKey(db, config.tmdbApiKey)
+  const tmdbApiKey = await getEffectiveTmdbApiKey(db, config.tmdbApiKey)
   if (tmdbApiKey) {
     void backfillItemTmdbIds({
       db,
@@ -114,7 +114,7 @@ export async function startServer() {
     try {
       await server.stop()
     } finally {
-      db.close()
+      await db.close()
     }
   }
 

@@ -61,7 +61,7 @@ function series(metaId: string, name: string, values: Partial<CachedMeta> = {}):
 
 describe('watchlist API', () => {
   let closeDb: (() => void) | undefined
-  afterEach(() => closeDb?.())
+  afterEach(async () => closeDb?.())
 
   async function setup(publicDashboard = true) {
     const ctx = await createTestContext()
@@ -81,11 +81,11 @@ describe('watchlist API', () => {
 
   it('adds, lists with cached metadata, and removes entries', async () => {
     const { db, deps, agent, newToken } = await setup()
-    newToken()
+    await newToken()
     let now = '2026-12-19T10:00:00.000Z'
     deps.clock = () => new Date(now)
-    upsertItem(db, movie('tt-movie', 'Saved Movie'))
-    upsertItem(db, series('tt-series', 'Saved Series'))
+    await upsertItem(db, movie('tt-movie', 'Saved Movie'))
+    await upsertItem(db, series('tt-series', 'Saved Series'))
 
     expect((await agent.put('/api/watchlist/movie/tt-movie')).body).toEqual({ watchlisted: true })
     now = '2026-12-19T10:05:00.000Z'
@@ -129,7 +129,7 @@ describe('watchlist API', () => {
 
   it('lists uncached entries with fallback metadata', async () => {
     const { agent, newToken } = await setup()
-    newToken()
+    await newToken()
 
     await agent.put('/api/watchlist/movie/tt-unknown')
     const listed = await agent.get('/api/watchlist')
@@ -149,10 +149,10 @@ describe('watchlist API', () => {
 
   it('rejects watched titles and prunes stale watched entries', async () => {
     const { db, agent, newToken } = await setup()
-    const { tokenId } = newToken()
-    upsertProgress(db, progress(tokenId, 'tt-watched-movie', 'movie', 'watched'))
-    upsertProgress(db, progress(tokenId, 'tt-watched-series', 'series', 'watched'))
-    upsertProgress(db, progress(tokenId, 'tt-active', 'series', 'in_progress'))
+    const { tokenId } = await newToken()
+    await upsertProgress(db, progress(tokenId, 'tt-watched-movie', 'movie', 'watched'))
+    await upsertProgress(db, progress(tokenId, 'tt-watched-series', 'series', 'watched'))
+    await upsertProgress(db, progress(tokenId, 'tt-active', 'series', 'in_progress'))
 
     expect((await agent.put('/api/watchlist/movie/tt-watched-movie')).status).toBe(409)
     expect((await agent.put('/api/watchlist/movie/tt-watched-movie')).body)
@@ -160,21 +160,21 @@ describe('watchlist API', () => {
     expect((await agent.put('/api/watchlist/series/tt-watched-series')).status).toBe(409)
     expect((await agent.put('/api/watchlist/series/tt-active')).status).toBe(200)
 
-    addToWatchlist(db, tokenId, 'movie', 'tt-stale-movie', '2026-12-19T09:00:00.000Z')
-    upsertProgress(db, progress(tokenId, 'tt-stale-movie', 'movie', 'watched'))
-    addToWatchlist(db, tokenId, 'series', 'tt-stale-series', '2026-12-19T09:00:00.000Z')
-    upsertProgress(db, progress(tokenId, 'tt-stale-series', 'series', 'watched'))
+    await addToWatchlist(db, tokenId, 'movie', 'tt-stale-movie', '2026-12-19T09:00:00.000Z')
+    await upsertProgress(db, progress(tokenId, 'tt-stale-movie', 'movie', 'watched'))
+    await addToWatchlist(db, tokenId, 'series', 'tt-stale-series', '2026-12-19T09:00:00.000Z')
+    await upsertProgress(db, progress(tokenId, 'tt-stale-series', 'series', 'watched'))
 
     const listed = await agent.get('/api/watchlist')
     expect(listed.body.items.map((item: { metaId: string }) => item.metaId).sort())
       .toEqual(['tt-active', 'tt-stale-series'])
-    expect(listWatchlistItems(db, tokenId).map((item) => item.metaId).sort())
+    expect((await listWatchlistItems(db, tokenId)).map((item) => item.metaId).sort())
       .toEqual(['tt-active', 'tt-stale-series'])
   })
 
   it('exposes watchlisted and watched flags on item details', async () => {
     const { db, agent, newToken } = await setup()
-    const { tokenId } = newToken()
+    const { tokenId } = await newToken()
 
     const before = await agent.get('/api/items/movie/tt-movie')
     expect(before.body.item).toMatchObject({ watchlisted: false, watched: false })
@@ -183,16 +183,16 @@ describe('watchlist API', () => {
     const saved = await agent.get('/api/items/movie/tt-movie')
     expect(saved.body.item).toMatchObject({ watchlisted: true, watched: false })
 
-    upsertProgress(db, progress(tokenId, 'tt-movie', 'movie', 'watched'))
+    await upsertProgress(db, progress(tokenId, 'tt-movie', 'movie', 'watched'))
     const watched = await agent.get('/api/items/movie/tt-movie')
     expect(watched.body.item).toMatchObject({ watchlisted: false, watched: true })
 
-    upsertProgress(db, progress(tokenId, 'tt-series', 'series', 'in_progress'))
+    await upsertProgress(db, progress(tokenId, 'tt-series', 'series', 'in_progress'))
     await agent.put('/api/watchlist/series/tt-series')
     const seriesSaved = await agent.get('/api/items/series/tt-series')
     expect(seriesSaved.body.item).toMatchObject({ watchlisted: true, watched: false })
 
-    upsertProgress(db, progress(tokenId, 'tt-series', 'series', 'watched', {
+    await upsertProgress(db, progress(tokenId, 'tt-series', 'series', 'watched', {
       videoId: 'tt-series:1:2',
       episode: 2,
     }))
@@ -202,7 +202,7 @@ describe('watchlist API', () => {
 
   it('removes watchlist entries when player or library events mark titles watched', async () => {
     const { db, agent, addon, newToken } = await setup()
-    const { token, tokenId } = newToken()
+    const { token, tokenId } = await newToken()
 
     await agent.put('/api/watchlist/movie/tt-player')
     expect(await addon.get(
@@ -210,7 +210,7 @@ describe('watchlist API', () => {
       { action: 'stop', currentTime: '6000000', duration: '6000000' },
       { token },
     )).toEqual({ success: true })
-    expect(listWatchlistItems(db, tokenId)).toEqual([])
+    expect(await listWatchlistItems(db, tokenId)).toEqual([])
 
     await agent.put('/api/watchlist/series/tt-mark')
     expect(await addon.get(
@@ -218,6 +218,6 @@ describe('watchlist API', () => {
       { action: 'watched' },
       { token },
     )).toEqual({ success: true })
-    expect(listWatchlistItems(db, tokenId)).toEqual([])
+    expect(await listWatchlistItems(db, tokenId)).toEqual([])
   })
 })

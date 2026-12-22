@@ -20,7 +20,7 @@ function response(body: unknown, status = 200): Response {
 describe('watched annotations on TMDB covers', () => {
   let closeDb: (() => void) | undefined
 
-  afterEach(() => {
+  afterEach(async () => {
     closeDb?.()
     closeDb = undefined
     globalThis.fetch = originalFetch
@@ -30,7 +30,7 @@ describe('watched annotations on TMDB covers', () => {
     const ctx = await createTestContext()
     ctx.deps.config.publicDashboard = true
     ctx.deps.config.tmdbApiKey = 'key'
-    upsertItem(ctx.db, {
+    await upsertItem(ctx.db, {
       metaId: 'tt1',
       type: 'movie',
       name: 'Known',
@@ -41,7 +41,7 @@ describe('watched annotations on TMDB covers', () => {
       tmdbId: 42,
       fetchedAt: '2026-12-01T00:00:00.000Z',
     })
-    upsertProgress(ctx.db, {
+    await upsertProgress(ctx.db, {
       tokenId: 1,
       videoId: 'tt1',
       metaId: 'tt1',
@@ -80,7 +80,7 @@ describe('watched annotations on TMDB covers', () => {
 
   it('backfills the TMDB mapping from an exact title and year match', async () => {
     const { db, agent } = await setup()
-    upsertItem(db, {
+    await upsertItem(db, {
       metaId: 'tt2',
       type: 'movie',
       name: 'Legacy Title',
@@ -90,7 +90,7 @@ describe('watched annotations on TMDB covers', () => {
       videos: null,
       fetchedAt: '2026-12-01T00:00:00.000Z',
     })
-    upsertProgress(db, {
+    await upsertProgress(db, {
       tokenId: 1,
       videoId: 'tt2',
       metaId: 'tt2',
@@ -115,7 +115,7 @@ describe('watched annotations on TMDB covers', () => {
     const res = await agent.get('/api/search?q=legacy')
 
     expect(res.body.results[0].watched).toBe(true)
-    expect(db.query("SELECT tmdb_id FROM items WHERE meta_id = 'tt2'").get()).toEqual({ tmdb_id: 77 })
+    expect(await db.query("SELECT tmdb_id FROM items WHERE meta_id = 'tt2'").get()).toEqual({ tmdb_id: 77 })
   })
 
   it('marks matched person credits as watched', async () => {

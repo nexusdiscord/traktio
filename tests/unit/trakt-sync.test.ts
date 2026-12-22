@@ -23,8 +23,8 @@ function createClient(overrides: Partial<TraktApiClient> = {}): TraktApiClient {
   }
 }
 
-function connect(ctx: Awaited<ReturnType<typeof createTestContext>>) {
-  saveTraktAccount(ctx.db, {
+async function connect(ctx: Awaited<ReturnType<typeof createTestContext>>) {
+  await saveTraktAccount(ctx.db, {
     username: 'viewer',
     accessToken: 'access',
     refreshToken: 'refresh',
@@ -34,12 +34,12 @@ function connect(ctx: Awaited<ReturnType<typeof createTestContext>>) {
 
 describe('Trakt sync import', () => {
   let close: (() => void) | undefined
-  afterEach(() => close?.())
+  afterEach(async () => close?.())
 
   async function setup(client: TraktApiClient) {
     const ctx = await createTestContext({ clock: () => new Date(now) })
     close = () => ctx.db.close()
-    connect(ctx)
+    await connect(ctx)
     return { ...ctx, service: new TraktSyncService({
       db: ctx.db,
       client,
@@ -61,12 +61,12 @@ describe('Trakt sync import', () => {
     }))
 
     await expect(service.syncNow()).resolves.toEqual({ imported: 2, updated: 0, unchanged: 0, skipped: 0 })
-    expect(getProgress(db, 1, 'tt123')).toMatchObject({ state: 'in_progress', progressPercent: 42.5, updatedAt: '2026-11-30T11:00:00.000Z' })
-    expect(getProgress(db, 1, 'tt456:2:3')).toMatchObject({ state: 'watched', progressPercent: 100, episodeTitle: 'The Episode' })
-    expect(listContinueWatching(db, 1).map((item) => item.metaId)).toEqual(['tt123'])
-    expect(getItem(db, 'tt123')?.name).toBe('A Movie')
-    expect(getItem(db, 'tt456')?.name).toBe('A Series')
-    expect(getTraktAccountStatus(db).lastSyncedAt).toBe(now)
+    expect(await getProgress(db, 1, 'tt123')).toMatchObject({ state: 'in_progress', progressPercent: 42.5, updatedAt: '2026-11-30T11:00:00.000Z' })
+    expect(await getProgress(db, 1, 'tt456:2:3')).toMatchObject({ state: 'watched', progressPercent: 100, episodeTitle: 'The Episode' })
+    expect((await listContinueWatching(db, 1)).map((item) => item.metaId)).toEqual(['tt123'])
+    expect((await getItem(db, 'tt123'))?.name).toBe('A Movie')
+    expect((await getItem(db, 'tt456'))?.name).toBe('A Series')
+    expect((await getTraktAccountStatus(db)).lastSyncedAt).toBe(now)
   })
 
   it('removes synced watched titles from the watchlist', async () => {
@@ -76,12 +76,12 @@ describe('Trakt sync import', () => {
         episodes: [],
       }),
     }))
-    addToWatchlist(db, 1, 'movie', 'tt123', '2026-11-29T00:00:00.000Z')
-    addToWatchlist(db, 1, 'movie', 'tt-keep', '2026-11-29T00:00:00.000Z')
+    await addToWatchlist(db, 1, 'movie', 'tt123', '2026-11-29T00:00:00.000Z')
+    await addToWatchlist(db, 1, 'movie', 'tt-keep', '2026-11-29T00:00:00.000Z')
 
     await service.syncNow()
 
-    expect(listWatchlistItems(db, 1).map((item) => item.metaId)).toEqual(['tt-keep'])
+    expect((await listWatchlistItems(db, 1)).map((item) => item.metaId)).toEqual(['tt-keep'])
   })
 
   it('keeps newer local progress and imports only records with IMDb IDs', async () => {
@@ -94,7 +94,7 @@ describe('Trakt sync import', () => {
         episodes: [],
       }),
     }))
-    upsertProgress(db, {
+    await upsertProgress(db, {
       tokenId: 1,
       videoId: 'tt123',
       metaId: 'tt123',
@@ -109,7 +109,7 @@ describe('Trakt sync import', () => {
     })
 
     await expect(service.syncNow()).resolves.toEqual({ imported: 0, updated: 0, unchanged: 1, skipped: 1 })
-    expect(getProgress(db, 1, 'tt123')?.state).toBe('in_progress')
+    expect((await getProgress(db, 1, 'tt123'))?.state).toBe('in_progress')
   })
 
   it('does not create duplicate progress on repeated imports', async () => {
@@ -122,7 +122,7 @@ describe('Trakt sync import', () => {
 
     await expect(service.syncNow()).resolves.toMatchObject({ imported: 1, unchanged: 0 })
     await expect(service.syncNow()).resolves.toMatchObject({ imported: 0, unchanged: 1 })
-    expect(db.query('SELECT COUNT(*) AS count FROM progress WHERE video_id = ?').get('tt123'))
+    expect(await db.query('SELECT COUNT(*) AS count FROM progress WHERE video_id = ?').get('tt123'))
       .toEqual({ count: 1 })
   })
 
@@ -133,11 +133,11 @@ describe('Trakt sync import', () => {
         created_at: Date.parse(now) / 1000,
       }),
     }))
-    db.query('UPDATE trakt_account SET expires_at = ? WHERE singleton_id = 1').run('2026-12-01T12:00:01.000Z')
+    await db.query('UPDATE trakt_account SET expires_at = ? WHERE singleton_id = 1').run('2026-12-01T12:00:01.000Z')
 
     await service.syncNow()
 
-    expect(db.query('SELECT access_token, refresh_token FROM trakt_account').get())
+    expect(await db.query('SELECT access_token, refresh_token FROM trakt_account').get())
       .toEqual({ access_token: 'renewed', refresh_token: 'renewed-refresh' })
   })
 
@@ -153,7 +153,7 @@ describe('Trakt sync import', () => {
     fail = true
 
     await expect(service.syncNow()).rejects.toThrow('Trakt API request failed')
-    expect(getTraktAccountStatus(db)).toMatchObject({
+    expect(await getTraktAccountStatus(db)).toMatchObject({
       lastSyncedAt: now,
       lastAttemptAt: now,
       lastError: 'Trakt API request failed',

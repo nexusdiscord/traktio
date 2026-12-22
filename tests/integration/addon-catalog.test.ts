@@ -22,13 +22,13 @@ const cached: CachedMeta = {
 describe('Traktio catalog handler', () => {
   let cleanup: (() => void) | undefined
 
-  afterEach(() => cleanup?.())
+  afterEach(async () => cleanup?.())
 
   it('tidak lagi menyediakan katalog Continue watching', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    upsertProgress(ctx.db, {
+    const { token, tokenId } = await ctx.newToken()
+    await upsertProgress(ctx.db, {
       tokenId,
       videoId: 'tt1',
       metaId: 'tt1',
@@ -68,7 +68,7 @@ describe('Traktio catalog handler', () => {
     )).toEqual({ metas: [] })
   })
 
-  it('tidak mendaftarkan katalog Continue watching di manifest', () => {
+  it('tidak mendaftarkan katalog Continue watching di manifest', async () => {
     expect(manifest.catalogs.map((entry) => entry.id)).not.toContain('traktio-continue-movie')
     expect(manifest.catalogs.map((entry) => entry.id)).not.toContain('traktio-continue-series')
     expect(manifest.catalogs).toEqual(expect.arrayContaining([
@@ -80,11 +80,11 @@ describe('Traktio catalog handler', () => {
   it('mengembalikan item watchlist film sesuai urutan dan cache metadata', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    upsertItem(ctx.db, cached)
-    addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
-    addToWatchlist(ctx.db, tokenId, 'movie', 'tt-unknown', '2026-11-19T09:30:00.000Z')
-    addToWatchlist(ctx.db, tokenId, 'series', 'tt-series', '2026-11-19T09:45:00.000Z')
+    const { token, tokenId } = await ctx.newToken()
+    await upsertItem(ctx.db, cached)
+    await addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
+    await addToWatchlist(ctx.db, tokenId, 'movie', 'tt-unknown', '2026-11-19T09:30:00.000Z')
+    await addToWatchlist(ctx.db, tokenId, 'series', 'tt-series', '2026-11-19T09:45:00.000Z')
 
     const res = await ctx.addon.get(
       'catalog', 'movie', 'traktio-watchlist-movie', {}, { token },
@@ -107,10 +107,10 @@ describe('Traktio catalog handler', () => {
   it('mengembalikan watchlist serial dan mengisolasi token', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const first = ctx.newToken()
-    const second = ctx.newToken()
-    addToWatchlist(ctx.db, first.tokenId, 'series', 'tt-first', '2026-11-19T09:00:00.000Z')
-    addToWatchlist(ctx.db, second.tokenId, 'series', 'tt-second', '2026-11-19T09:30:00.000Z')
+    const first = await ctx.newToken()
+    const second = await ctx.newToken()
+    await addToWatchlist(ctx.db, first.tokenId, 'series', 'tt-first', '2026-11-19T09:00:00.000Z')
+    await addToWatchlist(ctx.db, second.tokenId, 'series', 'tt-second', '2026-11-19T09:30:00.000Z')
 
     expect(await ctx.addon.get(
       'catalog', 'series', 'traktio-watchlist-series', {}, { token: first.token },
@@ -122,8 +122,8 @@ describe('Traktio catalog handler', () => {
   it('mengembalikan array kosong untuk token atau katalog Watchlist tidak valid', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
+    const { token, tokenId } = await ctx.newToken()
+    await addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
 
     expect(await ctx.addon.get(
       'catalog', 'movie', 'traktio-watchlist-movie', {}, { token: 'palsu' },
@@ -139,10 +139,10 @@ describe('Traktio catalog handler', () => {
   it('menghilangkan judul watchlist yang sudah ditonton dari katalog', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    addToWatchlist(ctx.db, tokenId, 'movie', 'tt-watched', '2026-11-19T09:00:00.000Z')
-    addToWatchlist(ctx.db, tokenId, 'movie', 'tt-keep', '2026-11-19T09:30:00.000Z')
-    upsertProgress(ctx.db, {
+    const { token, tokenId } = await ctx.newToken()
+    await addToWatchlist(ctx.db, tokenId, 'movie', 'tt-watched', '2026-11-19T09:00:00.000Z')
+    await addToWatchlist(ctx.db, tokenId, 'movie', 'tt-keep', '2026-11-19T09:30:00.000Z')
+    await upsertProgress(ctx.db, {
       tokenId,
       videoId: 'tt-watched',
       metaId: 'tt-watched',
@@ -166,9 +166,9 @@ describe('Traktio catalog handler', () => {
   it('mengembalikan array kosong untuk Watchlist yang dinonaktifkan', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
-    setWatchlistEnabled(ctx.db, false, '2026-12-21T00:00:00.000Z')
+    const { token, tokenId } = await ctx.newToken()
+    await addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
+    await setWatchlistEnabled(ctx.db, false, '2026-12-21T00:00:00.000Z')
 
     expect(await ctx.addon.get(
       'catalog', 'movie', 'traktio-watchlist-movie', {}, { token },
@@ -179,15 +179,15 @@ describe('Traktio catalog handler', () => {
 describe('Traktio custom catalog handler', () => {
   let cleanup: (() => void) | undefined
 
-  afterEach(() => cleanup?.())
+  afterEach(async () => cleanup?.())
 
   it('mengembalikan item catalog buatan user', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    upsertItem(ctx.db, cached)
-    const catalog = createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
-    addCatalogItem(ctx.db, catalog.id, 'tt1', '2026-12-01T00:00:00.000Z')
+    const { token, tokenId } = await ctx.newToken()
+    await upsertItem(ctx.db, cached)
+    const catalog = await createCustomCatalog(ctx.db, tokenId, 'My Picks', 'movie', '2026-12-01T00:00:00.000Z')
+    await addCatalogItem(ctx.db, catalog.id, 'tt1', '2026-12-01T00:00:00.000Z')
 
     const res = await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}`, {}, { token })
 
@@ -205,9 +205,9 @@ describe('Traktio custom catalog handler', () => {
   it('tidak membocorkan catalog milik token lain atau tipe lain', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token } = ctx.newToken()
-    const other = ctx.newToken()
-    const catalog = createCustomCatalog(ctx.db, other.tokenId, 'Theirs', 'movie', '2026-12-01T00:00:00.000Z')
+    const { token } = await ctx.newToken()
+    const other = await ctx.newToken()
+    const catalog = await createCustomCatalog(ctx.db, other.tokenId, 'Theirs', 'movie', '2026-12-01T00:00:00.000Z')
 
     expect(await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}`, {}, { token }))
       .toEqual({ metas: [] })
@@ -218,10 +218,10 @@ describe('Traktio custom catalog handler', () => {
   it('mengembalikan array kosong untuk catalog buatan user yang dinonaktifkan', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    const catalog = createCustomCatalog(ctx.db, tokenId, 'Hidden', 'movie', '2026-12-01T00:00:00.000Z')
-    addCatalogItem(ctx.db, catalog.id, 'tt1', '2026-12-01T00:00:00.000Z')
-    setCatalogEnabled(ctx.db, tokenId, catalog.id, false, '2026-12-01T00:00:00.000Z')
+    const { token, tokenId } = await ctx.newToken()
+    const catalog = await createCustomCatalog(ctx.db, tokenId, 'Hidden', 'movie', '2026-12-01T00:00:00.000Z')
+    await addCatalogItem(ctx.db, catalog.id, 'tt1', '2026-12-01T00:00:00.000Z')
+    await setCatalogEnabled(ctx.db, tokenId, catalog.id, false, '2026-12-01T00:00:00.000Z')
 
     expect(await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}`, {}, { token }))
       .toEqual({ metas: [] })

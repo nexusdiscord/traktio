@@ -12,17 +12,17 @@ export interface LibraryEvent {
   now: string
 }
 
-function setVideoState(
+async function setVideoState(
   deps: Deps,
   event: LibraryEvent,
   videoId: string,
   state: ProgressState,
-): void {
-  const prev = getProgress(deps.db, event.tokenId, videoId)
+): Promise<void> {
+  const prev = await getProgress(deps.db, event.tokenId, videoId)
   const parsed = parseVideoId(videoId)
   const durationMs = prev?.durationMs ?? 0
 
-  upsertProgress(deps.db, {
+  await upsertProgress(deps.db, {
     tokenId: event.tokenId,
     videoId,
     metaId: parsed.metaId,
@@ -38,30 +38,50 @@ function setVideoState(
   })
 }
 
-export function applyLibraryEvent(deps: Deps, event: LibraryEvent): Promise<void> {
+export interface ApplyLibraryEventOptions {
+  deferMetadata?: boolean
+}
+
+export async function applyLibraryEvent(
+  deps: Deps,
+  event: LibraryEvent,
+  options: ApplyLibraryEventOptions = {},
+): Promise<void> {
   if (event.action === 'libraryAdd' || event.action === 'libraryRemove') {
-    setLibraryState(deps.db, event.tokenId, event.metaId, event.action === 'libraryAdd', event.now)
-    return Promise.resolve()
+    await setLibraryState(deps.db, event.tokenId, event.metaId, event.action === 'libraryAdd', event.now)
+    return
   }
 
   const state: ProgressState = event.action === 'watched' ? 'watched' : 'in_progress'
   if (event.videoIds.length > 0) {
     for (const videoId of event.videoIds) {
-      setVideoState(deps, event, videoId, state)
+      await setVideoState(deps, event, videoId, state)
     }
-    return Promise.resolve()
+    return
   }
 
   if (event.type === 'movie') {
-    setVideoState(deps, event, event.metaId, state)
-    clearMetaMark(deps.db, event.tokenId, event.metaId)
-    return Promise.resolve()
+    await setVideoState(deps, event, event.metaId, state)
+    await clearMetaMark(deps.db, event.tokenId, event.metaId)
+    return
   }
 
-  setMetaMark(deps.db, event.tokenId, event.metaId, event.action, event.now)
-  return deps.metadata.ensure('series', event.metaId).then((meta) => {
-    if (meta?.videos && meta.videos.length > 0) {
-      expandMetaMarks(deps.db, event.metaId, meta.videos, event.now)
-    }
-  })
+  const markWork = setMetaMark(deps.db, event.tokenId, event.metaId, event.action, event.now)
+  if (options.deferMetadata) {
+    await markWork
+    return
+  }
+  const metaPromise = deps.metadata.ensure('series', event.metaId)
+  await markWork
+  const meta = await metaPromise
+  if (meta?.videos && meta.videos.length > 0) {
+    await expandMetaMarks(deps.db, event.metaId, meta.videos, event.now)
+  }
+}
+
+export async function expandPendingMark(deps: Deps, metaId: string, now: string): Promise<void> {
+  const meta = await deps.metadata.ensure('series', metaId)
+  if (meta?.videos && meta.videos.length > 0) {
+    await expandMetaMarks(deps.db, metaId, meta.videos, now)
+  }
 }

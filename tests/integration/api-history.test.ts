@@ -34,7 +34,7 @@ function row(
 
 describe('watch history API', () => {
   let closeDb: (() => void) | undefined
-  afterEach(() => closeDb?.())
+  afterEach(async () => closeDb?.())
 
   async function setup(publicDashboard = true) {
     const ctx = await createTestContext()
@@ -54,9 +54,9 @@ describe('watch history API', () => {
 
   it('mengembalikan item dengan progress terhitung dan day dari TZ', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
+    const identity = await newToken()
     const { tokenId } = identity
-    upsertProgress(db, row(tokenId, 'tt1', 'tt1'))
+    await upsertProgress(db, row(tokenId, 'tt1', 'tt1'))
 
     const res = await agent.get('/api/history?filter=continue')
 
@@ -72,8 +72,8 @@ describe('watch history API', () => {
 
   it('mengembalikan progress Trakt sebagai rasio tanpa durasi palsu', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
-    upsertProgress(db, row(identity.tokenId, 'tt-series:1:4', 'tt-series', {
+    const identity = await newToken()
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:1:4', 'tt-series', {
       type: 'series',
       season: 1,
       episode: 4,
@@ -91,15 +91,15 @@ describe('watch history API', () => {
 
   it('filter recent mengembalikan satu entri per item', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
+    const identity = await newToken()
     const { tokenId } = identity
-    upsertProgress(db, row(tokenId, 'tt1:1:1', 'tt1', {
+    await upsertProgress(db, row(tokenId, 'tt1:1:1', 'tt1', {
       type: 'series',
       season: 1,
       episode: 1,
       updatedAt: '2026-11-19T09:50:00.000Z',
     }))
-    upsertProgress(db, row(tokenId, 'tt1:1:2', 'tt1', {
+    await upsertProgress(db, row(tokenId, 'tt1:1:2', 'tt1', {
       type: 'series',
       season: 1,
       episode: 2,
@@ -115,8 +115,8 @@ describe('watch history API', () => {
   it('hides airing details until the previous episode is watched without exposing the API key', async () => {
     const { db, agent, newToken, deps } = await setup()
     deps.config.tmdbApiKey = 'TMDB-KEY-SENTINEL'
-    const identity = newToken()
-    upsertItem(db, {
+    const identity = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-series',
       type: 'series',
       name: 'Example Series',
@@ -136,7 +136,7 @@ describe('watch history API', () => {
       },
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-series:2:4', 'tt-series', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:2:4', 'tt-series', {
       type: 'series',
       season: 2,
       episode: 4,
@@ -151,8 +151,8 @@ describe('watch history API', () => {
 
   it('reveals next airing and preview only after the previous episode is watched', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
-    upsertItem(db, {
+    const identity = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-series',
       type: 'series',
       name: 'Example Series',
@@ -173,12 +173,12 @@ describe('watch history API', () => {
       },
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-series:2:3', 'tt-series', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:2:3', 'tt-series', {
       type: 'series',
       season: 2,
       episode: 3,
     }))
-    upsertProgress(db, row(identity.tokenId, 'tt-series:2:4', 'tt-series', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:2:4', 'tt-series', {
       type: 'series',
       season: 2,
       episode: 4,
@@ -200,8 +200,8 @@ describe('watch history API', () => {
 
   it('hides next airing for a newer season until the previous episode is watched', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
-    upsertItem(db, {
+    const identity = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-series',
       type: 'series',
       name: 'Example Series',
@@ -221,13 +221,13 @@ describe('watch history API', () => {
       },
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-series:2:22', 'tt-series', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:2:22', 'tt-series', {
       type: 'series',
       season: 2,
       episode: 22,
       updatedAt: '2026-11-19T10:02:00.000Z',
     }))
-    upsertProgress(db, row(identity.tokenId, 'tt-series:3:7', 'tt-series', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:3:7', 'tt-series', {
       type: 'series',
       season: 3,
       episode: 7,
@@ -242,8 +242,8 @@ describe('watch history API', () => {
 
   it('reveals a season premiere only after the previous season is fully watched', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
-    upsertItem(db, {
+    const identity = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-series',
       type: 'series',
       name: 'Example Series',
@@ -264,18 +264,18 @@ describe('watch history API', () => {
       },
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-series:1:9', 'tt-series', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:1:9', 'tt-series', {
       type: 'series',
       season: 1,
       episode: 9,
     }))
-    upsertProgress(db, row(identity.tokenId, 'tt-series:2:1', 'tt-series', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:2:1', 'tt-series', {
       type: 'series',
       season: 2,
       episode: 1,
       state: 'watched',
     }))
-    upsertProgress(db, row(identity.tokenId, 'tt-series:2:2', 'tt-series', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:2:2', 'tt-series', {
       type: 'series',
       season: 2,
       episode: 2,
@@ -285,7 +285,7 @@ describe('watch history API', () => {
     const beforeSeasonComplete = await agent.get('/api/history?filter=continue')
     expect(beforeSeasonComplete.body.items[0].nextEpisode).toBeNull()
 
-    upsertProgress(db, row(identity.tokenId, 'tt-series:2:2', 'tt-series', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-series:2:2', 'tt-series', {
       type: 'series',
       season: 2,
       episode: 2,
@@ -299,8 +299,8 @@ describe('watch history API', () => {
 
   it('does not expose episode stills for movie history items', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
-    upsertItem(db, {
+    const identity = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-movie',
       type: 'movie',
       name: 'Example Movie',
@@ -310,7 +310,7 @@ describe('watch history API', () => {
       videos: [{ id: 'tt-movie:1:1', title: 'Unexpected', season: 1, episode: 1, stillUrl: 'https://image.tmdb.org/t/p/w780/episode.jpg' }],
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-movie', 'tt-movie'))
+    await upsertProgress(db, row(identity.tokenId, 'tt-movie', 'tt-movie'))
 
     const res = await agent.get('/api/history?filter=continue')
 
@@ -323,7 +323,7 @@ describe('watch history API', () => {
 
   it('loads cover metadata for recent items beyond the first five titles', async () => {
     const { db, agent, newToken, deps } = await setup()
-    const identity = newToken()
+    const identity = await newToken()
     const ensured: string[] = []
     deps.metadata.ensure = async (_type, metaId) => {
       ensured.push(metaId)
@@ -331,7 +331,7 @@ describe('watch history API', () => {
     }
     for (let index = 1; index <= 6; index += 1) {
       const metaId = `tt-recent-${index}`
-      upsertProgress(db, row(identity.tokenId, metaId, metaId, {
+      await upsertProgress(db, row(identity.tokenId, metaId, metaId, {
         type: 'movie',
         updatedAt: `2026-11-19T10:0${index}:00.000Z`,
       }))
@@ -345,10 +345,10 @@ describe('watch history API', () => {
 
   it('filter tidak dikenal jatuh ke continue', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
+    const identity = await newToken()
     const { tokenId } = identity
-    upsertProgress(db, row(tokenId, 'tt1', 'tt1', { type: 'movie' }))
-    upsertProgress(db, row(tokenId, 'tt2', 'tt2', { type: 'movie', state: 'watched' }))
+    await upsertProgress(db, row(tokenId, 'tt1', 'tt1', { type: 'movie' }))
+    await upsertProgress(db, row(tokenId, 'tt2', 'tt2', { type: 'movie', state: 'watched' }))
 
     const res = await agent.get('/api/history?filter=unknown')
 
@@ -357,7 +357,7 @@ describe('watch history API', () => {
 
   it('detail serial memuat semua episode terurut season dan episode', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
+    const identity = await newToken()
     const { tokenId } = identity
     const cached: CachedMeta = {
       metaId: 'tt-series',
@@ -380,8 +380,8 @@ describe('watch history API', () => {
       },
       fetchedAt: timestamp,
     }
-    upsertItem(db, cached)
-    upsertProgress(db, row(tokenId, 'tt-series:1:2', 'tt-series', {
+    await upsertItem(db, cached)
+    await upsertProgress(db, row(tokenId, 'tt-series:1:2', 'tt-series', {
       type: 'series',
       season: 1,
       episode: 2,
@@ -407,8 +407,8 @@ describe('watch history API', () => {
 
   it('includes episode overviews in item details and null for progress-only episodes', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
-    upsertItem(db, {
+    const identity = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-overviews',
       type: 'series',
       name: 'Overview Series',
@@ -421,7 +421,7 @@ describe('watch history API', () => {
       ],
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-overviews:1:3', 'tt-overviews', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-overviews:1:3', 'tt-overviews', {
       type: 'series',
       season: 1,
       episode: 3,
@@ -450,15 +450,15 @@ describe('watch history API', () => {
 
   it('mencerminkan mark series tertunda pada continue, recent, dan detail', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
-    upsertProgress(db, row(identity.tokenId, 'kitsu:show:1:1', 'kitsu:show', {
+    const identity = await newToken()
+    await upsertProgress(db, row(identity.tokenId, 'kitsu:show:1:1', 'kitsu:show', {
       type: 'series',
       season: 1,
       episode: 1,
       positionMs: 3_000_000,
       updatedAt: '2026-11-19T09:00:00.000Z',
     }))
-    setMetaMark(db, identity.tokenId, 'kitsu:show', 'watched', timestamp)
+    await setMetaMark(db, identity.tokenId, 'kitsu:show', 'watched', timestamp)
 
     const continueHistory = await agent.get('/api/history?filter=continue')
     const recent = await agent.get('/api/history?filter=recent')
@@ -475,7 +475,7 @@ describe('watch history API', () => {
       updatedAt: timestamp,
     })
 
-    upsertProgress(db, row(identity.tokenId, 'kitsu:show:1:1', 'kitsu:show', {
+    await upsertProgress(db, row(identity.tokenId, 'kitsu:show:1:1', 'kitsu:show', {
       type: 'series',
       season: 1,
       episode: 1,
@@ -497,14 +497,14 @@ describe('watch history API', () => {
 
   it('membagi Watch history ke halaman tanpa kehilangan history', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
+    const identity = await newToken()
     for (let i = 0; i < 5; i++) {
-      upsertProgress(db, row(identity.tokenId, `tt-page-${i}`, `tt-page-${i}`, {
+      await upsertProgress(db, row(identity.tokenId, `tt-page-${i}`, `tt-page-${i}`, {
         type: 'movie',
         updatedAt: new Date(Date.parse(timestamp) + i * 1000).toISOString(),
       }))
     }
-    setMetaMark(db, identity.tokenId, 'tt-marked', 'watched', '2026-11-19T10:01:00.000Z')
+    await setMetaMark(db, identity.tokenId, 'tt-marked', 'watched', '2026-11-19T10:01:00.000Z')
 
     const first = await agent.get('/api/history?filter=recent&limit=2&page=1')
     const second = await agent.get('/api/history?filter=recent&limit=2&page=2')
@@ -542,9 +542,9 @@ describe('watch history API', () => {
 
   it('membatasi Continue pada 50 item walau limit lebih besar diminta', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
+    const identity = await newToken()
     for (let i = 0; i < 60; i++) {
-      upsertProgress(db, row(identity.tokenId, `tt-${i}`, `tt-${i}`, {
+      await upsertProgress(db, row(identity.tokenId, `tt-${i}`, `tt-${i}`, {
         type: 'movie',
         updatedAt: new Date(Date.parse(timestamp) + i * 1000).toISOString(),
       }))
@@ -558,9 +558,9 @@ describe('watch history API', () => {
 
   it('tetap mengizinkan Recent sampai 100 item', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
+    const identity = await newToken()
     for (let i = 0; i < 60; i++) {
-      upsertProgress(db, row(identity.tokenId, `tt-${i}`, `tt-${i}`, {
+      await upsertProgress(db, row(identity.tokenId, `tt-${i}`, `tt-${i}`, {
         type: 'movie',
         updatedAt: new Date(Date.parse(timestamp) + i * 1000).toISOString(),
       }))
@@ -574,15 +574,15 @@ describe('watch history API', () => {
 
   it('mark unwatched tertunda menyembunyikan continue dan menandai detail belum ditonton', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
-    upsertProgress(db, row(identity.tokenId, 'tt-show:1:1', 'tt-show', {
+    const identity = await newToken()
+    await upsertProgress(db, row(identity.tokenId, 'tt-show:1:1', 'tt-show', {
       type: 'series',
       season: 1,
       episode: 1,
       positionMs: 3_000_000,
       updatedAt: '2026-11-19T09:00:00.000Z',
     }))
-    setMetaMark(db, identity.tokenId, 'tt-show', 'unwatched', timestamp)
+    await setMetaMark(db, identity.tokenId, 'tt-show', 'unwatched', timestamp)
 
     const continued = await agent.get('/api/history?filter=continue')
     const detail = await agent.get('/api/items/series/tt-show')
@@ -595,8 +595,8 @@ describe('watch history API', () => {
   it('includes title and current episode ratings in history and item details', async () => {
     const { db, agent, newToken, deps } = await setup()
     deps.config.tmdbApiKey = 'TMDB-KEY'
-    const identity = newToken()
-    upsertItem(db, {
+    const identity = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-rated',
       type: 'series',
       name: 'Rated Series',
@@ -611,13 +611,13 @@ describe('watch history API', () => {
       tmdbCheckedAt: timestamp,
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-rated:1:1', 'tt-rated', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-rated:1:1', 'tt-rated', {
       type: 'series',
       season: 1,
       episode: 1,
       episodeTitle: 'Pilot',
     }))
-    upsertItem(db, {
+    await upsertItem(db, {
       metaId: 'tt-movie',
       type: 'movie',
       name: 'Rated Movie',
@@ -629,7 +629,7 @@ describe('watch history API', () => {
       tmdbCheckedAt: timestamp,
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-movie', 'tt-movie', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-movie', 'tt-movie', {
       updatedAt: '2026-11-19T09:58:00.000Z',
     }))
 
@@ -653,8 +653,8 @@ describe('watch history API', () => {
 
   it('hides cached ratings when no TMDB API key is configured', async () => {
     const { db, agent, newToken } = await setup()
-    const identity = newToken()
-    upsertItem(db, {
+    const identity = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-rated',
       type: 'series',
       name: 'Rated Series',
@@ -668,7 +668,7 @@ describe('watch history API', () => {
       tmdbCheckedAt: timestamp,
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-rated:1:1', 'tt-rated', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-rated:1:1', 'tt-rated', {
       type: 'series',
       season: 1,
       episode: 1,
@@ -698,14 +698,14 @@ describe('watch history API', () => {
           ensured.push(`${type}:${metaId}`)
           return null
         },
-        getCached: () => null,
+        getCached: async () => null,
       },
     })
     closeDb = () => ctx.db.close()
     ctx.deps.config.publicDashboard = true
     ctx.deps.config.tmdbApiKey = 'TMDB-KEY-SENTINEL'
-    const { tokenId } = ctx.newToken()
-    upsertProgress(ctx.db, row(tokenId, 'tt-movie', 'tt-movie'))
+    const { tokenId } = await ctx.newToken()
+    await upsertProgress(ctx.db, row(tokenId, 'tt-movie', 'tt-movie'))
     const app = createApp(ctx.deps)
 
     const res = await request(app).get('/api/items/movie/tt-movie')
@@ -726,7 +726,7 @@ describe('watch history API', () => {
       productionCompanies: [{ tmdbId: 2001, name: 'Example Studio', logoUrl: null }],
       productionCountries: ['France'],
     }
-    upsertItem(db, {
+    await upsertItem(db, {
       metaId: 'tt-movie',
       type: 'movie',
       name: 'Detailed Movie',
@@ -751,8 +751,8 @@ describe('watch history API', () => {
   it('averages available TMDB and IMDb ratings for each episode', async () => {
     const { db, agent, newToken, deps } = await setup()
     deps.config.tmdbApiKey = 'TMDB-KEY'
-    const identity = newToken()
-    upsertItem(db, {
+    const identity = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-averaged',
       type: 'series',
       name: 'Averaged Series',
@@ -777,7 +777,7 @@ describe('watch history API', () => {
       tmdbCheckedAt: timestamp,
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(identity.tokenId, 'tt-averaged:1:1', 'tt-averaged', {
+    await upsertProgress(db, row(identity.tokenId, 'tt-averaged:1:1', 'tt-averaged', {
       type: 'series',
       season: 1,
       episode: 1,
@@ -807,7 +807,7 @@ describe('watch history API', () => {
   it('exposes cached scores with an MDBList key and hides them without any ratings key', async () => {
     const { db, agent, deps } = await setup()
     const scores = { imdb: 8.1, rottenTomatoes: 92 }
-    upsertItem(db, {
+    await upsertItem(db, {
       metaId: 'tt-scores',
       type: 'movie',
       name: 'Scored Movie',
@@ -840,14 +840,14 @@ describe('watch history API', () => {
           ensured.push(`${type}:${metaId}`)
           return null
         },
-        getCached: () => null,
+        getCached: async () => null,
       },
     })
     closeDb = () => ctx.db.close()
     ctx.deps.config.publicDashboard = true
     ctx.deps.config.mdblistApiKey = 'MDBLIST-KEY-SENTINEL'
-    const { tokenId } = ctx.newToken()
-    upsertProgress(ctx.db, row(tokenId, 'tt-movie', 'tt-movie'))
+    const { tokenId } = await ctx.newToken()
+    await upsertProgress(ctx.db, row(tokenId, 'tt-movie', 'tt-movie'))
     const app = createApp(ctx.deps)
 
     const res = await request(app).get('/api/items/movie/tt-movie')
@@ -858,8 +858,8 @@ describe('watch history API', () => {
 
   it('menandai completed hanya jika seluruh series sudah ditonton', async () => {
     const { db, agent, newToken } = await setup()
-    const { tokenId } = newToken()
-    upsertItem(db, {
+    const { tokenId } = await newToken()
+    await upsertItem(db, {
       metaId: 'tt-show',
       type: 'series',
       name: 'Show',
@@ -872,7 +872,7 @@ describe('watch history API', () => {
       ],
       fetchedAt: timestamp,
     })
-    upsertProgress(db, row(tokenId, 'tt-show:1:1', 'tt-show', {
+    await upsertProgress(db, row(tokenId, 'tt-show:1:1', 'tt-show', {
       type: 'series', season: 1, episode: 1, state: 'watched',
     }))
 
@@ -880,7 +880,7 @@ describe('watch history API', () => {
 
     expect(partial.body.items[0].completed).toBe(false)
 
-    upsertProgress(db, row(tokenId, 'tt-show:1:2', 'tt-show', {
+    await upsertProgress(db, row(tokenId, 'tt-show:1:2', 'tt-show', {
       type: 'series', season: 1, episode: 2, state: 'watched',
     }))
     const done = await agent.get('/api/history?filter=recent')
@@ -890,8 +890,8 @@ describe('watch history API', () => {
 
   it('menghapus item dari Lanjut Tonton dan muncul lagi setelah menonton ulang', async () => {
     const { db, agent, newToken } = await setup()
-    const { tokenId } = newToken()
-    upsertProgress(db, row(tokenId, 'tt-d', 'tt-d', {
+    const { tokenId } = await newToken()
+    await upsertProgress(db, row(tokenId, 'tt-d', 'tt-d', {
       type: 'movie', positionMs: 1_200_000, durationMs: 6_000_000,
     }))
     expect((await agent.get('/api/history?filter=continue')).body.items.some((item: { metaId: string }) => item.metaId === 'tt-d')).toBe(true)
@@ -902,7 +902,7 @@ describe('watch history API', () => {
     expect(res.body).toEqual({ dismissed: true })
     expect((await agent.get('/api/history?filter=continue')).body.items.some((item: { metaId: string }) => item.metaId === 'tt-d')).toBe(false)
 
-    upsertProgress(db, row(tokenId, 'tt-d', 'tt-d', {
+    await upsertProgress(db, row(tokenId, 'tt-d', 'tt-d', {
       type: 'movie',
       positionMs: 1_500_000,
       durationMs: 6_000_000,

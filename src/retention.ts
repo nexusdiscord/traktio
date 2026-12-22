@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './db/database'
 import { pruneEvents } from './db/events'
 import type { Logger } from './logger'
 
@@ -9,10 +9,10 @@ export interface EventRetention {
   stop(): void
 }
 
-export function runEventRetention(db: Database, logger: Logger, now = new Date()): void {
+export async function runEventRetention(db: Database, logger: Logger, now = new Date()): Promise<void> {
   const cutoff = new Date(now.getTime() - RETENTION_MS).toISOString()
   try {
-    pruneEvents(db, cutoff)
+    await pruneEvents(db, cutoff)
   } catch (error) {
     logger.error('event retention failed', {
       error: error instanceof Error ? error.message : String(error),
@@ -26,9 +26,9 @@ export function startEventRetention(
   intervalMs = DAY_MS,
 ): EventRetention {
   // Prune on startup so frequent restarts cannot delay raw-event cleanup indefinitely.
-  runEventRetention(db, logger)
+  void runEventRetention(db, logger)
 
-  const timer = setInterval(() => runEventRetention(db, logger), intervalMs)
+  const timer = setInterval(() => void runEventRetention(db, logger), intervalMs)
   timer.unref()
 
   return {

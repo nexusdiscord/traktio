@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it, setSystemTime, vi } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
@@ -24,7 +24,7 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => {
+afterEach(async () => {
   db.close()
   vi.useRealTimers()
 })
@@ -39,7 +39,7 @@ describe('metadata service', () => {
     expect(await service.ensure('series', 'tt0898266')).toEqual(fetched(now.toISOString()))
     expect(await service.ensure('series', 'tt0898266')).toEqual(fetched(now.toISOString()))
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(getItem(db, 'tt0898266')).toEqual(fetched(now.toISOString()))
+    expect(await getItem(db, 'tt0898266')).toEqual(fetched(now.toISOString()))
   })
 
   it('memperbarui cache yang lebih tua dari tujuh hari', async () => {
@@ -49,7 +49,7 @@ describe('metadata service', () => {
     const fresh = fetched(now.toISOString())
     const fetcher = vi.fn(async () => fresh)
     const service = createMetadataService(db, fetcher)
-    upsertItem(db, old)
+    await upsertItem(db, old)
 
     expect(await service.ensure('series', 'tt0898266')).toEqual(fresh)
     expect(fetcher).toHaveBeenCalledTimes(1)
@@ -62,7 +62,7 @@ describe('metadata service', () => {
     const fetcher = vi.fn(async () => null)
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
     const service = createMetadataService(db, fetcher, logger)
-    upsertItem(db, old)
+    await upsertItem(db, old)
 
     expect(await service.ensure('series', 'tt0898266')).toEqual(old)
     expect(logger.warn).toHaveBeenCalledWith('Cinemeta metadata lookup failed', {
@@ -104,7 +104,7 @@ describe('metadata service', () => {
         productionCountries: [],
       },
     }
-    upsertItem(db, old)
+    await upsertItem(db, old)
     const fresh = fetched(now.toISOString())
     const service = createMetadataService(db, vi.fn(async () => fresh))
 
@@ -121,7 +121,7 @@ describe('metadata service', () => {
     vi.useFakeTimers()
     setSystemTime(now)
     const old = fetched(now.toISOString())
-    upsertItem(db, old)
+    await upsertItem(db, old)
     const enriched = { ...fetched(now.toISOString()), tmdbCheckedAt: now.toISOString() }
     const fetcher = vi.fn(async () => enriched)
     const service = createMetadataService(db, fetcher, undefined, {
@@ -130,6 +130,6 @@ describe('metadata service', () => {
 
     expect(await service.ensure('series', 'tt0898266')).toEqual(enriched)
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(getItem(db, 'tt0898266')?.tmdbCheckedAt).toBe(now.toISOString())
+    expect((await getItem(db, 'tt0898266'))?.tmdbCheckedAt).toBe(now.toISOString())
   })
 })

@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
@@ -43,155 +43,155 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => {
+afterEach(async () => {
   db.close()
 })
 
 describe('watchlist storage', () => {
-  it('starts empty and adds items newest first', () => {
-    expect(listWatchlistItems(db, 1)).toEqual([])
-    expect(isInWatchlist(db, 1, 'tt-movie')).toBe(false)
+  it('starts empty and adds items newest first', async () => {
+    expect(await listWatchlistItems(db, 1)).toEqual([])
+    expect(await isInWatchlist(db, 1, 'tt-movie')).toBe(false)
 
-    addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
-    addToWatchlist(db, 1, 'series', 'tt-series', '2026-12-19T10:00:00.000Z')
+    await addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
+    await addToWatchlist(db, 1, 'series', 'tt-series', '2026-12-19T10:00:00.000Z')
 
-    expect(listWatchlistItems(db, 1)).toEqual([
+    expect(await listWatchlistItems(db, 1)).toEqual([
       { metaId: 'tt-series', type: 'series', addedAt: '2026-12-19T10:00:00.000Z' },
       { metaId: 'tt-movie', type: 'movie', addedAt: '2026-12-19T09:00:00.000Z' },
     ])
-    expect(isInWatchlist(db, 1, 'tt-movie')).toBe(true)
+    expect(await isInWatchlist(db, 1, 'tt-movie')).toBe(true)
   })
 
-  it('is idempotent on add and scoped per token', () => {
-    addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
-    addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-20T09:00:00.000Z')
-    addToWatchlist(db, 2, 'movie', 'tt-other', '2026-12-20T09:00:00.000Z')
+  it('is idempotent on add and scoped per token', async () => {
+    await addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
+    await addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-20T09:00:00.000Z')
+    await addToWatchlist(db, 2, 'movie', 'tt-other', '2026-12-20T09:00:00.000Z')
 
-    expect(listWatchlistItems(db, 1)).toEqual([
+    expect(await listWatchlistItems(db, 1)).toEqual([
       { metaId: 'tt-movie', type: 'movie', addedAt: '2026-12-19T09:00:00.000Z' },
     ])
-    expect(listWatchlistItems(db, 2)).toEqual([
+    expect(await listWatchlistItems(db, 2)).toEqual([
       { metaId: 'tt-other', type: 'movie', addedAt: '2026-12-20T09:00:00.000Z' },
     ])
   })
 
-  it('removes entries idempotently', () => {
-    addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
+  it('removes entries idempotently', async () => {
+    await addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
 
-    removeFromWatchlist(db, 1, 'tt-movie')
-    removeFromWatchlist(db, 1, 'tt-movie')
+    await removeFromWatchlist(db, 1, 'tt-movie')
+    await removeFromWatchlist(db, 1, 'tt-movie')
 
-    expect(listWatchlistItems(db, 1)).toEqual([])
-    expect(isInWatchlist(db, 1, 'tt-movie')).toBe(false)
+    expect(await listWatchlistItems(db, 1)).toEqual([])
+    expect(await isInWatchlist(db, 1, 'tt-movie')).toBe(false)
   })
 })
 
 describe('watched detection', () => {
-  it('detects watched movies only when progress is watched', () => {
-    upsertProgress(db, progress('tt-movie', {
+  it('detects watched movies only when progress is watched', async () => {
+    await upsertProgress(db, progress('tt-movie', {
       state: 'in_progress',
       positionMs: 1_000_000,
     }))
-    expect(isItemWatched(db, 1, 'movie', 'tt-movie')).toBe(false)
+    expect(await isItemWatched(db, 1, 'movie', 'tt-movie')).toBe(false)
 
-    upsertProgress(db, progress('tt-movie'))
-    expect(isItemWatched(db, 1, 'movie', 'tt-movie')).toBe(true)
+    await upsertProgress(db, progress('tt-movie'))
+    expect(await isItemWatched(db, 1, 'movie', 'tt-movie')).toBe(true)
   })
 
-  it('treats a series with any watched episode as watched', () => {
-    upsertProgress(db, progress('tt-series', {
+  it('treats a series with any watched episode as watched', async () => {
+    await upsertProgress(db, progress('tt-series', {
       type: 'series',
       state: 'in_progress',
       positionMs: 1_000_000,
     }))
-    expect(isItemWatched(db, 1, 'series', 'tt-series')).toBe(false)
+    expect(await isItemWatched(db, 1, 'series', 'tt-series')).toBe(false)
 
-    upsertProgress(db, progress('tt-series', {
+    await upsertProgress(db, progress('tt-series', {
       type: 'series',
       videoId: 'tt-series:1:2',
       episode: 2,
       state: 'watched',
     }))
-    expect(isItemWatched(db, 1, 'series', 'tt-series')).toBe(true)
+    expect(await isItemWatched(db, 1, 'series', 'tt-series')).toBe(true)
   })
 
-  it('respects pending series marks and newer progress timestamps', () => {
-    setMetaMark(db, 1, 'tt-series', 'watched', '2026-12-19T10:00:00.000Z')
-    expect(isItemWatched(db, 1, 'series', 'tt-series')).toBe(true)
+  it('respects pending series marks and newer progress timestamps', async () => {
+    await setMetaMark(db, 1, 'tt-series', 'watched', '2026-12-19T10:00:00.000Z')
+    expect(await isItemWatched(db, 1, 'series', 'tt-series')).toBe(true)
 
-    setMetaMark(db, 1, 'tt-series', 'unwatched', '2026-12-19T11:00:00.000Z')
-    expect(isItemWatched(db, 1, 'series', 'tt-series')).toBe(false)
+    await setMetaMark(db, 1, 'tt-series', 'unwatched', '2026-12-19T11:00:00.000Z')
+    expect(await isItemWatched(db, 1, 'series', 'tt-series')).toBe(false)
 
-    upsertProgress(db, progress('tt-series', {
+    await upsertProgress(db, progress('tt-series', {
       type: 'series',
       state: 'watched',
       updatedAt: '2026-12-19T12:00:00.000Z',
     }))
-    expect(isItemWatched(db, 1, 'series', 'tt-series')).toBe(true)
+    expect(await isItemWatched(db, 1, 'series', 'tt-series')).toBe(true)
 
-    setMetaMark(db, 1, 'tt-series', 'watched', '2026-12-19T13:00:00.000Z')
-    expect(isItemWatched(db, 1, 'series', 'tt-series')).toBe(true)
+    await setMetaMark(db, 1, 'tt-series', 'watched', '2026-12-19T13:00:00.000Z')
+    expect(await isItemWatched(db, 1, 'series', 'tt-series')).toBe(true)
 
-    upsertProgress(db, progress('tt-series', {
+    await upsertProgress(db, progress('tt-series', {
       type: 'series',
       state: 'in_progress',
       positionMs: 1_000_000,
       updatedAt: '2026-12-19T14:00:00.000Z',
     }))
-    expect(isItemWatched(db, 1, 'series', 'tt-series')).toBe(false)
+    expect(await isItemWatched(db, 1, 'series', 'tt-series')).toBe(false)
   })
 })
 
 describe('automatic watchlist removal', () => {
-  it('removes an entry when watched progress is written', () => {
-    addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
-    addToWatchlist(db, 1, 'series', 'tt-series', '2026-12-19T09:00:00.000Z')
+  it('removes an entry when watched progress is written', async () => {
+    await addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
+    await addToWatchlist(db, 1, 'series', 'tt-series', '2026-12-19T09:00:00.000Z')
 
-    upsertProgress(db, progress('tt-movie'))
-    expect(listWatchlistItems(db, 1).map((item) => item.metaId)).toEqual(['tt-series'])
+    await upsertProgress(db, progress('tt-movie'))
+    expect((await listWatchlistItems(db, 1)).map((item) => item.metaId)).toEqual(['tt-series'])
 
-    upsertProgress(db, progress('tt-series', { type: 'series', state: 'watched' }))
-    expect(listWatchlistItems(db, 1).map((item) => item.metaId)).toEqual(['tt-series'])
+    await upsertProgress(db, progress('tt-series', { type: 'series', state: 'watched' }))
+    expect((await listWatchlistItems(db, 1)).map((item) => item.metaId)).toEqual(['tt-series'])
 
-    setMetaMark(db, 1, 'tt-series', 'watched', '2026-12-19T10:00:00.000Z')
-    expect(listWatchlistItems(db, 1)).toEqual([])
+    await setMetaMark(db, 1, 'tt-series', 'watched', '2026-12-19T10:00:00.000Z')
+    expect(await listWatchlistItems(db, 1)).toEqual([])
   })
 
-  it('does not remove an entry for in-progress playback', () => {
-    addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
+  it('does not remove an entry for in-progress playback', async () => {
+    await addToWatchlist(db, 1, 'movie', 'tt-movie', '2026-12-19T09:00:00.000Z')
 
-    upsertProgress(db, progress('tt-movie', { state: 'in_progress', positionMs: 1_000_000 }))
+    await upsertProgress(db, progress('tt-movie', { state: 'in_progress', positionMs: 1_000_000 }))
 
-    expect(listWatchlistItems(db, 1).map((item) => item.metaId)).toEqual(['tt-movie'])
+    expect((await listWatchlistItems(db, 1)).map((item) => item.metaId)).toEqual(['tt-movie'])
   })
 
-  it('removes an entry when a series is marked watched', () => {
-    addToWatchlist(db, 1, 'series', 'tt-series', '2026-12-19T09:00:00.000Z')
+  it('removes an entry when a series is marked watched', async () => {
+    await addToWatchlist(db, 1, 'series', 'tt-series', '2026-12-19T09:00:00.000Z')
 
-    setMetaMark(db, 1, 'tt-series', 'watched', '2026-12-19T10:00:00.000Z')
+    await setMetaMark(db, 1, 'tt-series', 'watched', '2026-12-19T10:00:00.000Z')
 
-    expect(listWatchlistItems(db, 1)).toEqual([])
+    expect(await listWatchlistItems(db, 1)).toEqual([])
   })
 
-  it('prunes stale watched entries while keeping active ones', () => {
-    addToWatchlist(db, 1, 'movie', 'tt-watched-movie', '2026-12-19T09:00:00.000Z')
-    addToWatchlist(db, 1, 'series', 'tt-watched-series', '2026-12-19T09:00:00.000Z')
-    addToWatchlist(db, 1, 'series', 'tt-in-progress', '2026-12-19T09:00:00.000Z')
-    db.query(`INSERT INTO progress (token_id, video_id, meta_id, type, state, updated_at)
+  it('prunes stale watched entries while keeping active ones', async () => {
+    await addToWatchlist(db, 1, 'movie', 'tt-watched-movie', '2026-12-19T09:00:00.000Z')
+    await addToWatchlist(db, 1, 'series', 'tt-watched-series', '2026-12-19T09:00:00.000Z')
+    await addToWatchlist(db, 1, 'series', 'tt-in-progress', '2026-12-19T09:00:00.000Z')
+    await db.query(`INSERT INTO progress (token_id, video_id, meta_id, type, state, updated_at)
       VALUES (1, 'tt-watched-movie', 'tt-watched-movie', 'movie', 'watched', '2026-12-19T09:00:00.000Z')`).run()
-    db.query(`INSERT INTO progress (token_id, video_id, meta_id, type, season, episode, state, updated_at)
+    await db.query(`INSERT INTO progress (token_id, video_id, meta_id, type, season, episode, state, updated_at)
       VALUES (1, 'tt-watched-series:1:1', 'tt-watched-series', 'series', 1, 1, 'watched', '2026-12-19T09:00:00.000Z')`).run()
-    db.query(`INSERT INTO progress (token_id, video_id, meta_id, type, season, episode, state, updated_at)
+    await db.query(`INSERT INTO progress (token_id, video_id, meta_id, type, season, episode, state, updated_at)
       VALUES (1, 'tt-in-progress:1:1', 'tt-in-progress', 'series', 1, 1, 'in_progress', '2026-12-19T09:00:00.000Z')`).run()
 
-    expect(removeWatchedFromWatchlist(db, 1)).toBe(1)
-    expect(listWatchlistItems(db, 1).map((item) => item.metaId).sort())
+    expect(await removeWatchedFromWatchlist(db, 1)).toBe(1)
+    expect((await listWatchlistItems(db, 1)).map((item) => item.metaId).sort())
       .toEqual(['tt-in-progress', 'tt-watched-series'])
   })
 
-  it('removes a series only after every episode is watched', () => {
-    addToWatchlist(db, 1, 'series', 'tt-full', '2026-12-19T09:00:00.000Z')
-    upsertItem(db, {
+  it('removes a series only after every episode is watched', async () => {
+    await addToWatchlist(db, 1, 'series', 'tt-full', '2026-12-19T09:00:00.000Z')
+    await upsertItem(db, {
       metaId: 'tt-full',
       type: 'series',
       name: 'Full',
@@ -205,10 +205,10 @@ describe('automatic watchlist removal', () => {
       fetchedAt: '2026-12-01T00:00:00.000Z',
     })
 
-    upsertProgress(db, progress('tt-full', { type: 'series', state: 'watched', videoId: 'tt-full:1:1', season: 1, episode: 1 }))
-    expect(listWatchlistItems(db, 1).map((item) => item.metaId)).toEqual(['tt-full'])
+    await upsertProgress(db, progress('tt-full', { type: 'series', state: 'watched', videoId: 'tt-full:1:1', season: 1, episode: 1 }))
+    expect((await listWatchlistItems(db, 1)).map((item) => item.metaId)).toEqual(['tt-full'])
 
-    upsertProgress(db, progress('tt-full', { type: 'series', state: 'watched', videoId: 'tt-full:1:2', season: 1, episode: 2 }))
-    expect(listWatchlistItems(db, 1)).toEqual([])
+    await upsertProgress(db, progress('tt-full', { type: 'series', state: 'watched', videoId: 'tt-full:1:2', season: 1, episode: 2 }))
+    expect(await listWatchlistItems(db, 1)).toEqual([])
   })
 })

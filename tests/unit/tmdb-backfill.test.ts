@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
@@ -17,10 +17,10 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => db?.close())
+afterEach(async () => db?.close())
 
-function cacheItem(metaId: string, tmdbId?: number) {
-  upsertItem(db, {
+async function cacheItem(metaId: string, tmdbId?: number) {
+  await upsertItem(db, {
     metaId,
     type: 'movie',
     name: metaId,
@@ -33,8 +33,8 @@ function cacheItem(metaId: string, tmdbId?: number) {
   })
 }
 
-function watch(metaId: string) {
-  upsertProgress(db, {
+async function watch(metaId: string) {
+  await upsertProgress(db, {
     tokenId: 1,
     videoId: metaId,
     metaId,
@@ -51,10 +51,10 @@ function watch(metaId: string) {
 
 describe('backfillItemTmdbIds', () => {
   it('fills missing TMDB ids for watched titles and skips mapped ones', async () => {
-    cacheItem('tt1')
-    cacheItem('tt2', 22)
-    watch('tt1')
-    watch('tt2')
+    await cacheItem('tt1')
+    await cacheItem('tt2', 22)
+    await watch('tt1')
+    await watch('tt2')
     const calls: string[] = []
 
     const updated = await backfillItemTmdbIds({
@@ -68,13 +68,13 @@ describe('backfillItemTmdbIds', () => {
 
     expect(updated).toBe(1)
     expect(calls).toEqual(['movie:tt1'])
-    expect(getItem(db, 'tt1')?.tmdbId).toBe(11)
-    expect(getItem(db, 'tt2')?.tmdbId).toBe(22)
+    expect((await getItem(db, 'tt1'))?.tmdbId).toBe(11)
+    expect((await getItem(db, 'tt2'))?.tmdbId).toBe(22)
   })
 
   it('includes marked titles and tolerates failed lookups', async () => {
-    cacheItem('tt3')
-    setMetaMark(db, 1, 'tt3', 'watched', '2026-12-02T00:00:00.000Z')
+    await cacheItem('tt3')
+    await setMetaMark(db, 1, 'tt3', 'watched', '2026-12-02T00:00:00.000Z')
 
     const updated = await backfillItemTmdbIds({
       db,
@@ -83,6 +83,6 @@ describe('backfillItemTmdbIds', () => {
     })
 
     expect(updated).toBe(0)
-    expect(getItem(db, 'tt3')?.tmdbId).toBeUndefined()
+    expect((await getItem(db, 'tt3'))?.tmdbId).toBeUndefined()
   })
 })

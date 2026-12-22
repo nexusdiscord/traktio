@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
@@ -14,10 +14,10 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => db?.close())
+afterEach(async () => db?.close())
 
-function watched(metaId: string, season: number, episode: number, updatedAt: string) {
-  upsertProgress(db, {
+async function watched(metaId: string, season: number, episode: number, updatedAt: string) {
+  await upsertProgress(db, {
     tokenId: 1,
     videoId: `${metaId}:${season}:${episode}`,
     metaId,
@@ -33,28 +33,28 @@ function watched(metaId: string, season: number, episode: number, updatedAt: str
 }
 
 describe('series follows', () => {
-  it('lists watched series by default', () => {
-    watched('tt1', 1, 1, NOW)
+  it('lists watched series by default', async () => {
+    await watched('tt1', 1, 1, NOW)
 
-    expect(listFollowedSeries(db, 1).map((series) => series.metaId)).toEqual(['tt1'])
+    expect((await listFollowedSeries(db, 1)).map((series) => series.metaId)).toEqual(['tt1'])
   })
 
-  it('adds a followed series without progress and can unfollow it', () => {
-    setSeriesFollow(db, 1, 'tt2', true, NOW)
+  it('adds a followed series without progress and can unfollow it', async () => {
+    await setSeriesFollow(db, 1, 'tt2', true, NOW)
 
-    expect(getSeriesFollow(db, 1, 'tt2')).toBe(true)
-    expect(listFollowedSeries(db, 1).map((series) => series.metaId)).toEqual(['tt2'])
+    expect(await getSeriesFollow(db, 1, 'tt2')).toBe(true)
+    expect((await listFollowedSeries(db, 1)).map((series) => series.metaId)).toEqual(['tt2'])
 
-    setSeriesFollow(db, 1, 'tt2', false, NOW)
+    await setSeriesFollow(db, 1, 'tt2', false, NOW)
 
-    expect(getSeriesFollow(db, 1, 'tt2')).toBe(false)
-    expect(listFollowedSeries(db, 1)).toEqual([])
+    expect(await getSeriesFollow(db, 1, 'tt2')).toBe(false)
+    expect(await listFollowedSeries(db, 1)).toEqual([])
   })
 
-  it('hides a watched series that was unfollowed', () => {
-    watched('tt1', 1, 1, NOW)
-    setSeriesFollow(db, 1, 'tt1', false, '2026-12-02T00:00:00.000Z')
+  it('hides a watched series that was unfollowed', async () => {
+    await watched('tt1', 1, 1, NOW)
+    await setSeriesFollow(db, 1, 'tt1', false, '2026-12-02T00:00:00.000Z')
 
-    expect(listFollowedSeries(db, 1)).toEqual([])
+    expect(await listFollowedSeries(db, 1)).toEqual([])
   })
 })

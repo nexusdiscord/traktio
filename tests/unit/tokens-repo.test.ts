@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
@@ -22,11 +22,11 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => db?.close())
+afterEach(async () => db?.close())
 
 describe('tokens repository', () => {
-  it('createToken mengembalikan record dengan id', () => {
-    const record = createToken(db, 'hash-1', NOW, 'dashboard')
+  it('createToken mengembalikan record dengan id', async () => {
+    const record = await createToken(db, 'hash-1', NOW, 'dashboard')
 
     expect(record.id).toBeGreaterThan(0)
     expect(record).toEqual({
@@ -38,75 +38,75 @@ describe('tokens repository', () => {
     })
   })
 
-  it('createToken tanpa label menyimpan null', () => {
-    expect(createToken(db, 'hash-1', NOW).label).toBeNull()
+  it('createToken tanpa label menyimpan null', async () => {
+    expect((await createToken(db, 'hash-1', NOW)).label).toBeNull()
   })
 
-  it('findTokenByHash menemukan record dan null bila tidak ada', () => {
-    const created = createToken(db, 'hash-1', NOW, 'dashboard')
+  it('findTokenByHash menemukan record dan null bila tidak ada', async () => {
+    const created = await createToken(db, 'hash-1', NOW, 'dashboard')
 
-    expect(findTokenByHash(db, 'hash-1')).toEqual(created)
-    expect(findTokenByHash(db, 'hash-lain')).toBeNull()
+    expect(await findTokenByHash(db, 'hash-1')).toEqual(created)
+    expect(await findTokenByHash(db, 'hash-lain')).toBeNull()
   })
 
-  it('findTokenIdByRawToken mengembalikan id dan mengisi last_seen_at', () => {
+  it('findTokenIdByRawToken mengembalikan id dan mengisi last_seen_at', async () => {
     const raw = 'token-mentah'
-    const created = createToken(db, hashToken(raw), NOW)
+    const created = await createToken(db, hashToken(raw), NOW)
 
-    expect(findTokenIdByRawToken(db, raw, SEEN)).toBe(created.id)
-    expect(findTokenByHash(db, hashToken(raw))?.lastSeenAt).toBe(SEEN)
+    expect(await findTokenIdByRawToken(db, raw, SEEN)).toBe(created.id)
+    expect((await findTokenByHash(db, hashToken(raw)))?.lastSeenAt).toBe(SEEN)
   })
 
-  it('findTokenIdByRawToken memakai waktu sekarang bila now tidak diberikan', () => {
+  it('findTokenIdByRawToken memakai waktu sekarang bila now tidak diberikan', async () => {
     const raw = 'token-mentah'
-    createToken(db, hashToken(raw), NOW)
+    await createToken(db, hashToken(raw), NOW)
 
-    expect(findTokenIdByRawToken(db, raw)).toBeGreaterThan(0)
+    expect(await findTokenIdByRawToken(db, raw)).toBeGreaterThan(0)
 
-    const seen = findTokenByHash(db, hashToken(raw))?.lastSeenAt
+    const seen = (await findTokenByHash(db, hashToken(raw)))?.lastSeenAt
     expect(seen).not.toBeNull()
     expect(Number.isNaN(Date.parse(seen as string))).toBe(false)
   })
 
-  it('findTokenIdByRawToken mengembalikan null untuk token asal-asalan', () => {
-    expect(findTokenIdByRawToken(db, 'asal-asalan', SEEN)).toBeNull()
+  it('findTokenIdByRawToken mengembalikan null untuk token asal-asalan', async () => {
+    expect(await findTokenIdByRawToken(db, 'asal-asalan', SEEN)).toBeNull()
   })
 
-  it('findTokenIdByRawToken mengembalikan null untuk string kosong dan bukan string', () => {
-    expect(findTokenIdByRawToken(db, '', SEEN)).toBeNull()
-    expect(findTokenIdByRawToken(db, undefined as unknown as string, SEEN)).toBeNull()
+  it('findTokenIdByRawToken mengembalikan null untuk string kosong dan bukan string', async () => {
+    expect(await findTokenIdByRawToken(db, '', SEEN)).toBeNull()
+    expect(await findTokenIdByRawToken(db, undefined as unknown as string, SEEN)).toBeNull()
   })
 
-  it('touchToken memperbarui last_seen_at', () => {
-    const created = createToken(db, 'hash-1', NOW)
+  it('touchToken memperbarui last_seen_at', async () => {
+    const created = await createToken(db, 'hash-1', NOW)
 
-    touchToken(db, created.id, SEEN)
+    await touchToken(db, created.id, SEEN)
 
-    expect(findTokenByHash(db, 'hash-1')?.lastSeenAt).toBe(SEEN)
+    expect((await findTokenByHash(db, 'hash-1'))?.lastSeenAt).toBe(SEEN)
   })
 
-  it('regeneratePrimaryToken menyimpan nilai token mentah agar bisa ditampilkan lagi', () => {
+  it('regeneratePrimaryToken menyimpan nilai token mentah agar bisa ditampilkan lagi', async () => {
     const raw = 'token-mentah'
 
-    const id = regeneratePrimaryToken(db, hashToken(raw), NOW, raw)
+    const id = await regeneratePrimaryToken(db, hashToken(raw), NOW, raw)
 
-    expect(getPrimaryTokenValue(db)).toBe(raw)
-    expect(findTokenIdByRawToken(db, raw, SEEN)).toBe(id)
+    expect(await getPrimaryTokenValue(db)).toBe(raw)
+    expect(await findTokenIdByRawToken(db, raw, SEEN)).toBe(id)
   })
 
-  it('regeneratePrimaryToken mengganti nilai token lama', () => {
-    regeneratePrimaryToken(db, hashToken('lama'), NOW, 'lama')
+  it('regeneratePrimaryToken mengganti nilai token lama', async () => {
+    await regeneratePrimaryToken(db, hashToken('lama'), NOW, 'lama')
 
-    regeneratePrimaryToken(db, hashToken('baru'), NOW, 'baru')
+    await regeneratePrimaryToken(db, hashToken('baru'), NOW, 'baru')
 
-    expect(getPrimaryTokenValue(db)).toBe('baru')
+    expect(await getPrimaryTokenValue(db)).toBe('baru')
   })
 
-  it('getPrimaryTokenValue mengembalikan null tanpa token atau tanpa nilai tersimpan', () => {
-    expect(getPrimaryTokenValue(db)).toBeNull()
+  it('getPrimaryTokenValue mengembalikan null tanpa token atau tanpa nilai tersimpan', async () => {
+    expect(await getPrimaryTokenValue(db)).toBeNull()
 
-    createToken(db, 'hash-1', NOW)
+    await createToken(db, 'hash-1', NOW)
 
-    expect(getPrimaryTokenValue(db)).toBeNull()
+    expect(await getPrimaryTokenValue(db)).toBeNull()
   })
 })

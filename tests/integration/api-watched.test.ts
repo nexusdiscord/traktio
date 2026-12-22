@@ -9,7 +9,7 @@ import request from '../helpers/http'
 describe('watched API', () => {
   let closeDb: (() => void) | undefined
 
-  afterEach(() => {
+  afterEach(async () => {
     closeDb?.()
     closeDb = undefined
   })
@@ -29,13 +29,13 @@ describe('watched API', () => {
 
     expect(mark.status).toBe(200)
     expect(mark.body).toEqual({ watched: true })
-    expect(getProgress(db, 1, 'tt1')?.state).toBe('watched')
+    expect((await getProgress(db, 1, 'tt1'))?.state).toBe('watched')
     expect((await agent.get('/api/items/movie/tt1')).body.item.completed).toBe(true)
 
     const unmark = await agent.put('/api/items/movie/tt1/watched').send({ watched: false })
 
     expect(unmark.status).toBe(200)
-    expect(getProgress(db, 1, 'tt1')?.state).toBe('in_progress')
+    expect((await getProgress(db, 1, 'tt1'))?.state).toBe('in_progress')
   })
 
   it('marks individual episodes by video id', async () => {
@@ -45,20 +45,20 @@ describe('watched API', () => {
       .send({ watched: true, videoIds: ['tt2:1:1', 'tt2:1:2'] })
 
     expect(res.status).toBe(200)
-    expect(getProgress(db, 1, 'tt2:1:1')?.state).toBe('watched')
-    expect(getProgress(db, 1, 'tt2:1:2')?.state).toBe('watched')
-    expect(getProgress(db, 1, 'tt2:1:3')).toBeNull()
+    expect((await getProgress(db, 1, 'tt2:1:1'))?.state).toBe('watched')
+    expect((await getProgress(db, 1, 'tt2:1:2'))?.state).toBe('watched')
+    expect(await getProgress(db, 1, 'tt2:1:3')).toBeNull()
 
     const unmark = await agent.put('/api/items/series/tt2/watched')
       .send({ watched: false, videoIds: ['tt2:1:1'] })
 
     expect(unmark.status).toBe(200)
-    expect(getProgress(db, 1, 'tt2:1:1')?.state).toBe('in_progress')
+    expect((await getProgress(db, 1, 'tt2:1:1'))?.state).toBe('in_progress')
   })
 
   it('fills the episode progress bar when an episode is marked watched', async () => {
     const { agent, db } = await setup()
-    upsertItem(db, {
+    await upsertItem(db, {
       metaId: 'tt2',
       type: 'series',
       name: 'Show',
@@ -92,7 +92,7 @@ describe('watched API', () => {
 
   it('ignores episodes that have not aired yet for completion', async () => {
     const { agent, db } = await setup()
-    upsertItem(db, {
+    await upsertItem(db, {
       metaId: 'tt4',
       type: 'series',
       name: 'Future',
@@ -118,12 +118,12 @@ describe('watched API', () => {
     const mark = await agent.put('/api/items/series/tt3/watched').send({ watched: true })
 
     expect(mark.status).toBe(200)
-    expect(getMetaMark(db, 1, 'tt3')).toBe('watched')
+    expect(await getMetaMark(db, 1, 'tt3')).toBe('watched')
 
     const unmark = await agent.put('/api/items/series/tt3/watched').send({ watched: false })
 
     expect(unmark.status).toBe(200)
-    expect(getMetaMark(db, 1, 'tt3')).toBe('unwatched')
+    expect(await getMetaMark(db, 1, 'tt3')).toBe('unwatched')
   })
 
   it('rejects video ids from another title', async () => {

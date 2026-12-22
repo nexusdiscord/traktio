@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './database'
 import type { MediaType } from '../domain/progress'
 import { getItem } from './items'
 import { getMetaMarkRecord } from './library'
@@ -15,33 +15,33 @@ interface WatchlistDbRow {
   added_at: string
 }
 
-export function addToWatchlist(
+export async function addToWatchlist(
   db: Database,
   tokenId: number,
   type: MediaType,
   metaId: string,
   now: string,
-): void {
-  db.query(`
+): Promise<void> {
+  await db.query(`
     INSERT INTO watchlist_items (token_id, meta_id, type, added_at)
     VALUES (?, ?, ?, ?)
     ON CONFLICT(token_id, meta_id) DO NOTHING
   `).run(tokenId, metaId, type, now)
 }
 
-export function removeFromWatchlist(db: Database, tokenId: number, metaId: string): void {
-  db.query('DELETE FROM watchlist_items WHERE token_id = ? AND meta_id = ?').run(tokenId, metaId)
+export async function removeFromWatchlist(db: Database, tokenId: number, metaId: string): Promise<void> {
+  await db.query('DELETE FROM watchlist_items WHERE token_id = ? AND meta_id = ?').run(tokenId, metaId)
 }
 
-export function isInWatchlist(db: Database, tokenId: number, metaId: string): boolean {
-  const row = db.query(`
+export async function isInWatchlist(db: Database, tokenId: number, metaId: string): Promise<boolean> {
+  const row = await db.query(`
     SELECT 1 AS present FROM watchlist_items WHERE token_id = ? AND meta_id = ? LIMIT 1
   `).get(tokenId, metaId)
   return Boolean(row)
 }
 
-export function listWatchlistItems(db: Database, tokenId: number): WatchlistItemRow[] {
-  const rows = db.query(`
+export async function listWatchlistItems(db: Database, tokenId: number): Promise<WatchlistItemRow[]> {
+  const rows = await db.query(`
     SELECT meta_id, type, added_at
     FROM watchlist_items
     WHERE token_id = ?
@@ -55,14 +55,14 @@ export function listWatchlistItems(db: Database, tokenId: number): WatchlistItem
   }))
 }
 
-export function isItemWatched(
+export async function isItemWatched(
   db: Database,
   tokenId: number,
   type: MediaType,
   metaId: string,
-): boolean {
+): Promise<boolean> {
   if (type === 'movie') {
-    const row = db.query(`
+    const row = await db.query(`
       SELECT 1 AS present FROM progress
       WHERE token_id = ? AND meta_id = ? AND type = 'movie' AND state = 'watched'
       LIMIT 1
@@ -70,10 +70,10 @@ export function isItemWatched(
     return Boolean(row)
   }
 
-  const mark = db.query(`
+  const mark = await db.query(`
     SELECT state, updated_at FROM meta_marks WHERE token_id = ? AND meta_id = ?
   `).get(tokenId, metaId) as { state: 'watched' | 'unwatched'; updated_at: string } | undefined
-  const stats = db.query(`
+  const stats = await db.query(`
     SELECT MAX(updated_at) AS latest,
       MAX(CASE WHEN state = 'watched' THEN updated_at END) AS latest_watched
     FROM progress
@@ -94,38 +94,38 @@ export function isItemWatched(
  * A series is completed only when every known episode is watched (or a whole-series
  * watched mark supersedes progress). Movies keep the single-progress rule.
  */
-export function isMetaCompleted(
+export async function isMetaCompleted(
   db: Database,
   tokenId: number,
   type: MediaType,
   metaId: string,
   today = new Date().toISOString().slice(0, 10),
-): boolean {
+): Promise<boolean> {
   if (type === 'movie') return isItemWatched(db, tokenId, type, metaId)
 
-  const mark = getMetaMarkRecord(db, tokenId, metaId)
-  const latest = db.query(
+  const mark = await getMetaMarkRecord(db, tokenId, metaId)
+  const latest = await db.query(
     'SELECT MAX(updated_at) AS latest FROM progress WHERE token_id = ? AND meta_id = ?',
   ).get(tokenId, metaId) as { latest: string | null } | undefined
   if (mark && (!latest?.latest || latest.latest <= mark.updatedAt)) {
     return mark.state === 'watched'
   }
 
-  const videos = (getItem(db, metaId)?.videos ?? []).filter((video) =>
+  const videos = ((await getItem(db, metaId))?.videos ?? []).filter((video) =>
     (video.season ?? 1) > 0 && video.airDate && video.airDate <= today)
   if (videos.length === 0) return false
   const watched = new Set(
-    (db.query("SELECT video_id FROM progress WHERE token_id = ? AND meta_id = ? AND state = 'watched'")
+    (await db.query("SELECT video_id FROM progress WHERE token_id = ? AND meta_id = ? AND state = 'watched'")
       .all(tokenId, metaId) as Array<{ video_id: string }>).map((row) => row.video_id),
   )
   return videos.every((video) => watched.has(video.id))
 }
 
-export function removeWatchedFromWatchlist(db: Database, tokenId: number): number {
+export async function removeWatchedFromWatchlist(db: Database, tokenId: number): Promise<number> {
   let removed = 0
-  for (const item of listWatchlistItems(db, tokenId)) {
-    if (isMetaCompleted(db, tokenId, item.type, item.metaId)) {
-      removeFromWatchlist(db, tokenId, item.metaId)
+  for (const item of await listWatchlistItems(db, tokenId)) {
+    if (await isMetaCompleted(db, tokenId, item.type, item.metaId)) {
+      await removeFromWatchlist(db, tokenId, item.metaId)
       removed += 1
     }
   }

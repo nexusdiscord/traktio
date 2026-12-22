@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from './database'
 
 export interface FollowedSeriesRecord {
   metaId: string
@@ -9,21 +9,21 @@ export interface FollowedSeriesRecord {
 export type SeriesFollowState = 'followed' | 'unfollowed'
 
 /** Explicit follow/unfollow override for a series; null means "derive from watch history". */
-export function getSeriesFollow(db: Database, tokenId: number, metaId: string): boolean | null {
-  const row = db.query(
+export async function getSeriesFollow(db: Database, tokenId: number, metaId: string): Promise<boolean | null> {
+  const row = await db.query(
     'SELECT state FROM series_follows WHERE token_id = ? AND meta_id = ?',
   ).get(tokenId, metaId) as { state: SeriesFollowState } | undefined
   return row ? row.state === 'followed' : null
 }
 
-export function setSeriesFollow(
+export async function setSeriesFollow(
   db: Database,
   tokenId: number,
   metaId: string,
   following: boolean,
   now: string,
-): void {
-  db.query(`
+): Promise<void> {
+  await db.query(`
     INSERT INTO series_follows (token_id, meta_id, state, updated_at)
     VALUES (?, ?, ?, ?)
     ON CONFLICT(token_id, meta_id) DO UPDATE SET
@@ -32,8 +32,8 @@ export function setSeriesFollow(
   `).run(tokenId, metaId, following ? 'followed' : 'unfollowed', now)
 }
 
-export function listFollowedSeries(db: Database, tokenId: number): FollowedSeriesRecord[] {
-  const watched = db.query(`
+export async function listFollowedSeries(db: Database, tokenId: number): Promise<FollowedSeriesRecord[]> {
+  const watched = await db.query(`
     SELECT meta_id, COUNT(*) AS watched_episodes, MAX(updated_at) AS last_watched_at
     FROM progress
     WHERE token_id = ?
@@ -49,7 +49,7 @@ export function listFollowedSeries(db: Database, tokenId: number): FollowedSerie
   }>
 
   const overrides = new Map(
-    (db.query('SELECT meta_id, state, updated_at FROM series_follows WHERE token_id = ?')
+    (await db.query('SELECT meta_id, state, updated_at FROM series_follows WHERE token_id = ?')
       .all(tokenId) as Array<{ meta_id: string; state: SeriesFollowState; updated_at: string }>)
       .map((row) => [row.meta_id, row]),
   )

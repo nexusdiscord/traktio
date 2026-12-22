@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
@@ -24,58 +24,59 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => db.close())
+afterEach(async () => db.close())
 
 describe('custom catalogs repository', () => {
-  it('creates, lists, renames, and deletes catalogs per token', () => {
-    const created = createCustomCatalog(db, 1, 'Sci-Fi', 'movie', NOW)
-    createCustomCatalog(db, 2, 'Other', 'series', NOW)
+  it('creates, lists, renames, and deletes catalogs per token', async () => {
+    const created = await createCustomCatalog(db, 1, 'Sci-Fi', 'movie', NOW)
+    await createCustomCatalog(db, 2, 'Other', 'series', NOW)
 
     expect(created).toMatchObject({ tokenId: 1, name: 'Sci-Fi', type: 'movie', itemCount: 0 })
-    expect(listCustomCatalogs(db, 1).map((catalog) => catalog.name)).toEqual(['Sci-Fi'])
-    expect(listCustomCatalogs(db, 1, 'series')).toEqual([])
+    expect((await listCustomCatalogs(db, 1)).map((catalog) => catalog.name)).toEqual(['Sci-Fi'])
+    expect(await listCustomCatalogs(db, 1, 'series')).toEqual([])
 
-    expect(renameCustomCatalog(db, 1, created.id, 'Sci-Fi Picks', NOW)).toBe(true)
-    expect(getCustomCatalog(db, created.id)?.name).toBe('Sci-Fi Picks')
+    expect(await renameCustomCatalog(db, 1, created.id, 'Sci-Fi Picks', NOW)).toBe(true)
+    expect((await getCustomCatalog(db, created.id))?.name).toBe('Sci-Fi Picks')
 
-    expect(deleteCustomCatalog(db, 2, created.id)).toBe(false)
-    expect(deleteCustomCatalog(db, 1, created.id)).toBe(true)
-    expect(getCustomCatalog(db, created.id)).toBeNull()
+    expect(await deleteCustomCatalog(db, 2, created.id)).toBe(false)
+    expect(await deleteCustomCatalog(db, 1, created.id)).toBe(true)
+    expect(await getCustomCatalog(db, created.id)).toBeNull()
   })
 
-  it('keeps enabled state and manual order', () => {
-    const a = createCustomCatalog(db, 1, 'A', 'movie', NOW)
-    const b = createCustomCatalog(db, 1, 'B', 'movie', NOW)
+  it('keeps enabled state and manual order', async () => {
+    const a = await createCustomCatalog(db, 1, 'A', 'movie', NOW)
+    const b = await createCustomCatalog(db, 1, 'B', 'movie', NOW)
 
-    expect(listCustomCatalogs(db, 1).map((catalog) => catalog.name)).toEqual(['A', 'B'])
-    expect(setCatalogEnabled(db, 1, a.id, false, NOW)).toBe(true)
-    expect(listCustomCatalogs(db, 1)[0]?.enabled).toBe(false)
+    expect((await listCustomCatalogs(db, 1)).map((catalog) => catalog.name)).toEqual(['A', 'B'])
+    expect(await setCatalogEnabled(db, 1, a.id, false, NOW)).toBe(true)
+    expect((await listCustomCatalogs(db, 1))[0]?.enabled).toBe(false)
 
-    reorderCatalogs(db, 1, [b.id, a.id])
+    await reorderCatalogs(db, 1, [b.id, a.id])
 
-    expect(listCustomCatalogs(db, 1).map((catalog) => catalog.name)).toEqual(['B', 'A'])
+    expect((await listCustomCatalogs(db, 1)).map((catalog) => catalog.name)).toEqual(['B', 'A'])
   })
 
-  it('rejects duplicate names for the same token', () => {
-    createCustomCatalog(db, 1, 'Picks', 'movie', NOW)
+  it('rejects duplicate names for the same token', async () => {
+    await createCustomCatalog(db, 1, 'Picks', 'movie', NOW)
 
-    expect(() => createCustomCatalog(db, 1, 'Picks', 'series', NOW)).toThrow()
+    await expect(createCustomCatalog(db, 1, 'Picks', 'series', NOW)).rejects.toThrow()
   })
 
-  it('adds and removes items with increasing positions and cascades on delete', () => {    const catalog = createCustomCatalog(db, 1, 'Picks', 'movie', NOW)
+  it('adds and removes items with increasing positions and cascades on delete', async () => {
+    const catalog = await createCustomCatalog(db, 1, 'Picks', 'movie', NOW)
 
-    addCatalogItem(db, catalog.id, 'tt1', NOW)
-    addCatalogItem(db, catalog.id, 'tt2', NOW)
-    addCatalogItem(db, catalog.id, 'tt1', NOW)
+    await addCatalogItem(db, catalog.id, 'tt1', NOW)
+    await addCatalogItem(db, catalog.id, 'tt2', NOW)
+    await addCatalogItem(db, catalog.id, 'tt1', NOW)
 
-    expect(listCatalogItems(db, catalog.id).map((item) => ({ id: item.metaId, pos: item.position })))
+    expect((await listCatalogItems(db, catalog.id)).map((item) => ({ id: item.metaId, pos: item.position })))
       .toEqual([{ id: 'tt1', pos: 0 }, { id: 'tt2', pos: 1 }])
-    expect(listCustomCatalogs(db, 1)[0]?.itemCount).toBe(2)
+    expect((await listCustomCatalogs(db, 1))[0]?.itemCount).toBe(2)
 
-    expect(removeCatalogItem(db, catalog.id, 'tt1')).toBe(true)
-    expect(listCatalogItems(db, catalog.id).map((item) => item.metaId)).toEqual(['tt2'])
+    expect(await removeCatalogItem(db, catalog.id, 'tt1')).toBe(true)
+    expect((await listCatalogItems(db, catalog.id)).map((item) => item.metaId)).toEqual(['tt2'])
 
-    deleteCustomCatalog(db, 1, catalog.id)
-    expect(listCatalogItems(db, catalog.id)).toEqual([])
+    await deleteCustomCatalog(db, 1, catalog.id)
+    expect(await listCatalogItems(db, catalog.id)).toEqual([])
   })
 })

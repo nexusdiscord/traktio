@@ -1,6 +1,5 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
-import { parse as parseQueryString } from 'node:querystring'
 import type { AddonInterface } from 'stremio-addon-sdk'
 import { listCustomCatalogs } from '../db/catalogs'
 import { getWatchlistPosition, isWatchlistEnabled } from '../db/settings'
@@ -42,6 +41,14 @@ function parseConfig(segment: string | undefined): unknown {
   }
 }
 
+function parseExtra(extraText: string): Record<string, string> {
+  const extra: Record<string, string> = {}
+  for (const [key, value] of new URLSearchParams(extraText)) {
+    extra[key] = value
+  }
+  return extra
+}
+
 function getCacheControl(response: unknown): string | null {
   if (typeof response !== 'object' || response === null) return null
   const directives: string[] = []
@@ -57,7 +64,7 @@ function getCacheControl(response: unknown): string | null {
   return directives.length > 0 ? `${directives.join(', ')}, public` : null
 }
 
-function configuredManifest(addon: AddonInterface, config: string | undefined, deps: Deps) {
+async function configuredManifest(addon: AddonInterface, config: string | undefined, deps: Deps) {
   const manifest = addon.manifest
   if (!config || !(manifest.config?.length) ||
       !(manifest.behaviorHints?.configurationRequired || manifest.behaviorHints?.configurable)) {
@@ -72,17 +79,17 @@ function configuredManifest(addon: AddonInterface, config: string | undefined, d
     ? (parsed as Record<string, unknown>).token
     : undefined
   if (typeof token === 'string') {
-    const tokenId = findPrimaryTrackingIdByRawToken(deps.db, token, deps.clock().toISOString())
+    const tokenId = await findPrimaryTrackingIdByRawToken(deps.db, token, deps.clock().toISOString())
     if (tokenId !== null) {
-      const watchlistPosition = getWatchlistPosition(deps.db)
+      const watchlistPosition = await getWatchlistPosition(deps.db)
       const entries: Array<{ type: string; id: string; name: string; position: number; orderId: number }> = []
-      if (isWatchlistEnabled(deps.db)) {
+      if (await isWatchlistEnabled(deps.db)) {
         entries.push(
           { type: 'movie', id: 'traktio-watchlist-movie', name: 'Watchlist', position: watchlistPosition, orderId: 0 },
           { type: 'series', id: 'traktio-watchlist-series', name: 'Watchlist', position: watchlistPosition, orderId: 0 },
         )
       }
-      for (const catalog of listCustomCatalogs(deps.db, tokenId)) {
+      for (const catalog of await listCustomCatalogs(deps.db, tokenId)) {
         if (!catalog.enabled) continue
         entries.push({
           type: catalog.type,
@@ -112,7 +119,7 @@ export function createStremioRouter(addon: AddonInterface, logger: Logger, deps:
     if (segments.at(-1)?.toLowerCase() === 'manifest.json' &&
         (segments.length === 1 || (segments.length === 2 && supportsConfig))) {
       const configSegment = segments.length === 2 ? segments[0] : undefined
-      return c.json(configuredManifest(addon, configSegment, deps), 200, { 'Content-Type': JSON_CONTENT_TYPE })
+      return c.json(await configuredManifest(addon, configSegment, deps), 200, { 'Content-Type': JSON_CONTENT_TYPE })
     }
 
     const hasConfig = supportsConfig && !resources.has(decode(segments[0] ?? '')?.toLowerCase() ?? '') &&
@@ -136,7 +143,7 @@ export function createStremioRouter(addon: AddonInterface, logger: Logger, deps:
     }
 
     const extraText = extraPart?.slice(0, -5) ?? ''
-    const extra = extraPart ? parseQueryString(extraText) : {}
+    const extra = extraPart ? parseExtra(extraText) : {}
     const config = parseConfig(hasConfig ? segments[0] : undefined)
 
     try {

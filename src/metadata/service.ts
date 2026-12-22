@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { Database } from '../db/database'
 import { getItem, upsertItem } from '../db/items'
 import { expandMetaMarks } from '../db/library'
 import type { Logger } from '../logger'
@@ -17,17 +17,17 @@ type MetadataFetcher = (
 ) => Promise<MetaInfo | null>
 
 interface MetadataServiceOptions {
-  shouldRefreshCached?: (cached: CachedMeta) => boolean
+  shouldRefreshCached?: (cached: CachedMeta) => boolean | Promise<boolean>
 }
 
 interface MetadataFetcherOptions {
   mdblistApiKey?: ApiKeyProvider
 }
 
-type ApiKeyProvider = string | undefined | (() => string | undefined | null)
+type ApiKeyProvider = string | undefined | (() => string | undefined | null | Promise<string | undefined | null>)
 
-function resolveApiKey(apiKey: ApiKeyProvider): string | undefined {
-  const value = typeof apiKey === 'function' ? apiKey() : apiKey
+async function resolveApiKey(apiKey: ApiKeyProvider): Promise<string | undefined> {
+  const value = typeof apiKey === 'function' ? await apiKey() : apiKey
   const trimmed = value?.trim()
   return trimmed ? trimmed : undefined
 }
@@ -40,14 +40,14 @@ export function createMetadataFetcher(
   return async (type, metaId, signal) => {
     const metadata = await fetchCinemeta(type, metaId, signal)
     if (!metadata) return metadata
-    const tmdbKey = resolveApiKey(apiKey)
+    const tmdbKey = await resolveApiKey(apiKey)
     let enriched = metadata
     if (tmdbKey) {
       enriched = type === 'series'
         ? await enrichSeriesWithTmdb(metadata, tmdbKey, signal, logger)
         : await enrichMovieWithTmdb(metadata, tmdbKey, signal, logger)
     }
-    const mdblistKey = resolveApiKey(options.mdblistApiKey)
+    const mdblistKey = await resolveApiKey(options.mdblistApiKey)
     if (mdblistKey) {
       enriched = await enrichWithMdblist(enriched, mdblistKey, signal, logger)
     }
@@ -105,14 +105,14 @@ export function createMetadataService(
   logger: Logger = createLogger(),
   options: MetadataServiceOptions = {},
 ): MetadataService {
-  function getCached(metaId: string): CachedMeta | null {
+  async function getCached(metaId: string): Promise<CachedMeta | null> {
     return getItem(db, metaId)
   }
 
   async function ensure(type: MediaType, metaId: string): Promise<MetaInfo | null> {
-    const cached = getCached(metaId)
+    const cached = await getCached(metaId)
     const fetchedAt = cached ? Date.parse(cached.fetchedAt) : Number.NaN
-    if (cached && Date.now() - fetchedAt < CACHE_TTL_MS && !options.shouldRefreshCached?.(cached)) {
+    if (cached && Date.now() - fetchedAt < CACHE_TTL_MS && !await options.shouldRefreshCached?.(cached)) {
       return cached
     }
 
@@ -126,9 +126,9 @@ export function createMetadataService(
         return cached
       }
       const enriched = preserveCachedEnrichment(fetched, cached)
-      upsertItem(db, enriched)
+      await upsertItem(db, enriched)
       if (enriched.videos && enriched.videos.length > 0) {
-        expandMetaMarks(db, enriched.metaId, enriched.videos, enriched.fetchedAt)
+        await expandMetaMarks(db, enriched.metaId, enriched.videos, enriched.fetchedAt)
       }
       return enriched
     } catch (error) {
@@ -148,6 +148,6 @@ export function enrichInBackground(
   metadata: MetadataService,
   type: MediaType,
   metaId: string,
-): void {
-  void metadata.ensure(type, metaId).catch(() => undefined)
+): Promise<void> {
+  return metadata.ensure(type, metaId).then(() => undefined).catch(() => undefined)
 }

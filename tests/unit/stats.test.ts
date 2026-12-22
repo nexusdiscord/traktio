@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import type { Database } from '../../src/db'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { openDatabase } from '../../src/db'
 import { migrate } from '../../src/db/migrate'
@@ -26,7 +26,7 @@ beforeEach(async () => {
   await migrate(db)
 })
 
-afterEach(() => db.close())
+afterEach(async () => db.close())
 
 function meta(
   metaId: string,
@@ -91,8 +91,8 @@ function watched(
   }
 }
 
-function seed() {
-  upsertItem(db, meta('tt-m1', 'movie', 'Movie One', {
+async function seed() {
+  await upsertItem(db, meta('tt-m1', 'movie', 'Movie One', {
     releaseInfo: '1999',
     rating: 8.0,
     poster: 'https://img/m1.jpg',
@@ -107,7 +107,7 @@ function seed() {
       ],
     },
   }))
-  upsertItem(db, meta('tt-m2', 'movie', 'Movie Two', {
+  await upsertItem(db, meta('tt-m2', 'movie', 'Movie Two', {
     releaseInfo: '2005',
     rating: 6.0,
     details: {
@@ -117,7 +117,7 @@ function seed() {
       cast: [{ tmdbId: 2, name: 'Actor A', character: null, profileUrl: null }],
     },
   }))
-  upsertItem(db, meta('tt-s1', 'series', 'Show One', {
+  await upsertItem(db, meta('tt-s1', 'series', 'Show One', {
     releaseInfo: '2020–',
     rating: 9.0,
     details: {
@@ -129,18 +129,18 @@ function seed() {
     },
   }))
 
-  upsertProgress(db, watched(1, 'tt-m1', 'tt-m1', 'movie', '2026-12-17T10:00:00.000Z'))
-  upsertProgress(db, watched(1, 'tt-m2', 'tt-m2', 'movie', '2026-12-18T10:00:00.000Z', {
+  await upsertProgress(db, watched(1, 'tt-m1', 'tt-m1', 'movie', '2026-12-17T10:00:00.000Z'))
+  await upsertProgress(db, watched(1, 'tt-m2', 'tt-m2', 'movie', '2026-12-18T10:00:00.000Z', {
     durationMs: 5_400_000,
   }))
-  upsertProgress(db, watched(1, 'tt-s1:1:1', 'tt-s1', 'series', '2026-11-30T10:00:00.000Z'))
-  upsertProgress(db, watched(1, 'tt-s1:1:2', 'tt-s1', 'series', '2026-12-19T09:00:00.000Z', {
+  await upsertProgress(db, watched(1, 'tt-s1:1:1', 'tt-s1', 'series', '2026-11-30T10:00:00.000Z'))
+  await upsertProgress(db, watched(1, 'tt-s1:1:2', 'tt-s1', 'series', '2026-12-19T09:00:00.000Z', {
     episode: 2,
   }))
   // Older watched movie without cached metadata.
-  upsertProgress(db, watched(1, 'tt-old', 'tt-old', 'movie', '2025-12-31T23:59:59.000Z'))
+  await upsertProgress(db, watched(1, 'tt-old', 'tt-old', 'movie', '2025-12-31T23:59:59.000Z'))
   // Current in-progress snapshot.
-  upsertProgress(db, {
+  await upsertProgress(db, {
     tokenId: 1,
     videoId: 'tt-m4',
     metaId: 'tt-m4',
@@ -154,22 +154,22 @@ function seed() {
     updatedAt: '2026-12-19T11:00:00.000Z',
   })
   // Another token's data must not leak into token 1's stats.
-  upsertProgress(db, watched(2, 'tt-other', 'tt-other', 'movie', '2026-12-19T10:00:00.000Z'))
+  await upsertProgress(db, watched(2, 'tt-other', 'tt-other', 'movie', '2026-12-19T10:00:00.000Z'))
 
-  db.query(
+  await db.query(
     `INSERT INTO watchlist_items (token_id, meta_id, type, added_at)
      VALUES (1, 'tt-wl', 'movie', '2026-12-01T00:00:00.000Z')`,
   ).run()
-  createCustomCatalog(db, 1, 'Picks', 'movie', '2026-12-01T00:00:00.000Z')
-  createCustomCatalog(db, 1, 'Shows', 'series', '2026-12-01T00:00:00.000Z')
-  createCustomCatalog(db, 2, 'Other', 'movie', '2026-12-01T00:00:00.000Z')
+  await createCustomCatalog(db, 1, 'Picks', 'movie', '2026-12-01T00:00:00.000Z')
+  await createCustomCatalog(db, 1, 'Shows', 'series', '2026-12-01T00:00:00.000Z')
+  await createCustomCatalog(db, 2, 'Other', 'movie', '2026-12-01T00:00:00.000Z')
 }
 
 describe('buildStats', () => {
-  it('aggregates all-time watch activity for one token', () => {
-    seed()
+  it('aggregates all-time watch activity for one token', async () => {
+    await seed()
 
-    const stats = buildStats(db, 1, 'all', NOW)
+    const stats = await buildStats(db, 1, 'all', NOW)
 
     expect(stats.period).toBe('all')
     expect(stats.totals).toEqual({
@@ -254,10 +254,10 @@ describe('buildStats', () => {
     expect(stats.weekdayActivity).toEqual(weekdayActivity(1, 0, 1, 1, 1, 1, 0))
   })
 
-  it('filters watched rows to the current year while keeping snapshot counts', () => {
-    seed()
+  it('filters watched rows to the current year while keeping snapshot counts', async () => {
+    await seed()
 
-    const stats = buildStats(db, 1, 'year', NOW)
+    const stats = await buildStats(db, 1, 'year', NOW)
 
     expect(stats.period).toBe('year')
     expect(stats.totals).toEqual({
@@ -287,10 +287,10 @@ describe('buildStats', () => {
     expect(stats.weekdayActivity).toEqual(weekdayActivity(1, 0, 0, 1, 1, 1, 0))
   })
 
-  it('filters watched rows to the current month while keeping snapshot counts', () => {
-    seed()
+  it('filters watched rows to the current month while keeping snapshot counts', async () => {
+    await seed()
 
-    const stats = buildStats(db, 1, 'month', NOW)
+    const stats = await buildStats(db, 1, 'month', NOW)
 
     expect(stats.period).toBe('month')
     expect(stats.totals).toEqual({
@@ -320,12 +320,12 @@ describe('buildStats', () => {
     expect(stats.weekdayActivity).toEqual(weekdayActivity(0, 0, 0, 1, 1, 1, 0))
   })
 
-  it('counts a current streak that ended yesterday and reports the longest run', () => {
-    upsertProgress(db, watched(1, 'tt-a', 'tt-a', 'movie', '2026-12-16T10:00:00.000Z'))
-    upsertProgress(db, watched(1, 'tt-b', 'tt-b', 'movie', '2026-12-17T10:00:00.000Z'))
-    upsertProgress(db, watched(1, 'tt-c', 'tt-c', 'movie', '2026-12-18T10:00:00.000Z'))
+  it('counts a current streak that ended yesterday and reports the longest run', async () => {
+    await upsertProgress(db, watched(1, 'tt-a', 'tt-a', 'movie', '2026-12-16T10:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-b', 'tt-b', 'movie', '2026-12-17T10:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-c', 'tt-c', 'movie', '2026-12-18T10:00:00.000Z'))
 
-    const stats = buildStats(db, 1, 'all', NOW)
+    const stats = await buildStats(db, 1, 'all', NOW)
 
     expect(stats.activity.currentStreak).toBe(3)
     expect(stats.activity.longestStreak).toBe(3)
@@ -337,12 +337,12 @@ describe('buildStats', () => {
     expect(stats.activity.busiestHour).toEqual({ hour: 10, count: 3 })
   })
 
-  it('aggregates month-of-year counts across years and breaks hour ties by earliest hour', () => {
-    upsertProgress(db, watched(1, 'tt-1', 'tt-1', 'movie', '2026-01-10T08:00:00.000Z'))
-    upsertProgress(db, watched(1, 'tt-2', 'tt-2', 'movie', '2025-01-11T20:00:00.000Z'))
-    upsertProgress(db, watched(1, 'tt-3', 'tt-3', 'movie', '2026-03-12T08:00:00.000Z'))
+  it('aggregates month-of-year counts across years and breaks hour ties by earliest hour', async () => {
+    await upsertProgress(db, watched(1, 'tt-1', 'tt-1', 'movie', '2026-01-10T08:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-2', 'tt-2', 'movie', '2025-01-11T20:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-3', 'tt-3', 'movie', '2026-03-12T08:00:00.000Z'))
 
-    const stats = buildStats(db, 1, 'all', NOW)
+    const stats = await buildStats(db, 1, 'all', NOW)
 
     expect(stats.activity.busiestYear).toEqual({ year: '2026', count: 2 })
     expect(stats.activity.busiestDate).toEqual({ date: '2025-01-11', count: 1 })
@@ -350,10 +350,10 @@ describe('buildStats', () => {
     expect(stats.activity.busiestHour).toEqual({ hour: 8, count: 2 })
   })
 
-  it('ignores malformed timestamps in activity buckets', () => {
-    upsertProgress(db, watched(1, 'tt-bad-time', 'tt-bad-time', 'movie', 'not-a-date'))
+  it('ignores malformed timestamps in activity buckets', async () => {
+    await upsertProgress(db, watched(1, 'tt-bad-time', 'tt-bad-time', 'movie', 'not-a-date'))
 
-    const stats = buildStats(db, 1, 'all', NOW)
+    const stats = await buildStats(db, 1, 'all', NOW)
 
     expect(stats.activity).toEqual({
       currentStreak: 0,
@@ -369,18 +369,18 @@ describe('buildStats', () => {
     expect(stats.weekdayActivity).toEqual(weekdayActivity(0, 0, 0, 0, 0, 0, 0))
   })
 
-  it('resets the current streak when today and yesterday are both empty', () => {
-    upsertProgress(db, watched(1, 'tt-a', 'tt-a', 'movie', '2026-12-15T10:00:00.000Z'))
-    upsertProgress(db, watched(1, 'tt-b', 'tt-b', 'movie', '2026-12-16T10:00:00.000Z'))
+  it('resets the current streak when today and yesterday are both empty', async () => {
+    await upsertProgress(db, watched(1, 'tt-a', 'tt-a', 'movie', '2026-12-15T10:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-b', 'tt-b', 'movie', '2026-12-16T10:00:00.000Z'))
 
-    const stats = buildStats(db, 1, 'all', NOW)
+    const stats = await buildStats(db, 1, 'all', NOW)
 
     expect(stats.activity.currentStreak).toBe(0)
     expect(stats.activity.longestStreak).toBe(2)
   })
 
-  it('returns safe empty values without tokens or progress', () => {
-    const stats = buildStats(db, 1, 'all', NOW)
+  it('returns safe empty values without tokens or progress', async () => {
+    const stats = await buildStats(db, 1, 'all', NOW)
 
     expect(stats).toEqual({
       period: 'all',
@@ -408,15 +408,15 @@ describe('buildStats', () => {
     })
   })
 
-  it('survives malformed metadata and missing item rows', () => {
-    db.query(
+  it('survives malformed metadata and missing item rows', async () => {
+    await db.query(
       `INSERT INTO items (meta_id, type, name, fetched_at, details_json)
        VALUES ('tt-bad', 'movie', 'Bad Details', ?, '{not json')`,
     ).run(FETCHED)
-    upsertProgress(db, watched(1, 'tt-bad', 'tt-bad', 'movie', '2026-12-19T10:00:00.000Z'))
-    upsertProgress(db, watched(1, 'tt-missing', 'tt-missing', 'movie', '2026-12-19T11:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-bad', 'tt-bad', 'movie', '2026-12-19T10:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-missing', 'tt-missing', 'movie', '2026-12-19T11:00:00.000Z'))
 
-    const stats = buildStats(db, 1, 'all', NOW)
+    const stats = await buildStats(db, 1, 'all', NOW)
 
     expect(stats.totals.titles).toBe(2)
     expect(stats.topGenres).toEqual([])

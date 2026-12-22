@@ -1,13 +1,17 @@
-import { Database } from 'bun:sqlite'
+import { Database as BunSqliteDatabase } from 'bun:sqlite'
+import type { Database } from './database'
+import { createSqliteDatabase } from './sqlite'
+
+export type { Database, RunResult, SqlStatement } from './database'
 
 export function openDatabase(path: string): Database {
-  const db = new Database(path)
+  const raw = new BunSqliteDatabase(path)
 
   if (path !== ':memory:') {
-    db.run('PRAGMA journal_mode = WAL')
+    raw.run('PRAGMA journal_mode = WAL')
   }
-  db.run('PRAGMA foreign_keys = ON')
-  db.run('PRAGMA busy_timeout = 5000')
+  raw.run('PRAGMA foreign_keys = ON')
+  raw.run('PRAGMA busy_timeout = 5000')
 
-  return db
+  return createSqliteDatabase(raw)
 }

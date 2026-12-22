@@ -46,6 +46,7 @@ import { applyLibraryEvent } from '../domain/library'
 import { completedTmdbIds } from '../domain/watched'
 import { dayInTimeZone } from '../domain/time'
 import type { AppEnv, Deps } from '../deps'
+import type { CachedMeta } from '../metadata/types'
 import {
   checkDashboardPassword,
   GATE_COOKIE,
@@ -123,10 +124,10 @@ const statsQuerySchema = z.object({
 // Continue is a fixed-size shelf; Recent can page deeper.
 const CONTINUE_LIMIT_MAX = 50
 
-function getUpcomingEpisodeForWatchedSeries(
+async function getUpcomingEpisodeForWatchedSeries(
   db: Deps['db'],
   tokenId: number,
-  cached: ReturnType<typeof getItem>,
+  cached: CachedMeta | null,
 ) {
   const nextEpisode = cached?.nextEpisode
   if (!nextEpisode) return null
@@ -142,13 +143,22 @@ function getUpcomingEpisodeForWatchedSeries(
     const previousSeasonEpisodes = (cached.videos ?? []).filter(
       (video) => video.season === previousVideo.season && video.episode !== null,
     )
-    const previousSeasonWatched = previousSeasonEpisodes.length > 0 && previousSeasonEpisodes.every(
-      (video) => getProgress(db, tokenId, video.id)?.state === 'watched',
-    )
+    let previousSeasonWatched = previousSeasonEpisodes.length > 0
+    for (const video of previousSeasonEpisodes) {
+      if ((await getProgress(db, tokenId, video.id))?.state !== 'watched') {
+        previousSeasonWatched = false
+        break
+      }
+    }
     return previousSeasonWatched ? nextEpisode : null
   }
 
-  return getProgress(db, tokenId, previousVideo.id)?.state === 'watched' ? nextEpisode : null
+  return (await getProgress(db, tokenId, previousVideo.id))?.state === 'watched' ? nextEpisode : null
+}
+
+function scheduleBackground(deps: Deps, work: Promise<unknown>): void {
+  if (deps.waitUntil) deps.waitUntil(work)
+  else void work
 }
 
 async function getJsonBody(c: Context<AppEnv>): Promise<unknown> {
@@ -204,16 +214,16 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
   const gate = requireGate(gateDeps)
   const ownerGate = requireOwnerGate(gateDeps)
 
-  router.get('/session', (c) => c.json({
+  router.get('/session', async (c) => c.json({
     public: deps.config.publicDashboard === true,
     passwordRequired: deps.config.publicDashboard !== true && deps.config.appPasswordHash !== undefined,
     unlocked: isGateUnlocked(c, gateDeps),
     ownerUnlocked: isOwnerUnlocked(c, gateDeps),
-    addonConfigured: hasAnyToken(deps.db),
+    addonConfigured: await hasAnyToken(deps.db),
   }))
 
-  router.get('/settings/tmdb', ownerGate, (c) => c.json(
-    getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey),
+  router.get('/settings/tmdb', ownerGate, async (c) => c.json(
+    await getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey),
   ))
 
   router.put('/settings/tmdb', ownerGate, async (c) => {
@@ -221,19 +231,19 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!parsedBody.success) {
       return c.json({ error: 'invalid request' }, 400)
     }
-    saveTmdbApiKey(deps.db, parsedBody.data.apiKey, deps.clock().toISOString())
-    clearTmdbChecks(deps.db)
-    return c.json(getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey))
+    await saveTmdbApiKey(deps.db, parsedBody.data.apiKey, deps.clock().toISOString())
+    await clearTmdbChecks(deps.db)
+    return c.json(await getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey))
   })
 
-  router.delete('/settings/tmdb', ownerGate, (c) => {
-    removeStoredTmdbApiKey(deps.db)
-    clearTmdbChecks(deps.db)
-    return c.json(getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey))
+  router.delete('/settings/tmdb', ownerGate, async (c) => {
+    await removeStoredTmdbApiKey(deps.db)
+    await clearTmdbChecks(deps.db)
+    return c.json(await getTmdbKeyStatus(deps.db, deps.config.tmdbApiKey))
   })
 
-  router.get('/settings/mdblist', ownerGate, (c) => c.json(
-    getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey),
+  router.get('/settings/mdblist', ownerGate, async (c) => c.json(
+    await getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey),
   ))
 
   router.put('/settings/mdblist', ownerGate, async (c) => {
@@ -241,22 +251,22 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!parsedBody.success) {
       return c.json({ error: 'invalid request' }, 400)
     }
-    saveMdblistApiKey(deps.db, parsedBody.data.apiKey, deps.clock().toISOString())
-    clearMdblistChecks(deps.db)
-    return c.json(getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey))
+    await saveMdblistApiKey(deps.db, parsedBody.data.apiKey, deps.clock().toISOString())
+    await clearMdblistChecks(deps.db)
+    return c.json(await getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey))
   })
 
-  router.delete('/settings/mdblist', ownerGate, (c) => {
-    removeStoredMdblistApiKey(deps.db)
-    clearMdblistChecks(deps.db)
-    return c.json(getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey))
+  router.delete('/settings/mdblist', ownerGate, async (c) => {
+    await removeStoredMdblistApiKey(deps.db)
+    await clearMdblistChecks(deps.db)
+    return c.json(await getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey))
   })
 
-  router.get('/trakt/status', gate, (c) => c.json({
+  router.get('/trakt/status', gate, async (c) => c.json({
     available: deps.traktClient !== undefined,
     callbackUrl: `${deps.config.baseUrl}/api/trakt/callback`,
-    autoSyncEnabled: isTraktAutoSyncEnabled(deps.db),
-    ...getTraktAccountStatus(deps.db),
+    autoSyncEnabled: await isTraktAutoSyncEnabled(deps.db),
+    ...await getTraktAccountStatus(deps.db),
   }))
 
   router.put('/trakt/auto-sync', gate, async (c) => {
@@ -264,8 +274,8 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!parsedBody.success) {
       return c.json({ error: 'invalid request' }, 400)
     }
-    setTraktAutoSyncEnabled(deps.db, parsedBody.data.enabled)
-    return c.json({ autoSyncEnabled: isTraktAutoSyncEnabled(deps.db) })
+    await setTraktAutoSyncEnabled(deps.db, parsedBody.data.enabled)
+    return c.json({ autoSyncEnabled: await isTraktAutoSyncEnabled(deps.db) })
   })
 
   router.get('/trakt/connect', gate, (c) => {
@@ -305,14 +315,14 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       } catch {
         deps.logger.warn('Trakt username lookup failed')
       }
-      saveTraktAccount(deps.db, {
+      await saveTraktAccount(deps.db, {
         username,
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token,
         expiresAt: new Date(tokens.created_at * 1000 + tokens.expires_in * 1000).toISOString(),
       })
-      if (deps.traktSync && isTraktAutoSyncEnabled(deps.db)) {
-        void deps.traktSync.syncNow().catch(() => undefined)
+      if (deps.traktSync && await isTraktAutoSyncEnabled(deps.db)) {
+        scheduleBackground(deps, deps.traktSync.syncNow())
       }
       return c.redirect('/configure?trakt=connected', 302)
     } catch (error) {
@@ -325,7 +335,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
 
   router.post('/trakt/sync', gate, async (c) => {
     if (!deps.traktSync) return c.json({ error: 'Trakt Client ID is not configured.' }, 503)
-    if (!getTraktAccount(deps.db)) return c.json({ error: 'Connect a Trakt account first.' }, 409)
+    if (!await getTraktAccount(deps.db)) return c.json({ error: 'Connect a Trakt account first.' }, 409)
     try {
       return c.json({ result: await deps.traktSync.syncNow() })
     } catch (error) {
@@ -338,7 +348,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
   })
 
   router.post('/trakt/disconnect', gate, async (c) => {
-    const account = getTraktAccount(deps.db)
+    const account = await getTraktAccount(deps.db)
     if (account && deps.traktClient) {
       try {
         await deps.traktClient.revokeToken(account.accessToken)
@@ -346,26 +356,25 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         // Clear local authorization even if Trakt is temporarily unavailable.
       }
     }
-    clearTraktAccount(deps.db)
+    await clearTraktAccount(deps.db)
     return c.json({ connected: false })
   })
 
-  router.get('/install', ownerGate, (c) => {
-    let token = getPrimaryTokenValue(deps.db)
-    if (!token && !hasAnyToken(deps.db)) {
+  router.get('/install', ownerGate, async (c) => {
+    let token = await getPrimaryTokenValue(deps.db)
+    if (!token && !await hasAnyToken(deps.db)) {
       token = generateToken()
-      regeneratePrimaryToken(deps.db, hashToken(token), deps.clock().toISOString(), token)
+      await regeneratePrimaryToken(deps.db, hashToken(token), deps.clock().toISOString(), token)
     }
     return c.json({ installUrl: token ? buildInstallUrl(deps.config.baseUrl, token) : null })
   })
 
-  router.post('/install', ownerGate, (c) => {
+  router.post('/install', ownerGate, async (c) => {
     const now = deps.clock().toISOString()
     const token = generateToken()
-    const rotate = deps.db.transaction(() =>
-      regeneratePrimaryToken(deps.db, hashToken(token), now, token),
+    await deps.db.transaction(async (tx) =>
+      regeneratePrimaryToken(tx, hashToken(token), now, token),
     )
-    rotate()
     return c.json({ installUrl: buildInstallUrl(deps.config.baseUrl, token) })
   })
 
@@ -400,8 +409,8 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
       return c.json({ error: 'invalid month' }, 400)
     }
-    const tokenId = getPrimaryTrackingId(deps.db)
-    const followed = listFollowedSeries(deps.db, tokenId)
+    const tokenId = await getPrimaryTrackingId(deps.db)
+    const followed = await listFollowedSeries(deps.db, tokenId)
     let index = 0
     await Promise.all(Array.from({ length: Math.min(4, followed.length) }, async () => {
       while (index < followed.length) {
@@ -409,7 +418,8 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         if (entry) await deps.metadata.ensure('series', entry.metaId)
       }
     }))
-    const items = new Map(followed.map((entry) => [entry.metaId, getItem(deps.db, entry.metaId)]))
+    const items = new Map(await Promise.all(followed.map(async (entry) =>
+      [entry.metaId, await getItem(deps.db, entry.metaId)] as const)))
     return c.json(buildCalendarPayload(month, today, followed, items))
   })
 
@@ -418,7 +428,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!parsed.success) {
       return c.json({ error: 'invalid search query' }, 400)
     }
-    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    const apiKey = await getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
     if (!apiKey) {
       return c.json({ error: 'TMDB is not configured' }, 503)
     }
@@ -432,9 +442,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!results) {
       return c.json({ error: 'Unable to search TMDB' }, 502)
     }
-    const completedIds = completedTmdbIds(
+    const completedIds = await completedTmdbIds(
       deps.db,
-      getPrimaryTrackingId(deps.db),
+      await getPrimaryTrackingId(deps.db),
       results.results.flatMap((result) => result.kind === 'title'
         ? [{ tmdbId: result.tmdbId, title: result.title, year: result.year }]
         : []),
@@ -452,71 +462,80 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
   router.patch('/watchlist', gate, async (c) => {
     const parsed = watchlistVisibilitySchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
-    setWatchlistEnabled(deps.db, parsed.data.enabled, deps.clock().toISOString())
+    await setWatchlistEnabled(deps.db, parsed.data.enabled, deps.clock().toISOString())
     return c.json({ enabled: parsed.data.enabled })
   })
 
   router.get('/watchlist', gate, async (c) => {
-    const tokenId = getPrimaryTrackingId(deps.db)
-    removeWatchedFromWatchlist(deps.db, tokenId)
-    const entries = listWatchlistItems(deps.db, tokenId)
+    const tokenId = await getPrimaryTrackingId(deps.db)
+    await removeWatchedFromWatchlist(deps.db, tokenId)
+    const entries = await listWatchlistItems(deps.db, tokenId)
     let index = 0
     await Promise.all(Array.from({ length: Math.min(4, entries.length) }, async () => {
       while (index < entries.length) {
         const entry = entries[index++]
-        if (!entry || deps.metadata.getCached(entry.metaId)) continue
+        if (!entry || await deps.metadata.getCached(entry.metaId)) continue
         await deps.metadata.ensure(entry.type, entry.metaId)
       }
     }))
-    return c.json({
-      items: entries.map((entry) => {
-        const cached = getItem(deps.db, entry.metaId)
-        return {
-          metaId: entry.metaId,
-          type: entry.type,
-          name: cached?.name ?? entry.metaId,
-          poster: cached?.poster ?? null,
-          background: cached?.background ?? null,
-          releaseInfo: cached?.releaseInfo ?? null,
-          addedAt: entry.addedAt,
-          ...(isMetaCompleted(deps.db, tokenId, entry.type, entry.metaId) ? { watched: true } : {}),
-        }
-      }),
-    })
+    const items = await Promise.all(entries.map(async (entry) => {
+      const cached = await getItem(deps.db, entry.metaId)
+      return {
+        metaId: entry.metaId,
+        type: entry.type,
+        name: cached?.name ?? entry.metaId,
+        poster: cached?.poster ?? null,
+        background: cached?.background ?? null,
+        releaseInfo: cached?.releaseInfo ?? null,
+        addedAt: entry.addedAt,
+        ...(await isMetaCompleted(deps.db, tokenId, entry.type, entry.metaId) ? { watched: true } : {}),
+      }
+    }))
+    return c.json({ items })
   })
 
-  const ownedCatalog = (c: Context<AppEnv>) => {
+  const ownedCatalog = async (c: Context<AppEnv>) => {
     const rawId = c.req.param('id')
     if (!rawId || !/^[1-9]\d*$/.test(rawId)) return null
-    const catalog = getCustomCatalog(deps.db, Number(rawId))
-    return catalog && catalog.tokenId === getPrimaryTrackingId(deps.db) ? catalog : null
+    const catalog = await getCustomCatalog(deps.db, Number(rawId))
+    return catalog && catalog.tokenId === await getPrimaryTrackingId(deps.db) ? catalog : null
   }
 
-  router.get('/catalogs', gate, (c) => {
+  router.get('/catalogs', gate, async (c) => {
     const rawType = c.req.query('type')
     const type = rawType === 'movie' || rawType === 'series' ? rawType : undefined
     const metaId = c.req.query('metaId')?.trim() || undefined
-    const tokenId = getPrimaryTrackingId(deps.db)
-    const catalogs = listCustomCatalogs(deps.db, tokenId, type).map((catalog) =>
-      metaId ? { ...catalog, contains: catalogContainsItem(deps.db, catalog.id, metaId) } : catalog)
+    const tokenId = await getPrimaryTrackingId(deps.db)
+    const baseCatalogs = await listCustomCatalogs(deps.db, tokenId, type)
+    const catalogs = metaId
+      ? await Promise.all(baseCatalogs.map(async (catalog) => ({
+        ...catalog,
+        contains: await catalogContainsItem(deps.db, catalog.id, metaId),
+      })))
+      : baseCatalogs
+    const [watchlistPosition, watchlistEnabled, watchlisted] = await Promise.all([
+      getWatchlistPosition(deps.db),
+      isWatchlistEnabled(deps.db),
+      metaId ? isInWatchlist(deps.db, tokenId, metaId) : Promise.resolve(undefined),
+    ])
     return c.json({
       catalogs,
-      watchlistPosition: getWatchlistPosition(deps.db),
-      watchlistEnabled: isWatchlistEnabled(deps.db),
-      ...(metaId ? { watchlisted: isInWatchlist(deps.db, tokenId, metaId) } : {}),
+      watchlistPosition,
+      watchlistEnabled,
+      ...(metaId ? { watchlisted } : {}),
     })
   })
 
   router.post('/catalogs', gate, async (c) => {
     const parsed = catalogBodySchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
-    const tokenId = getPrimaryTrackingId(deps.db)
-    const duplicate = listCustomCatalogs(deps.db, tokenId).some(
+    const tokenId = await getPrimaryTrackingId(deps.db)
+    const duplicate = (await listCustomCatalogs(deps.db, tokenId)).some(
       (catalog) => catalog.name.toLowerCase() === parsed.data.name.toLowerCase(),
     )
     if (duplicate) return c.json({ error: 'catalog name already exists' }, 409)
     return c.json({
-      catalog: createCustomCatalog(
+      catalog: await createCustomCatalog(
         deps.db,
         tokenId,
         parsed.data.name,
@@ -527,64 +546,64 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
   })
 
   router.patch('/catalogs/:id', gate, async (c) => {
-    const catalog = ownedCatalog(c)
+    const catalog = await ownedCatalog(c)
     if (!catalog) return c.json({ error: 'not found' }, 404)
     const parsed = catalogPatchSchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
     const now = deps.clock().toISOString()
     if (parsed.data.name !== undefined) {
-      renameCustomCatalog(deps.db, catalog.tokenId, catalog.id, parsed.data.name, now)
+      await renameCustomCatalog(deps.db, catalog.tokenId, catalog.id, parsed.data.name, now)
     }
     if (parsed.data.enabled !== undefined) {
-      setCatalogEnabled(deps.db, catalog.tokenId, catalog.id, parsed.data.enabled, now)
+      await setCatalogEnabled(deps.db, catalog.tokenId, catalog.id, parsed.data.enabled, now)
     }
-    return c.json({ catalog: getCustomCatalog(deps.db, catalog.id) })
+    return c.json({ catalog: await getCustomCatalog(deps.db, catalog.id) })
   })
 
   router.post('/catalogs/reorder', gate, async (c) => {
     const parsed = catalogOrderSchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
-    const tokenId = getPrimaryTrackingId(deps.db)
+    const tokenId = await getPrimaryTrackingId(deps.db)
     const ids = parsed.data.ids
-    if (!reorderCatalogs(deps.db, tokenId, ids)) {
+    if (!await reorderCatalogs(deps.db, tokenId, ids)) {
       return c.json({ error: 'not found' }, 404)
     }
     const watchlistIndex = ids.indexOf(0)
-    if (watchlistIndex >= 0) setWatchlistPosition(deps.db, watchlistIndex, deps.clock().toISOString())
-    return c.json({
-      catalogs: listCustomCatalogs(deps.db, tokenId),
-      watchlistPosition: getWatchlistPosition(deps.db),
-      watchlistEnabled: isWatchlistEnabled(deps.db),
-    })
+    if (watchlistIndex >= 0) await setWatchlistPosition(deps.db, watchlistIndex, deps.clock().toISOString())
+    const [catalogs, watchlistPosition, watchlistEnabled] = await Promise.all([
+      listCustomCatalogs(deps.db, tokenId),
+      getWatchlistPosition(deps.db),
+      isWatchlistEnabled(deps.db),
+    ])
+    return c.json({ catalogs, watchlistPosition, watchlistEnabled })
   })
 
   router.post('/catalogs/bulk', gate, async (c) => {
     const parsed = catalogBulkSchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
-    const tokenId = getPrimaryTrackingId(deps.db)
-    const owned = new Set(listCustomCatalogs(deps.db, tokenId).map((catalog) => catalog.id))
+    const tokenId = await getPrimaryTrackingId(deps.db)
+    const owned = new Set((await listCustomCatalogs(deps.db, tokenId)).map((catalog) => catalog.id))
     if (parsed.data.ids.some((id) => !owned.has(id))) {
       return c.json({ error: 'not found' }, 404)
     }
     const now = deps.clock().toISOString()
-    const apply = deps.db.transaction(() => {
+    await deps.db.transaction(async (tx) => {
       for (const id of parsed.data.ids) {
-        if (parsed.data.action === 'delete') deleteCustomCatalog(deps.db, tokenId, id)
-        else setCatalogEnabled(deps.db, tokenId, id, parsed.data.action === 'enable', now)
+        if (parsed.data.action === 'delete') await deleteCustomCatalog(tx, tokenId, id)
+        else await setCatalogEnabled(tx, tokenId, id, parsed.data.action === 'enable', now)
       }
     })
-    apply()
-    return c.json({ catalogs: listCustomCatalogs(deps.db, tokenId) })
+    return c.json({ catalogs: await listCustomCatalogs(deps.db, tokenId) })
   })
 
   router.post('/catalogs/:id/import', gate, async (c) => {
-    const catalog = ownedCatalog(c)
+    const catalog = await ownedCatalog(c)
     if (!catalog) return c.json({ error: 'not found' }, 404)
     const parsed = catalogImportSchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
     const source = parseMdblistUrl(parsed.data.url)
     if (!source) return c.json({ error: 'invalid MDBList URL' }, 400)
-    const apiKey = getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey)
+    const apiKey = await getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey)
     if (!apiKey) return c.json({ error: 'MDBList is not configured' }, 503)
 
     const url = new URL(
@@ -620,25 +639,26 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         skipped += 1
         continue
       }
-      addCatalogItem(deps.db, catalog.id, imdbId, now)
+      await addCatalogItem(deps.db, catalog.id, imdbId, now)
       imported += 1
     }
     return c.json({ imported, skipped })
   })
 
-  router.delete('/catalogs/:id', gate, (c) => {
-    const catalog = ownedCatalog(c)
+  router.delete('/catalogs/:id', gate, async (c) => {
+    const catalog = await ownedCatalog(c)
     if (!catalog) return c.json({ error: 'not found' }, 404)
-    deleteCustomCatalog(deps.db, catalog.tokenId, catalog.id)
+    await deleteCustomCatalog(deps.db, catalog.tokenId, catalog.id)
     return c.json({ deleted: true })
   })
 
-  router.get('/catalogs/:id/items', gate, (c) => {
-    const catalog = ownedCatalog(c)
+  router.get('/catalogs/:id/items', gate, async (c) => {
+    const catalog = await ownedCatalog(c)
     if (!catalog) return c.json({ error: 'not found' }, 404)
+    const entries = await listCatalogItems(deps.db, catalog.id)
     return c.json({
-      items: listCatalogItems(deps.db, catalog.id).map((entry) => {
-        const cached = getItem(deps.db, entry.metaId)
+      items: await Promise.all(entries.map(async (entry) => {
+        const cached = await getItem(deps.db, entry.metaId)
         return {
           metaId: entry.metaId,
           name: cached?.name ?? entry.metaId,
@@ -646,25 +666,25 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           releaseInfo: cached?.releaseInfo ?? null,
           type: cached?.type ?? catalog.type,
         }
-      }),
+      })),
     })
   })
 
   router.post('/catalogs/:id/items', gate, async (c) => {
-    const catalog = ownedCatalog(c)
+    const catalog = await ownedCatalog(c)
     if (!catalog) return c.json({ error: 'not found' }, 404)
     const parsed = catalogItemSchema.safeParse(await getJsonBody(c))
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
     const meta = await deps.metadata.ensure(catalog.type, parsed.data.metaId)
     if (!meta || meta.type !== catalog.type) return c.json({ error: 'title not found' }, 400)
-    addCatalogItem(deps.db, catalog.id, parsed.data.metaId, deps.clock().toISOString())
+    await addCatalogItem(deps.db, catalog.id, parsed.data.metaId, deps.clock().toISOString())
     return c.json({ added: true })
   })
 
-  router.delete('/catalogs/:id/items/:metaId', gate, (c) => {
-    const catalog = ownedCatalog(c)
+  router.delete('/catalogs/:id/items/:metaId', gate, async (c) => {
+    const catalog = await ownedCatalog(c)
     if (!catalog) return c.json({ error: 'not found' }, 404)
-    return c.json({ removed: removeCatalogItem(deps.db, catalog.id, c.req.param('metaId')) })
+    return c.json({ removed: await removeCatalogItem(deps.db, catalog.id, c.req.param('metaId')) })
   })
 
   router.put('/items/:type/:id/follow', gate, async (c) => {
@@ -672,9 +692,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!params || params.type !== 'series') return c.json({ error: 'invalid media type' }, 400)
     const parsedBody = followBodySchema.safeParse(await getJsonBody(c))
     if (!parsedBody.success) return c.json({ error: 'invalid request' }, 400)
-    setSeriesFollow(
+    await setSeriesFollow(
       deps.db,
-      getPrimaryTrackingId(deps.db),
+      await getPrimaryTrackingId(deps.db),
       params.id,
       parsedBody.data.following,
       deps.clock().toISOString(),
@@ -692,7 +712,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       return c.json({ error: 'invalid video id' }, 400)
     }
     await applyLibraryEvent(deps, {
-      tokenId: getPrimaryTrackingId(deps.db),
+      tokenId: await getPrimaryTrackingId(deps.db),
       type: params.type,
       metaId: params.id,
       action: parsedBody.data.watched ? 'watched' : 'unwatched',
@@ -702,42 +722,42 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     return c.json({ watched: parsedBody.data.watched })
   })
 
-  router.put('/watchlist/:type/:id', gate, (c) => {
+  router.put('/watchlist/:type/:id', gate, async (c) => {
     const params = parseTitleParams(c)
     if (!params) return c.json({ error: 'invalid media type' }, 400)
-    const tokenId = getPrimaryTrackingId(deps.db)
-    if (isItemWatched(deps.db, tokenId, params.type, params.id)) {
-      removeFromWatchlist(deps.db, tokenId, params.id)
+    const tokenId = await getPrimaryTrackingId(deps.db)
+    if (await isItemWatched(deps.db, tokenId, params.type, params.id)) {
+      await removeFromWatchlist(deps.db, tokenId, params.id)
       return c.json({ error: 'This title is already marked watched.' }, 409)
     }
-    addToWatchlist(deps.db, tokenId, params.type, params.id, deps.clock().toISOString())
+    await addToWatchlist(deps.db, tokenId, params.type, params.id, deps.clock().toISOString())
     return c.json({ watchlisted: true })
   })
 
-  router.delete('/watchlist/:type/:id', gate, (c) => {
+  router.delete('/watchlist/:type/:id', gate, async (c) => {
     const params = parseTitleParams(c)
     if (!params) return c.json({ error: 'invalid media type' }, 400)
-    removeFromWatchlist(deps.db, getPrimaryTrackingId(deps.db), params.id)
+    await removeFromWatchlist(deps.db, await getPrimaryTrackingId(deps.db), params.id)
     return c.json({ watchlisted: false })
   })
 
-  router.delete('/history/continue/:id', gate, (c) => {
+  router.delete('/history/continue/:id', gate, async (c) => {
     const metaId = c.req.param('id').trim()
     if (!metaId) return c.json({ error: 'invalid title id' }, 400)
-    dismissContinueItem(
+    await dismissContinueItem(
       deps.db,
-      getPrimaryTrackingId(deps.db),
+      await getPrimaryTrackingId(deps.db),
       metaId,
       deps.clock().toISOString(),
     )
     return c.json({ dismissed: true })
   })
 
-  router.get('/stats', gate, (c) => {
+  router.get('/stats', gate, async (c) => {
     const parsed = statsQuerySchema.safeParse({ period: c.req.query('period') ?? 'all' })
     if (!parsed.success) return c.json({ error: 'invalid request' }, 400)
-    const tokenId = getPrimaryTrackingId(deps.db)
-    return c.json(buildStats(deps.db, tokenId, parsed.data.period, deps.clock()))
+    const tokenId = await getPrimaryTrackingId(deps.db)
+    return c.json(await buildStats(deps.db, tokenId, parsed.data.period, deps.clock()))
   })
 
   router.get('/history', gate, async (c) => {
@@ -746,13 +766,13 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       return c.json({ error: 'invalid query' }, 400)
     }
 
-    const tokenId = getPrimaryTrackingId(deps.db)
+    const tokenId = await getPrimaryTrackingId(deps.db)
     const completedCache = new Map<string, boolean>()
-    const isCompleted = (type: MediaType, metaId: string) => {
+    const isCompleted = async (type: MediaType, metaId: string) => {
       const key = `${type}:${metaId}`
       const cached = completedCache.get(key)
       if (cached !== undefined) return cached
-      const value = isMetaCompleted(deps.db, tokenId, type, metaId)
+      const value = await isMetaCompleted(deps.db, tokenId, type, metaId)
       completedCache.set(key, value)
       return value
     }
@@ -773,7 +793,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
 
     if (filter === 'recent') {
       const entriesById = new Map<string, (typeof entries)[number]>()
-      for (const row of listRecent(deps.db, tokenId, null)) {
+      for (const row of await listRecent(deps.db, tokenId, null)) {
         entriesById.set(row.metaId, {
           metaId: row.metaId,
           type: row.type,
@@ -781,10 +801,10 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           updatedAt: row.updatedAt,
         })
       }
-      for (const mark of listMetaMarks(deps.db, tokenId)) {
+      for (const mark of await listMetaMarks(deps.db, tokenId)) {
         const existing = entriesById.get(mark.metaId)
         if (existing && existing.updatedAt > mark.updatedAt) continue
-        const cached = getItem(deps.db, mark.metaId)
+        const cached = await getItem(deps.db, mark.metaId)
         entriesById.set(mark.metaId, {
           metaId: mark.metaId,
           type: existing?.type ?? cached?.type ?? 'series',
@@ -799,7 +819,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       page = Math.min(page, totalPages)
       entries = all.slice((page - 1) * limit, page * limit)
     } else {
-      const rows = listContinueWatching(deps.db, tokenId, limit)
+      const rows = await listContinueWatching(deps.db, tokenId, limit)
       total = rows.length
       entries = rows.map((row) => ({
         metaId: row.metaId,
@@ -809,17 +829,21 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       }))
     }
 
-    const tmdbKeyAvailable = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey) !== null
-    const mdblistKeyAvailable = getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey) !== null
+    const [tmdbKey, mdblistKey] = await Promise.all([
+      getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey),
+      getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey),
+    ])
+    const tmdbKeyAvailable = tmdbKey !== null
+    const mdblistKeyAvailable = mdblistKey !== null
     const ratingsAvailable = tmdbKeyAvailable || mdblistKeyAvailable
-    const metadataRows = [...new Map(entries.map((entry) => [`${entry.type}:${entry.metaId}`, entry])).values()]
-      .filter((entry) => {
-        const cached = deps.metadata.getCached(entry.metaId)
-        if (!cached || !cached.poster) return true
-        const needsTmdb = !cached.tmdbCheckedAt && (entry.type === 'series' || tmdbKeyAvailable)
-        const needsMdblist = mdblistKeyAvailable && !cached.mdblistCheckedAt
-        return needsTmdb || needsMdblist
-      })
+    const uniqueEntries = [...new Map(entries.map((entry) => [`${entry.type}:${entry.metaId}`, entry])).values()]
+    const metadataRows = (await Promise.all(uniqueEntries.map(async (entry) => {
+      const cached = await deps.metadata.getCached(entry.metaId)
+      if (!cached || !cached.poster) return entry
+      const needsTmdb = !cached.tmdbCheckedAt && (entry.type === 'series' || tmdbKeyAvailable)
+      const needsMdblist = mdblistKeyAvailable && !cached.mdblistCheckedAt
+      return needsTmdb || needsMdblist ? entry : null
+    }))).filter((entry): entry is (typeof uniqueEntries)[number] => entry !== null)
     let metadataIndex = 0
     await Promise.all(Array.from({ length: Math.min(4, metadataRows.length) }, async () => {
       while (metadataIndex < metadataRows.length) {
@@ -827,13 +851,13 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         if (entry) await deps.metadata.ensure(entry.type, entry.metaId)
       }
     }))
-    const items = entries.map((entry) => {
-      const cached = getItem(deps.db, entry.metaId)
+    const items = await Promise.all(entries.map(async (entry) => {
+      const cached = await getItem(deps.db, entry.metaId)
       if (entry.mark) {
         return {
           metaId: entry.metaId,
           type: entry.type,
-          completed: isCompleted(entry.type, entry.metaId),
+          completed: await isCompleted(entry.type, entry.metaId),
           name: cached?.name ?? entry.metaId,
           poster: cached?.poster ?? null,
           background: cached?.background ?? null,
@@ -841,7 +865,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           episodeStillUrl: null,
           episodeRating: null,
           nextEpisode: entry.type === 'series'
-            ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
+            ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
             : null,
           season: null,
           episode: null,
@@ -862,7 +886,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       return {
         metaId: row.metaId,
         type: row.type,
-        completed: isCompleted(row.type, row.metaId),
+        completed: await isCompleted(row.type, row.metaId),
         name: cached?.name ?? row.metaId,
         poster: cached?.poster ?? null,
         background: cached?.background ?? null,
@@ -870,7 +894,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         episodeStillUrl: currentVideo?.stillUrl ?? null,
         episodeRating: ratingsAvailable ? averageEpisodeRating(currentVideo ?? {}) : null,
         nextEpisode: row.type === 'series'
-          ? getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
+          ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
           : null,
         season: row.season,
         episode: row.episode,
@@ -884,7 +908,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         updatedAt: row.updatedAt,
         day: dayInTimeZone(row.updatedAt, deps.config.tz),
       }
-    })
+    }))
 
     return c.json({
       today: dayInTimeZone(deps.clock().toISOString(), deps.config.tz),
@@ -901,7 +925,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (requestedType !== 'movie' && requestedType !== 'series') {
       return c.json({ error: 'invalid media type' }, 400)
     }
-    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    const apiKey = await getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
     if (!apiKey) {
       return c.json({ error: 'TMDB is not configured' }, 503)
     }
@@ -915,9 +939,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (results === null) {
       return c.json({ error: 'Unable to load similar titles' }, 502)
     }
-    const completedIds = completedTmdbIds(
+    const completedIds = await completedTmdbIds(
       deps.db,
-      getPrimaryTrackingId(deps.db),
+      await getPrimaryTrackingId(deps.db),
       results.map((title) => ({ tmdbId: title.tmdbId, title: title.title, year: title.year })),
     )
     return c.json({
@@ -932,7 +956,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (requestedType !== 'movie' && requestedType !== 'series') {
       return c.json({ error: 'invalid media type' }, 400)
     }
-    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    const apiKey = await getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
     if (!apiKey) {
       return c.json({ error: 'TMDB is not configured' }, 503)
     }
@@ -956,16 +980,20 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     }
     const type: MediaType = requestedType
     const metaId = c.req.param('id')
-    const tmdbKeyAvailable = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey) !== null
-    const mdblistKeyAvailable = getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey) !== null
+    const [tmdbKey, mdblistKey] = await Promise.all([
+      getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey),
+      getEffectiveMdblistApiKey(deps.db, deps.config.mdblistApiKey),
+    ])
+    const tmdbKeyAvailable = tmdbKey !== null
+    const mdblistKeyAvailable = mdblistKey !== null
     const ratingsAvailable = tmdbKeyAvailable || mdblistKeyAvailable
     if (ratingsAvailable) {
       await deps.metadata.ensure(type, metaId)
     }
-    const tokenId = getPrimaryTrackingId(deps.db)
-    const cached = getItem(deps.db, metaId)
-    const rows = listItemProgress(deps.db, tokenId, metaId)
-    const mark = type === 'series' ? getMetaMarkRecord(deps.db, tokenId, metaId) : null
+    const tokenId = await getPrimaryTrackingId(deps.db)
+    const cached = await getItem(deps.db, metaId)
+    const rows = await listItemProgress(deps.db, tokenId, metaId)
+    const mark = type === 'series' ? await getMetaMarkRecord(deps.db, tokenId, metaId) : null
     const latestProgress = rows.reduce<typeof rows[number] | null>(
       (latest, row) => !latest || row.updatedAt > latest.updatedAt ? row : latest,
       null,
@@ -1065,14 +1093,17 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       )
     }
 
-    const watched = isItemWatched(deps.db, tokenId, type, metaId)
+    const watched = await isItemWatched(deps.db, tokenId, type, metaId)
     const today = dayInTimeZone(deps.clock().toISOString(), deps.config.tz)
     const airedEpisodes = episodes.filter((episode) =>
       (episode.season ?? 1) > 0 && episode.airDate !== null && episode.airDate <= today)
     const completed = type === 'movie'
       ? watched
       : airedEpisodes.length > 0 && airedEpisodes.every((episode) => episode.state === 'watched')
-    const watchlisted = !watched && isInWatchlist(deps.db, tokenId, metaId)
+    const watchlisted = !watched && await isInWatchlist(deps.db, tokenId, metaId)
+    const following = type === 'series'
+      ? (await getSeriesFollow(deps.db, tokenId, metaId)) ?? rows.some((row) => row.state === 'watched')
+      : undefined
     return c.json({
       item: {
         metaId,
@@ -1088,10 +1119,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         watchlisted,
         watched,
         completed,
-        ...(type === 'series' ? {
-          following: getSeriesFollow(deps.db, tokenId, metaId)
-            ?? rows.some((row) => row.state === 'watched'),
-        } : {}),
+        ...(type === 'series' ? { following } : {}),
         ...(markedState ? {
           state: markedState,
           updatedAt: markedUpdatedAt,
@@ -1114,7 +1142,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!Number.isSafeInteger(tmdbId)) {
       return c.json({ error: 'invalid title id' }, 400)
     }
-    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    const apiKey = await getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
     if (!apiKey) {
       return c.json({ error: 'TMDB is not configured' }, 503)
     }
@@ -1140,7 +1168,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!Number.isSafeInteger(personId)) {
       return c.json({ error: 'invalid person id' }, 400)
     }
-    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    const apiKey = await getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
     if (!apiKey) {
       return c.json({ error: 'TMDB is not configured' }, 503)
     }
@@ -1148,9 +1176,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!person) {
       return c.json({ error: 'person not found' }, 404)
     }
-    const completedIds = completedTmdbIds(
+    const completedIds = await completedTmdbIds(
       deps.db,
-      getPrimaryTrackingId(deps.db),
+      await getPrimaryTrackingId(deps.db),
       person.credits.map((credit) => ({ tmdbId: credit.tmdbId, title: credit.title, year: credit.year })),
     )
     return c.json({
@@ -1172,7 +1200,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!Number.isSafeInteger(companyId)) {
       return c.json({ error: 'invalid company id' }, 400)
     }
-    const apiKey = getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
+    const apiKey = await getEffectiveTmdbApiKey(deps.db, deps.config.tmdbApiKey)
     if (!apiKey) {
       return c.json({ error: 'TMDB is not configured' }, 503)
     }
@@ -1180,9 +1208,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     if (!company) {
       return c.json({ error: 'company not found' }, 404)
     }
-    const completedIds = completedTmdbIds(
+    const completedIds = await completedTmdbIds(
       deps.db,
-      getPrimaryTrackingId(deps.db),
+      await getPrimaryTrackingId(deps.db),
       company.credits.map((credit) => ({ tmdbId: credit.tmdbId, title: credit.title, year: credit.year })),
     )
     return c.json({
