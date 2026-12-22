@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, vi } from 'bun:test'
 import { manifest } from '../../src/addon/manifest'
 import { upsertProgress } from '../../src/db/progress'
 import { addToWatchlist } from '../../src/db/watchlist'
@@ -75,6 +75,36 @@ describe('Traktio catalog handler', () => {
       { type: 'movie', id: 'traktio-watchlist-movie', name: 'Watchlist' },
       { type: 'series', id: 'traktio-watchlist-series', name: 'Watchlist' },
     ]))
+  })
+
+  it('membuat preview watchlist tanpa lookup metadata per item', async () => {
+    const getCached = vi.fn(async () => null)
+    const ctx = await createTestContext({
+      metadata: { ensure: async () => null, getCached },
+    })
+    cleanup = () => ctx.db.close()
+    const { token, tokenId } = await ctx.newToken()
+    upsertItem(ctx.db, cached)
+    addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
+    addToWatchlist(ctx.db, tokenId, 'movie', 'tt2', '2026-11-19T09:30:00.000Z')
+
+    const res = await ctx.addon.get(
+      'catalog', 'movie', 'traktio-watchlist-movie', {}, { token },
+    )
+
+    expect(res).toEqual({
+      metas: [
+        { id: 'tt2', type: 'movie', name: 'tt2' },
+        {
+          id: 'tt1',
+          type: 'movie',
+          name: 'Example Movie',
+          poster: 'https://img/poster.jpg',
+          releaseInfo: '2020',
+        },
+      ],
+    })
+    expect(getCached).not.toHaveBeenCalled()
   })
 
   it('mengembalikan item watchlist film sesuai urutan dan cache metadata', async () => {

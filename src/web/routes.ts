@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { getPrimaryTokenValue, getPrimaryTrackingId, hasAnyToken, regeneratePrimaryToken } from '../db/tokens'
-import { clearMdblistChecks, clearTmdbChecks, getItem } from '../db/items'
+import { clearMdblistChecks, clearTmdbChecks, getItem, getItemsByIds } from '../db/items'
 import { getMetaMarkRecord, listMetaMarks } from '../db/library'
 import { getSeriesFollow, listFollowedSeries, setSeriesFollow } from '../db/calendar'
 import {
@@ -418,9 +418,8 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         if (entry) await deps.metadata.ensure('series', entry.metaId)
       }
     }))
-    const items = new Map(await Promise.all(followed.map(async (entry) =>
-      [entry.metaId, await getItem(deps.db, entry.metaId)] as const)))
-    return c.json(buildCalendarPayload(month, today, followed, items))
+    const items = await getItemsByIds(deps.db, followed.map((entry) => entry.metaId))
+    return c.json(buildCalendarPayload(month, today, followed, items as Map<string, CachedMeta | null>))
   })
 
   router.get('/search', gate, async (c) => {
@@ -478,8 +477,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         await deps.metadata.ensure(entry.type, entry.metaId)
       }
     }))
+    const cachedById = await getItemsByIds(deps.db, entries.map((entry) => entry.metaId))
     const items = await Promise.all(entries.map(async (entry) => {
-      const cached = await getItem(deps.db, entry.metaId)
+      const cached = cachedById.get(entry.metaId)
       return {
         metaId: entry.metaId,
         type: entry.type,
@@ -656,9 +656,10 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     const catalog = await ownedCatalog(c)
     if (!catalog) return c.json({ error: 'not found' }, 404)
     const entries = await listCatalogItems(deps.db, catalog.id)
+    const cachedById = await getItemsByIds(deps.db, entries.map((entry) => entry.metaId))
     return c.json({
-      items: await Promise.all(entries.map(async (entry) => {
-        const cached = await getItem(deps.db, entry.metaId)
+      items: entries.map((entry) => {
+        const cached = cachedById.get(entry.metaId)
         return {
           metaId: entry.metaId,
           name: cached?.name ?? entry.metaId,
@@ -666,7 +667,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           releaseInfo: cached?.releaseInfo ?? null,
           type: cached?.type ?? catalog.type,
         }
-      })),
+      }),
     })
   })
 
@@ -851,8 +852,9 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         if (entry) await deps.metadata.ensure(entry.type, entry.metaId)
       }
     }))
+    const cachedById = await getItemsByIds(deps.db, entries.map((entry) => entry.metaId))
     const items = await Promise.all(entries.map(async (entry) => {
-      const cached = await getItem(deps.db, entry.metaId)
+      const cached = cachedById.get(entry.metaId)
       if (entry.mark) {
         return {
           metaId: entry.metaId,
@@ -865,7 +867,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
           episodeStillUrl: null,
           episodeRating: null,
           nextEpisode: entry.type === 'series'
-            ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
+            ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached ?? null)
             : null,
           season: null,
           episode: null,
@@ -894,7 +896,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
         episodeStillUrl: currentVideo?.stillUrl ?? null,
         episodeRating: ratingsAvailable ? averageEpisodeRating(currentVideo ?? {}) : null,
         nextEpisode: row.type === 'series'
-          ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached)
+          ? await getUpcomingEpisodeForWatchedSeries(deps.db, tokenId, cached ?? null)
           : null,
         season: row.season,
         episode: row.episode,
