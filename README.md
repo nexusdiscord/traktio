@@ -95,10 +95,13 @@ Traktio can also run on Cloudflare Workers with a Turso (libSQL) database. The D
 2. Copy `wrangler.toml.example` to `wrangler.toml` and set `BASE_URL`, `TURSO_DATABASE_URL`, and optional non-secret variables.
 3. Add secrets (never commit them):
    ```sh
-   bunx wrangler secret put APP_PASSWORD
+   bun run hash-password 'your-dashboard-password'
+   bunx wrangler secret put APP_PASSWORD_HASH
+   bunx wrangler secret put SESSION_SECRET
    bunx wrangler secret put TURSO_AUTH_TOKEN
    # Optional: TMDB_API_KEY, MDBLIST_API_KEY, TRAKT_CLIENT_ID
    ```
+   Precomputing `APP_PASSWORD_HASH` avoids running PBKDF2 during a Workers Free request; `APP_PASSWORD` still works but may exceed the 10 ms CPU limit.
 4. Build the dashboard and deploy:
    ```sh
    bun run deploy:worker

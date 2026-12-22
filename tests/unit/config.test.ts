@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'bun:test'
 import { loadConfig as readConfig } from '../../src/config'
+import { hashPassword } from '../../src/web/password'
 
 const loadConfig = (env: Record<string, string | undefined>) =>
   readConfig({ APP_PASSWORD: 'test-password', ...env })
 
 describe('loadConfig', () => {
+  it('accepts a precomputed password hash for zero-cost Workers startup', async () => {
+    const hash = await hashPassword('rahasia')
+    const configured = await readConfig({
+      BASE_URL: 'https://traktio.example.workers.dev',
+      APP_PASSWORD_HASH: hash,
+      SESSION_SECRET: 'session-secret',
+    })
+
+    expect(configured.appPasswordHash).toBe(hash)
+    expect(configured.sessionSecret).toBe('session-secret')
+  })
   it('reads an optional trimmed TMDB API key', async () => {
     const base = { BASE_URL: 'http://localhost:7000' }
     const configured = await loadConfig({ ...base, TMDB_API_KEY: '  key-123  ' })

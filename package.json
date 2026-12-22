@@ -27,6 +27,7 @@
     "build:web": "bunx tsc -p web/tsconfig.json && bunx vite build --config vite.config.mts",
     "build": "bun run build:web",
     "generate:migrations": "bun scripts/generate-migrations.ts",
+    "hash-password": "bun scripts/hash-password.ts",
     "dev:worker": "bunx wrangler dev",
     "deploy:worker": "bun run generate:migrations && bun run build && bunx wrangler deploy",
     "start": "bun src/server.ts",

@@ -95,9 +95,12 @@ export async function loadConfig(env: Record<string, string | undefined>): Promi
   const port = parsePort(env.PORT)
   const tz = parseTimeZone(env.TZ)
   const password = env.APP_PASSWORD?.trim()
-  if (!password) {
-    throw new Error('APP_PASSWORD is required')
+  const providedHash = env.APP_PASSWORD_HASH?.trim()
+  if (!password && !providedHash) {
+    throw new Error('APP_PASSWORD or APP_PASSWORD_HASH is required')
   }
+  const appPasswordHash = providedHash || await hashPassword(password!)
+  const sessionSecret = env.SESSION_SECRET?.trim() || password || appPasswordHash
   const legacyPublic = env.PUBLIC?.trim()
   const publicSetting = env.TRAKTIO_PUBLIC ?? (
     legacyPublic && /^[a-z]:[\\/]/i.test(legacyPublic) ? undefined : env.PUBLIC
@@ -116,9 +119,9 @@ export async function loadConfig(env: Record<string, string | undefined>): Promi
     isProduction: env.NODE_ENV === 'production',
     cookieSecure: baseUrl.startsWith('https://'),
     webDistPath: 'web/dist',
-    appPasswordHash: await hashPassword(password),
+    appPasswordHash,
     publicDashboard,
-    sessionSecret: password,
+    sessionSecret,
     ...(tmdbApiKey ? { tmdbApiKey } : {}),
     ...(mdblistApiKey ? { mdblistApiKey } : {}),
     ...(traktClientId ? { traktClientId } : {}),

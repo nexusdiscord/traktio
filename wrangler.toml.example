@@ -30,7 +30,9 @@ crons = ["0 */6 * * *"]
 
 # Required Worker variables/secrets:
 # BASE_URL              e.g. https://traktio.example.workers.dev
-# APP_PASSWORD          dashboard/add-on owner password
+# APP_PASSWORD_HASH     preferred: `bun run hash-password <password>`
+# APP_PASSWORD          alternative, hashed at runtime (may exceed Free CPU limit)
+# SESSION_SECRET        recommended random secret for gate cookies
 # TURSO_DATABASE_URL    libsql://... or https://...
 # TURSO_AUTH_TOKEN      Turso database token
 # TRAKTIO_PUBLIC        optional true/false

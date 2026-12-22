@@ -12,7 +12,9 @@ import { TraktSyncService } from './trakt/sync'
 
 export interface WorkerEnv {
   BASE_URL: string
-  APP_PASSWORD: string
+  APP_PASSWORD?: string
+  APP_PASSWORD_HASH?: string
+  SESSION_SECRET?: string
   TURSO_DATABASE_URL: string
   TURSO_AUTH_TOKEN?: string
   TRAKTIO_PUBLIC?: string
@@ -43,6 +45,8 @@ function envKey(env: WorkerEnv): string {
   return JSON.stringify([
     env.BASE_URL,
     env.APP_PASSWORD,
+    env.APP_PASSWORD_HASH,
+    env.SESSION_SECRET,
     env.TURSO_DATABASE_URL,
     env.TURSO_AUTH_TOKEN,
     env.TRAKTIO_PUBLIC,
@@ -57,6 +61,8 @@ export async function createWorkerDeps(env: WorkerEnv): Promise<Deps> {
   const config = await loadConfig({
     BASE_URL: env.BASE_URL,
     APP_PASSWORD: env.APP_PASSWORD,
+    ...(env.APP_PASSWORD_HASH !== undefined ? { APP_PASSWORD_HASH: env.APP_PASSWORD_HASH } : {}),
+    ...(env.SESSION_SECRET !== undefined ? { SESSION_SECRET: env.SESSION_SECRET } : {}),
     ...(env.TRAKTIO_PUBLIC !== undefined ? { TRAKTIO_PUBLIC: env.TRAKTIO_PUBLIC } : {}),
     ...(env.TZ !== undefined ? { TZ: env.TZ } : {}),
     ...(env.TMDB_API_KEY !== undefined ? { TMDB_API_KEY: env.TMDB_API_KEY } : {}),
