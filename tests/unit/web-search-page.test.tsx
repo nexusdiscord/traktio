@@ -127,17 +127,16 @@ describe('SearchView', () => {
     expect(html).toContain('Search requires a TMDB API key')
     expect(html).toContain('Open Settings')
 
-    const actionError = renderToStaticMarkup(
+    const resolving = renderToStaticMarkup(
       <SearchView
         query="dune"
         results={results}
         resolvingKey="movie:100"
-        actionError="Unable to open title details."
       />,
     )
 
-    expect(actionError).toContain('Unable to open title details.')
-    expect(actionError).toMatch(/aria-label="View details for Dune"[^>]*disabled|disabled[^>]*aria-label="View details for Dune"/)
+    expect(resolving).not.toContain('role="alert"')
+    expect(resolving).toMatch(/aria-label="View details for Dune"[^>]*disabled|disabled[^>]*aria-label="View details for Dune"/)
   })
 
   it('disables Load more while the next page is loading', () => {

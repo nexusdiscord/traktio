@@ -3,8 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { WatchStats } from '../../web/src/api'
 import {
   DEFAULT_STATS_CARD_ORDER,
+  DEFAULT_STATS_COLUMN_COUNT,
+  clampColumnCount,
+  distributeStatsCards,
+  moveCardBetweenColumns,
   normalizeStatsCardOrder,
-  reorderStatsCardOrder,
+  normalizeStatsColumns,
+  STATS_SORTABLE_GROUP,
+  STATS_SORTABLE_OPTIONS,
   StatsView,
   type StatsCardId,
 } from '../../web/src/pages/Stats'
@@ -56,6 +62,7 @@ const stats: WatchStats = {
   },
   topActors: [{ tmdbId: 2, name: 'Actor A', count: 2 }],
   topDirectors: [{ tmdbId: 1, name: 'Director A', count: 1 }],
+  topCreators: [{ tmdbId: 3, name: 'Creator A', count: 2 }],
   weekdayActivity: [
     { weekday: 'Monday', count: 2 },
     { weekday: 'Tuesday', count: 4 },
@@ -130,8 +137,15 @@ describe('StatsView', () => {
     expect(html).toContain('Actor A')
     expect(html).toContain('Top directors')
     expect(html).toContain('Director A')
+    expect(html).toContain('Top creators')
+    expect(html).toContain('Creator A')
+    expect(html).toContain('href="/person/1?tab=directed"')
+    expect(html).toContain('href="/person/3?tab=created"')
     expect(html).toContain('Activity by weekday')
-    expect(html).toContain('<div class="stats-grid"><article class="stats-card weekday-activity-card" data-stats-card="weekday" draggable="true">')
+    expect(html).toContain('<div class="stats-toolbar"><span class="stats-toolbar-label">Columns</span><div class="stats-column-picker" role="group" aria-label="Number of columns"><button class="stats-period-button" type="button" aria-pressed="false">1</button><button class="stats-period-button" type="button" aria-pressed="false">2</button><button class="stats-period-button" type="button" aria-pressed="true">3</button></div></div>')
+    expect(html).toContain('<div class="stats-grid" data-stats-columns="3" style="--stats-columns:3"><div class="stats-column" data-stats-column="0"><article class="stats-card weekday-activity-card" data-stats-card="weekday">')
+    expect(html.match(/class="stats-column"/g)).toHaveLength(3)
+    expect(html).toContain('<span class="stats-drag-handle" aria-hidden="true" title="Drag to reorder">⠿</span>')
     expect(html).toContain('10 watched · All time')
     expect(html).toContain('title="Tuesday: 4 watched"')
     expect(html).toContain('style="height:100%"')
@@ -143,11 +157,34 @@ describe('StatsView', () => {
     expect(html).not.toContain('Weekly activity')
   })
 
-  it('links top actors, directors, and rated titles to their pages', () => {
+  it('renders directors and creators as separate cards with matching person tabs', () => {
+    const html = render()
+
+    expect(html).toContain('<h2 class="stats-card-title">Top directors</h2>')
+    expect(html).toContain('<h2 class="stats-card-title">Top creators</h2>')
+    expect(html).toMatch(/<article class="stats-card" data-stats-card="directors">[^]*?href="\/person\/1\?tab=directed"[^]*?<\/article>/)
+    expect(html).toMatch(/<article class="stats-card" data-stats-card="creators">[^]*?href="\/person\/3\?tab=created"[^]*?<\/article>/)
+  })
+
+  it('shows separate empty hints for directors and creators', () => {
+    const html = render({
+      stats: {
+        ...stats,
+        topDirectors: [],
+        topCreators: [],
+      },
+    })
+
+    expect(html).toContain('No director data yet.')
+    expect(html).toContain('No creator data yet.')
+  })
+
+  it('links top actors, directors, creators, and rated titles to their pages', () => {
     const html = render()
 
     expect(html).toContain('href="/person/2?tab=filmography"')
     expect(html).toContain('href="/person/1?tab=directed"')
+    expect(html).toContain('href="/person/3?tab=created"')
     expect(html).toContain('href="/title/series/tt-s1"')
     expect(html).toContain('class="stats-link"')
   })
@@ -158,12 +195,37 @@ describe('StatsView', () => {
         ...stats,
         topActors: [{ tmdbId: null, name: 'Unknown Actor', count: 1 }],
         topDirectors: [{ tmdbId: null, name: 'Unknown Director', count: 1 }],
+        topCreators: [{ tmdbId: null, name: 'Unknown Creator', count: 1 }],
       },
     })
 
     expect(html).toContain('Unknown Actor')
     expect(html).toContain('Unknown Director')
+    expect(html).toContain('Unknown Creator')
     expect(html).not.toContain('href="/person/null"')
+  })
+
+  it('keeps full names in title attributes so truncated stats labels stay readable', () => {
+    const html = render({
+      stats: {
+        ...stats,
+        ratings: {
+          ...stats.ratings,
+          top: [
+            {
+              ...stats.ratings.top[0]!,
+              name: 'A Very Long Title Name That Should Be Truncated',
+            },
+          ],
+        },
+      },
+    })
+
+    expect(html).toContain('title="A Very Long Title Name That Should Be Truncated (2020)"')
+    expect(html).toContain('title="Drama"')
+    expect(html).toContain('title="Actor A"')
+    expect(html).toContain('title="Director A"')
+    expect(html).toContain('title="Creator A"')
   })
 
   it('updates the weekday chart context for year and month periods', () => {
@@ -214,6 +276,7 @@ describe('StatsView', () => {
       'completion',
       'actors',
       'directors',
+      'creators',
     ])
     expect(normalizeStatsCardOrder(null)).toEqual(DEFAULT_STATS_CARD_ORDER)
     expect(normalizeStatsCardOrder('bad')).toEqual(DEFAULT_STATS_CARD_ORDER)
@@ -225,33 +288,109 @@ describe('StatsView', () => {
     ])
   })
 
-  it('reorders cards by moving the dragged card before the target', () => {
-    const order: StatsCardId[] = ['weekday', 'watchTime', 'titles']
-
-    expect(reorderStatsCardOrder(order, 'titles', 'weekday')).toEqual([
-      'titles',
-      'weekday',
-      'watchTime',
+  it('distributes cards across the configured number of columns', () => {
+    expect(DEFAULT_STATS_COLUMN_COUNT).toBe(3)
+    expect(distributeStatsCards(DEFAULT_STATS_CARD_ORDER, 3)).toEqual([
+      ['weekday', 'genres', 'activity', 'directors'],
+      ['watchTime', 'decades', 'completion', 'creators'],
+      ['titles', 'ratings', 'actors'],
     ])
-    expect(reorderStatsCardOrder(order, 'weekday', 'titles')).toEqual([
-      'watchTime',
-      'weekday',
-      'titles',
+    expect(distributeStatsCards(DEFAULT_STATS_CARD_ORDER, 2)).toEqual([
+      ['weekday', 'titles', 'decades', 'activity', 'actors', 'creators'],
+      ['watchTime', 'genres', 'ratings', 'completion', 'directors'],
     ])
-    expect(reorderStatsCardOrder(order, 'weekday', 'weekday')).toEqual(order)
-    expect(reorderStatsCardOrder(order, 'weekday', 'missing' as never)).toEqual(order)
+    expect(distributeStatsCards(DEFAULT_STATS_CARD_ORDER, 1)).toEqual([DEFAULT_STATS_CARD_ORDER])
+    expect(distributeStatsCards(DEFAULT_STATS_CARD_ORDER, 9)).toHaveLength(3)
+    expect(clampColumnCount(1)).toBe(1)
+    expect(clampColumnCount('2')).toBe(2)
+    expect(clampColumnCount(4)).toBe(DEFAULT_STATS_COLUMN_COUNT)
+    expect(clampColumnCount(null)).toBe(DEFAULT_STATS_COLUMN_COUNT)
   })
 
-  it('renders every stats card draggable with a grip in the default order', () => {
+  it('normalizes stored column layouts, keeping cards free to leave columns empty', () => {
+    expect(normalizeStatsColumns(null, 3)).toEqual(
+      distributeStatsCards(DEFAULT_STATS_CARD_ORDER, 3),
+    )
+    expect(normalizeStatsColumns(['ratings', 'activity'], 3)).toEqual([
+      ['ratings', 'watchTime', 'decades', 'directors'],
+      ['activity', 'titles', 'completion', 'creators'],
+      ['weekday', 'genres', 'actors'],
+    ])
+    expect(
+      normalizeStatsColumns(
+        { columns: [['titles'], ['ratings', 'unknown', 'ratings', 42], []] },
+        3,
+      ),
+    ).toEqual([
+      ['titles', 'weekday', 'watchTime', 'genres', 'decades', 'activity', 'completion', 'actors', 'directors', 'creators'],
+      ['ratings'],
+      [],
+    ])
+    expect(
+      normalizeStatsColumns(
+        JSON.stringify({ columns: [['titles', 'ratings'], []] }),
+        2,
+      ),
+    ).toEqual([
+      ['titles', 'ratings', 'weekday', 'watchTime', 'genres', 'decades', 'activity', 'completion', 'actors', 'directors', 'creators'],
+      [],
+    ])
+    expect(normalizeStatsColumns('not-json', 2)).toEqual(
+      distributeStatsCards(DEFAULT_STATS_CARD_ORDER, 2),
+    )
+  })
+
+  it('moves cards between columns and allows gaps of any column size', () => {
+    const columns: StatsCardId[][] = [['weekday', 'ratings'], ['watchTime'], []]
+
+    expect(moveCardBetweenColumns(columns, 0, 1, 1, 0)).toEqual([
+      ['weekday'],
+      ['ratings', 'watchTime'],
+      [],
+    ])
+    expect(moveCardBetweenColumns(columns, 0, 2, 0, 0)).toEqual([
+      ['ratings'],
+      ['watchTime'],
+      ['weekday'],
+    ])
+    expect(moveCardBetweenColumns(columns, 1, 0, 0, 2)).toEqual([
+      ['weekday', 'ratings', 'watchTime'],
+      [],
+      [],
+    ])
+    expect(moveCardBetweenColumns(columns, 0, 0, 0, 1)).toEqual([
+      ['ratings', 'weekday'],
+      ['watchTime'],
+      [],
+    ])
+    expect(moveCardBetweenColumns(columns, 0, 1, 0, 0)).not.toBe(columns)
+    expect(moveCardBetweenColumns(columns, 0, 0, 0, 0)).toBe(columns)
+    expect(moveCardBetweenColumns(columns, 0, 1, 5, 0)).toBe(columns)
+    expect(moveCardBetweenColumns(columns, 1, 0, 0, 5)).toBe(columns)
+    expect(moveCardBetweenColumns(columns, 9, 0, 0, 0)).toBe(columns)
+  })
+
+  it('configures SortableJS to drag cards across columns by the grip', () => {
+    expect(STATS_SORTABLE_OPTIONS.handle).toBe('.stats-drag-handle')
+    expect(STATS_SORTABLE_OPTIONS.draggable).toBe('.stats-card')
+    expect(STATS_SORTABLE_OPTIONS.group).toBe(STATS_SORTABLE_GROUP)
+    expect(STATS_SORTABLE_OPTIONS.forceFallback).toBe(true)
+    expect(STATS_SORTABLE_OPTIONS.fallbackOnBody).toBe(true)
+    expect(STATS_SORTABLE_OPTIONS.fallbackTolerance).toBeGreaterThan(0)
+    expect(STATS_SORTABLE_OPTIONS.emptyInsertThreshold).toBeGreaterThan(0)
+    expect(STATS_SORTABLE_OPTIONS.animation).toBeGreaterThan(0)
+  })
+
+  it('leaves native draggable off so SortableJS owns dragging', () => {
     const html = render()
     const renderedOrder = Array.from(
       html.matchAll(/data-stats-card="([^"]+)"/g),
       (match) => match[1],
     )
 
-    expect(renderedOrder).toEqual(DEFAULT_STATS_CARD_ORDER)
-    expect(html.match(/draggable="true"/g)).toHaveLength(10)
-    expect(html.match(/class="stats-drag-handle"/g)).toHaveLength(10)
+    expect(renderedOrder).toEqual(distributeStatsCards(DEFAULT_STATS_CARD_ORDER, 3).flat())
+    expect(html.match(/draggable=/g)).toBeNull()
+    expect(html.match(/class="stats-drag-handle"/g)).toHaveLength(11)
   })
 
   it('marks the selected period button', () => {

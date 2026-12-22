@@ -124,7 +124,8 @@ async function seed() {
       genres: ['Drama'],
       runtime: 30,
       releaseDate: '2020-05-01',
-      directors: [{ tmdbId: 1, name: 'Director A', profileUrl: null }],
+      directors: [],
+      creators: [{ tmdbId: 1, name: 'Director A', profileUrl: null }],
       cast: [{ tmdbId: 5, name: 'Actor C', character: null, profileUrl: null }],
     },
   }))
@@ -248,10 +249,72 @@ describe('buildStats', () => {
       { tmdbId: 5, name: 'Actor C', count: 1 },
     ])
     expect(stats.topDirectors).toEqual([
-      { tmdbId: 1, name: 'Director A', count: 2 },
+      { tmdbId: 1, name: 'Director A', count: 1 },
       { tmdbId: 4, name: 'Director B', count: 1 },
     ])
+    expect(stats.topCreators).toEqual([
+      { tmdbId: 1, name: 'Director A', count: 1 },
+    ])
     expect(stats.weekdayActivity).toEqual(weekdayActivity(1, 0, 1, 1, 1, 1, 0))
+  })
+
+  it('counts directors and creators by job regardless of movie or series type', async () => {
+    await upsertItem(db, meta('tt-m1', 'movie', 'Movie One', {
+      details: {
+        directors: [{ tmdbId: 1, name: 'Director Only', profileUrl: null }],
+        creators: [{ tmdbId: 3, name: 'Movie Creator', profileUrl: null }],
+      },
+    }))
+    await upsertItem(db, meta('tt-s1', 'series', 'Show One', {
+      details: {
+        directors: [{ tmdbId: 4, name: 'Series Director', profileUrl: null }],
+        creators: [{ tmdbId: 2, name: 'Creator Only', profileUrl: null }],
+      },
+    }))
+    await upsertItem(db, meta('tt-s2', 'series', 'Show Two', {
+      details: {
+        directors: [{ tmdbId: 4, name: 'Series Director', profileUrl: null }],
+        creators: [{ tmdbId: 2, name: 'Creator Only', profileUrl: null }],
+      },
+    }))
+    await upsertProgress(db, watched(1, 'tt-m1', 'tt-m1', 'movie', '2026-12-17T10:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-s1:1:1', 'tt-s1', 'series', '2026-12-18T10:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-s2:1:1', 'tt-s2', 'series', '2026-12-19T10:00:00.000Z'))
+
+    const stats = await buildStats(db, 1, 'all', NOW)
+
+    expect(stats.topDirectors).toEqual([
+      { tmdbId: 4, name: 'Series Director', count: 2 },
+      { tmdbId: 1, name: 'Director Only', count: 1 },
+    ])
+    expect(stats.topCreators).toEqual([
+      { tmdbId: 2, name: 'Creator Only', count: 2 },
+      { tmdbId: 3, name: 'Movie Creator', count: 1 },
+    ])
+  })
+
+  it('falls back to legacy series directors as creators when creators are missing', async () => {
+    await upsertItem(db, meta('tt-s1', 'series', 'Legacy Show', {
+      details: {
+        directors: [{ tmdbId: 2, name: 'Legacy Creator', profileUrl: null }],
+      },
+    }))
+    await upsertItem(db, meta('tt-m1', 'movie', 'Legacy Movie', {
+      details: {
+        directors: [{ tmdbId: 1, name: 'Legacy Director', profileUrl: null }],
+      },
+    }))
+    await upsertProgress(db, watched(1, 'tt-s1:1:1', 'tt-s1', 'series', '2026-12-18T10:00:00.000Z'))
+    await upsertProgress(db, watched(1, 'tt-m1', 'tt-m1', 'movie', '2026-12-17T10:00:00.000Z'))
+
+    const stats = await buildStats(db, 1, 'all', NOW)
+
+    expect(stats.topDirectors).toEqual([
+      { tmdbId: 1, name: 'Legacy Director', count: 1 },
+    ])
+    expect(stats.topCreators).toEqual([
+      { tmdbId: 2, name: 'Legacy Creator', count: 1 },
+    ])
   })
 
   it('filters watched rows to the current year while keeping snapshot counts', async () => {
@@ -404,6 +467,7 @@ describe('buildStats', () => {
       completion: { completed: 0, inProgress: 0, rate: null, watchlist: 0, catalogs: 0 },
       topActors: [],
       topDirectors: [],
+      topCreators: [],
       weekdayActivity: weekdayActivity(0, 0, 0, 0, 0, 0, 0),
     })
   })

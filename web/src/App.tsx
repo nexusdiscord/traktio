@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ToastHost } from './components/ToastHost'
 import { Configure } from './pages/Configure'
 import { Catalog } from './pages/Catalog'
 import { Calendar } from './pages/Calendar'
@@ -47,17 +48,23 @@ export default function App() {
 
   const route = parseRoute(location.pathname)
 
-  if (route.kind === 'configure') return <Configure navigate={navigate} />
-  if (route.kind === 'calendar') return <Calendar navigate={navigate} />
-  if (route.kind === 'stats') return <Stats navigate={navigate} />
-  if (route.kind === 'catalog') return <Catalog navigate={navigate} />
-  if (route.kind === 'search') return <Search navigate={navigate} search={location.search} />
-  if (route.kind === 'title') {
-    return <TitlePage type={route.type} id={route.id} navigate={navigate} back={back} />
-  }
-  if (route.kind === 'person') {
-    return <PersonPage id={route.id} search={location.search} navigate={navigate} back={back} />
-  }
-  if (route.kind === 'company') return <CompanyPage id={route.id} navigate={navigate} back={back} />
-  return <Dashboard navigate={navigate} />
+  let page
+  if (route.kind === 'configure') page = <Configure navigate={navigate} />
+  else if (route.kind === 'calendar') page = <Calendar navigate={navigate} />
+  else if (route.kind === 'stats') page = <Stats navigate={navigate} />
+  else if (route.kind === 'catalog') page = <Catalog navigate={navigate} />
+  else if (route.kind === 'search') page = <Search navigate={navigate} search={location.search} />
+  else if (route.kind === 'title') {
+    page = <TitlePage type={route.type} id={route.id} navigate={navigate} back={back} />
+  } else if (route.kind === 'person') {
+    page = <PersonPage id={route.id} search={location.search} navigate={navigate} back={back} />
+  } else if (route.kind === 'company') page = <CompanyPage id={route.id} navigate={navigate} back={back} />
+  else page = <Dashboard navigate={navigate} />
+
+  return (
+    <>
+      {page}
+      <ToastHost />
+    </>
+  )
 }

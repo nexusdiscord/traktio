@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type PersonCredit, type PersonInfo } from '../api'
 import type { PersonTab } from '../routes'
+import { notify } from '../toast'
 import { LoadingState } from './LoadingState'
 import { RatingBadge } from './RatingBadge'
-import { Toast } from './Toast'
 import { WatchedBadge } from './WatchedBadge'
 
 export const CREDIT_PAGE_SIZE = 12
@@ -22,8 +22,6 @@ interface CastDetailViewProps {
   onLoadMore?: () => void
   onSelectCredit?: (credit: PersonCredit) => void
   resolvingCreditKey?: string | null
-  creditError?: string
-  onDismissCreditError?: () => void
   tab?: PersonTab
   onTabChange?: (tab: PersonTab) => void
 }
@@ -101,8 +99,6 @@ export function CastDetailView({
   onLoadMore,
   onSelectCredit,
   resolvingCreditKey,
-  creditError,
-  onDismissCreditError,
   tab = 'directed',
   onTabChange,
 }: CastDetailViewProps) {
@@ -227,7 +223,6 @@ export function CastDetailView({
                 )}
               </div>
             )}
-            <Toast message={creditError} variant="danger" onClose={onDismissCreditError} />
           </>
         )}
       </section>
@@ -241,7 +236,6 @@ export function CastDetail({ personId, fallbackName, initialTab, onBack, onOpenT
   const [tab, setTab] = useState<PersonTab>(initialTab ?? 'directed')
   const [visibleCreditCount, setVisibleCreditCount] = useState(CREDIT_PAGE_SIZE)
   const [resolvingCreditKey, setResolvingCreditKey] = useState<string | null>(null)
-  const [creditError, setCreditError] = useState('')
   const resolveTokenRef = useRef(0)
   const resolvingRef = useRef(false)
 
@@ -257,7 +251,6 @@ export function CastDetail({ personId, fallbackName, initialTab, onBack, onOpenT
     setError('')
     setVisibleCreditCount(CREDIT_PAGE_SIZE)
     setResolvingCreditKey(null)
-    setCreditError('')
     api.getPerson(personId)
       .then((result) => { if (active) setData(result.person) })
       .catch((err: unknown) => {
@@ -276,7 +269,6 @@ export function CastDetail({ personId, fallbackName, initialTab, onBack, onOpenT
     const token = ++resolveTokenRef.current
     const key = `${credit.mediaType}:${credit.tmdbId}`
     setResolvingCreditKey(key)
-    setCreditError('')
     api.resolveCredit(credit.mediaType, credit.tmdbId)
       .then((result) => {
         if (resolveTokenRef.current !== token) return
@@ -284,7 +276,7 @@ export function CastDetail({ personId, fallbackName, initialTab, onBack, onOpenT
       })
       .catch((err: unknown) => {
         if (resolveTokenRef.current !== token) return
-        setCreditError(err instanceof Error ? err.message : 'Unable to open title details.')
+        notify(err instanceof Error ? err.message : 'Unable to open title details.')
       })
       .finally(() => {
         if (resolveTokenRef.current !== token) return
@@ -305,8 +297,6 @@ export function CastDetail({ personId, fallbackName, initialTab, onBack, onOpenT
           onLoadMore={() => setVisibleCreditCount((count) => count + CREDIT_PAGE_SIZE)}
           onSelectCredit={onOpenTitle ? openCredit : undefined}
           resolvingCreditKey={resolvingCreditKey}
-          creditError={creditError}
-          onDismissCreditError={() => setCreditError('')}
           tab={tab}
           onTabChange={setTab}
         />

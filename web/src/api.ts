@@ -77,6 +77,7 @@ export interface WatchStats {
   }
   topActors: Array<{ tmdbId: number | null; name: string; count: number }>
   topDirectors: Array<{ tmdbId: number | null; name: string; count: number }>
+  topCreators: Array<{ tmdbId: number | null; name: string; count: number }>
   weekdayActivity: Array<{ weekday: string; count: number }>
 }
 
@@ -364,6 +365,7 @@ export interface ItemDetails {
   releaseDate: string | null
   digitalReleaseDate?: string
   directors: ItemPerson[]
+  creators?: ItemPerson[]
   cast: ItemCastMember[]
   productionCompanies: ItemProductionCompany[]
   productionCountries: string[]

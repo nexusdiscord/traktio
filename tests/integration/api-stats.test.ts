@@ -92,6 +92,8 @@ describe('watch stats API', () => {
       totals: { titles: 0, movies: 0, series: 0, episodes: 0, inProgress: 0 },
       topGenres: [],
       topActors: [],
+      topDirectors: [],
+      topCreators: [],
     })
     expect(res.body.ratings.average).toBeNull()
     expect(res.body.completion.rate).toBeNull()

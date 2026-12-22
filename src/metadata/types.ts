@@ -130,6 +130,7 @@ export interface MetaDetails {
   releaseDate: string | null
   digitalReleaseDate?: string
   directors: MetaPerson[]
+  creators?: MetaPerson[]
   cast: MetaCastMember[]
   productionCompanies: MetaProductionCompany[]
   productionCountries: string[]

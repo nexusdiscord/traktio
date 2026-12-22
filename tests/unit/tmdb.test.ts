@@ -276,6 +276,7 @@ describe('TMDB series enrichment', () => {
           ],
         },
       }))
+      .mockResolvedValueOnce(response({ episodes: [] }))
     stubGlobal('fetch', fetchMock)
 
     const enriched = await enrichSeriesWithTmdb(meta, 'key', new AbortController().signal)
@@ -286,7 +287,8 @@ describe('TMDB series enrichment', () => {
       genres: ['Comedy'],
       runtime: 22,
       releaseDate: '2007-09-24',
-      directors: [
+      directors: [],
+      creators: [
         {
           tmdbId: 321,
           name: 'Chuck Lorre',
@@ -316,6 +318,99 @@ describe('TMDB series enrichment', () => {
       productionCountries: ['United States of America'],
       status: 'ongoing',
     })
+  })
+
+  it('maps series episode directors separately from created_by creators', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+      .mockResolvedValueOnce(response({
+        first_air_date: '2007-09-24',
+        seasons: [{ season_number: 1 }],
+        created_by: [{ id: 321, name: 'Creator One', profile_path: null }],
+        credits: {
+          crew: [{ id: 400, name: 'Series Crew Director', job: 'Director' }],
+          cast: [],
+        },
+      }))
+      .mockResolvedValueOnce(response({
+        episodes: [
+          {
+            season_number: 1,
+            episode_number: 1,
+            crew: [
+              { id: 401, name: 'Episode Director A', job: 'Director', profile_path: '/a.jpg' },
+              { id: 402, name: 'Writer', job: 'Writer' },
+            ],
+          },
+          {
+            season_number: 1,
+            episode_number: 2,
+            crew: [
+              { id: 401, name: 'Episode Director A', job: 'Director', profile_path: '/a.jpg' },
+              { id: 403, name: 'Episode Director B', job: 'Director', profile_path: null },
+            ],
+          },
+        ],
+      }))
+    stubGlobal('fetch', fetchMock)
+
+    const enriched = await enrichSeriesWithTmdb(
+      { ...meta, videos: null },
+      'key',
+      new AbortController().signal,
+    )
+
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(enriched.details?.directors).toEqual([
+      { tmdbId: 400, name: 'Series Crew Director', profileUrl: null },
+      { tmdbId: 401, name: 'Episode Director A', profileUrl: 'https://image.tmdb.org/t/p/w185/a.jpg' },
+      { tmdbId: 403, name: 'Episode Director B', profileUrl: null },
+    ])
+    expect(enriched.details?.creators).toEqual([
+      { tmdbId: 321, name: 'Creator One', profileUrl: null },
+    ])
+  })
+
+  it('merges episode directors with credits directors without duplicates', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ tv_results: [{ id: 123 }] }))
+      .mockResolvedValueOnce(response({
+        first_air_date: '2007-09-24',
+        seasons: [{ season_number: 1 }],
+        created_by: [],
+        credits: {
+          crew: [
+            { id: 400, name: 'Vince Gilligan', job: 'Director', profile_path: '/v.jpg' },
+            { id: 400, name: 'Vince Gilligan', job: 'Producer', profile_path: '/v.jpg' },
+          ],
+          cast: [],
+        },
+      }))
+      .mockResolvedValueOnce(response({
+        episodes: [
+          {
+            season_number: 1,
+            episode_number: 1,
+            crew: [
+              { id: 400, name: 'Vince Gilligan', job: 'Director', profile_path: '/v.jpg' },
+              { id: 401, name: 'Michelle MacLaren', job: 'Director', profile_path: '/m.jpg' },
+            ],
+          },
+        ],
+      }))
+    stubGlobal('fetch', fetchMock)
+
+    const enriched = await enrichSeriesWithTmdb(
+      { ...meta, videos: null },
+      'key',
+      new AbortController().signal,
+    )
+
+    expect(enriched.details?.directors).toEqual([
+      { tmdbId: 400, name: 'Vince Gilligan', profileUrl: 'https://image.tmdb.org/t/p/w185/v.jpg' },
+      { tmdbId: 401, name: 'Michelle MacLaren', profileUrl: 'https://image.tmdb.org/t/p/w185/m.jpg' },
+    ])
+    expect(enriched.details?.creators).toEqual([])
   })
 
   it('maps TMDB series statuses to dashboard statuses', async () => {
@@ -428,6 +523,7 @@ describe('TMDB movie artwork enrichment', () => {
             { id: 601, name: 'Jane Director', job: 'Director', profile_path: '/jane.jpg' },
             { id: 602, name: 'Jane Director', job: 'Director', profile_path: '/jane-2.jpg' },
             { name: 'No Photo Director', job: 'Director' },
+            { id: 603, name: 'Jane Creator', job: 'Creator', profile_path: '/creator.jpg' },
             { name: 'Other Person', job: 'Editor' },
           ],
           cast: [{ id: 501, name: 'Lead Actor', character: 'Hero', profile_path: '/lead.jpg' }],
@@ -456,6 +552,13 @@ describe('TMDB movie artwork enrichment', () => {
           profileUrl: 'https://image.tmdb.org/t/p/w185/jane.jpg',
         },
         { tmdbId: null, name: 'No Photo Director', profileUrl: null },
+      ],
+      creators: [
+        {
+          tmdbId: 603,
+          name: 'Jane Creator',
+          profileUrl: 'https://image.tmdb.org/t/p/w185/creator.jpg',
+        },
       ],
       cast: [{ tmdbId: 501, name: 'Lead Actor', character: 'Hero', profileUrl: 'https://image.tmdb.org/t/p/w185/lead.jpg' }],
       productionCompanies: [{ tmdbId: 2001, name: 'Example Studio', logoUrl: null }],
@@ -814,6 +917,44 @@ describe('TMDB person lookup', () => {
         },
       ],
     })
+  })
+
+  it('keeps both creator and director credits for the same series', async () => {
+    stubGlobal('fetch', vi.fn().mockResolvedValue(response({
+      id: 42,
+      name: 'Ada Creator',
+      combined_credits: {
+        cast: [],
+        crew: [
+          {
+            id: 101, media_type: 'tv', name: 'Shared Show', job: 'Director',
+            first_air_date: '2020-01-01', popularity: 1,
+          },
+          {
+            id: 101, media_type: 'tv', name: 'Shared Show', job: 'Writer',
+            first_air_date: '2020-01-01', popularity: 1,
+          },
+          {
+            id: 101, media_type: 'tv', name: 'Shared Show', job: 'Creator',
+            first_air_date: '2020-01-01', popularity: 1,
+          },
+          {
+            id: 101, media_type: 'tv', name: 'Shared Show', job: 'Director',
+            first_air_date: '2020-01-01', popularity: 1,
+          },
+        ],
+      },
+    })))
+
+    const person = await fetchPersonWithTmdb(42, 'key', new AbortController().signal)
+
+    expect(person?.credits.map((credit) => ({
+      title: credit.title,
+      character: credit.character,
+    }))).toEqual([
+      { title: 'Shared Show', character: 'Director' },
+      { title: 'Shared Show', character: 'Creator' },
+    ])
   })
 
   it('keeps only named, non-self roles', () => {

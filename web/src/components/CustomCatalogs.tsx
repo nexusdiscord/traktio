@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api, type CustomCatalog, type CustomCatalogItem, type WatchlistItem } from '../api'
+import { notify, notifyError } from '../toast'
 import { LoadingState } from './LoadingState'
 import { CatalogManager } from './CatalogManager'
-import { Toast, type ToastVariant } from './Toast'
+import { ConfirmDialog } from './ConfirmDialog'
 import { WatchlistCard } from './WatchlistCard'
 
-function message(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback
+export function needsDeleteConfirmation(catalog: { itemCount: number }): boolean {
+  return catalog.itemCount > 0
 }
 
 export function CustomCatalogs({
@@ -28,7 +29,6 @@ export function CustomCatalogs({
   const [watchlistEnabled, setWatchlistEnabled] = useState(true)
   const [items, setItems] = useState<CustomCatalogItem[]>([])
   const [itemsLoading, setItemsLoading] = useState(false)
-  const [error, setError] = useState('')
   const [newName, setNewName] = useState('')
   const [newType, setNewType] = useState<'movie' | 'series'>('movie')
   const [creating, setCreating] = useState(false)
@@ -39,6 +39,8 @@ export function CustomCatalogs({
   const [editNotice, setEditNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [hideDisabled, setHideDisabled] = useState(false)
+  const [deleting, setDeleting] = useState<CustomCatalog | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
 
   const entries: CustomCatalog[] = [
     {
@@ -77,7 +79,7 @@ export function CustomCatalogs({
         setWatchlistPosition(result.watchlistPosition)
         setWatchlistEnabled(result.watchlistEnabled)
       })
-      .catch((err: unknown) => { if (mounted) setError(message(err, 'Unable to load catalogs.')) })
+      .catch((err: unknown) => { if (mounted) notifyError(err, 'Unable to load catalogs.') })
     return () => { mounted = false }
   }, [])
 
@@ -90,7 +92,7 @@ export function CustomCatalogs({
     setItemsLoading(true)
     api.getCatalogItems(activeId)
       .then((result) => { if (mounted) setItems(result.items) })
-      .catch((err: unknown) => { if (mounted) setError(message(err, 'Unable to load titles.')) })
+      .catch((err: unknown) => { if (mounted) notifyError(err, 'Unable to load titles.') })
       .finally(() => { if (mounted) setItemsLoading(false) })
     return () => { mounted = false }
   }, [activeId])
@@ -99,14 +101,13 @@ export function CustomCatalogs({
     const name = newName.trim()
     if (!name || busy) return
     setBusy(true)
-    setError('')
     try {
       const result = await api.createCatalog(name, newType)
       setNewName('')
       setCreating(false)
       await reload(result.catalog.id)
     } catch (err) {
-      setError(message(err, 'Unable to create the catalog.'))
+      notifyError(err, 'Unable to create the catalog.')
     } finally {
       setBusy(false)
     }
@@ -119,7 +120,6 @@ export function CustomCatalogs({
     setEditImportUrl('')
     setEditNotice('')
     setActiveId(catalog.id)
-    setError('')
   }
 
   function closeEdit() {
@@ -140,13 +140,12 @@ export function CustomCatalogs({
     const name = editName.trim()
     if (!catalog || !name || busy) return
     setBusy(true)
-    setError('')
     try {
       await api.renameCatalog(catalog.id, name)
       await reload(catalog.id)
       closeEdit()
     } catch (err) {
-      setError(message(err, 'Unable to rename the catalog.'))
+      notifyError(err, 'Unable to rename the catalog.')
     } finally {
       setBusy(false)
     }
@@ -157,14 +156,13 @@ export function CustomCatalogs({
     const metaId = editMetaId.trim()
     if (!catalog || !metaId || busy) return
     setBusy(true)
-    setError('')
     try {
       await api.addCatalogItem(catalog.id, metaId)
       setEditMetaId('')
       await refreshItems(catalog.id)
       setEditNotice(`Added ${metaId}.`)
     } catch (err) {
-      setError(message(err, 'Unable to add the title.'))
+      notifyError(err, 'Unable to add the title.')
     } finally {
       setBusy(false)
     }
@@ -175,14 +173,13 @@ export function CustomCatalogs({
     const url = editImportUrl.trim()
     if (!catalog || !url || busy) return
     setBusy(true)
-    setError('')
     try {
       const result = await api.importCatalog(catalog.id, url)
       setEditImportUrl('')
       await refreshItems(catalog.id)
       setEditNotice(`Imported ${result.imported} titles${result.skipped > 0 ? `, skipped ${result.skipped}` : ''}.`)
     } catch (err) {
-      setError(message(err, 'Unable to import the playlist.'))
+      notifyError(err, 'Unable to import the playlist.')
     } finally {
       setBusy(false)
     }
@@ -190,29 +187,45 @@ export function CustomCatalogs({
 
   async function removeItem(metaId: string) {
     if (!active) return
-    setError('')
     try {
       await api.removeCatalogItem(active.id, metaId)
       setItems((current) => current.filter((item) => item.metaId !== metaId))
       await reload(active.id)
     } catch (err) {
-      setError(message(err, 'Unable to remove the title.'))
+      notifyError(err, 'Unable to remove the title.')
     }
   }
 
   async function deleteCatalog(catalog: CustomCatalog) {
-    setError('')
     try {
       await api.deleteCatalog(catalog.id)
       if (catalog.id === activeId) setActiveId(0)
       await reload()
     } catch (err) {
-      setError(message(err, 'Unable to delete the catalog.'))
+      notifyError(err, 'Unable to delete the catalog.')
+    }
+  }
+
+  function requestDelete(catalog: CustomCatalog) {
+    if (needsDeleteConfirmation(catalog)) {
+      setDeleting(catalog)
+      return
+    }
+    void deleteCatalog(catalog)
+  }
+
+  async function confirmDelete() {
+    if (!deleting || deleteBusy) return
+    setDeleteBusy(true)
+    try {
+      await deleteCatalog(deleting)
+      setDeleting(null)
+    } finally {
+      setDeleteBusy(false)
     }
   }
 
   async function setEnabled(catalog: CustomCatalog, enabled: boolean) {
-    setError('')
     try {
       if (catalog.id === 0) {
         const result = await api.setWatchlistEnabled(enabled)
@@ -222,19 +235,18 @@ export function CustomCatalogs({
       const result = await api.updateCatalog(catalog.id, { enabled })
       setCatalogs((current) => current.map((entry) => entry.id === catalog.id ? result.catalog : entry))
     } catch (err) {
-      setError(message(err, 'Unable to update the catalog.'))
+      notifyError(err, 'Unable to update the catalog.')
     }
   }
 
   async function reorder(ids: number[]) {
-    setError('')
     try {
       const result = await api.reorderCatalogs(ids)
       setCatalogs(result.catalogs)
       setWatchlistPosition(result.watchlistPosition)
       setWatchlistEnabled(result.watchlistEnabled)
     } catch (err) {
-      setError(message(err, 'Unable to reorder the catalogs.'))
+      notifyError(err, 'Unable to reorder the catalogs.')
     }
   }
 
@@ -288,8 +300,16 @@ export function CustomCatalogs({
           onClose={closeEdit}
         />
       )}
-
-      <Toast message={error} variant="danger" onClose={() => setError('')} />
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${deleting.name}?`}
+          message={`This catalog contains ${deleting.itemCount} ${deleting.itemCount === 1 ? 'title' : 'titles'}. Deleting it cannot be undone.`}
+          confirmLabel="Delete catalog"
+          busy={deleteBusy}
+          onConfirm={() => void confirmDelete()}
+          onClose={() => { if (!deleteBusy) setDeleting(null) }}
+        />
+      )}
 
       <>
           <CatalogManager
@@ -302,7 +322,7 @@ export function CustomCatalogs({
             onEdit={openEdit}
             onNew={() => setCreating(true)}
             onOpen={(catalog) => setActiveId(catalog.id)}
-            onDelete={(catalog) => void deleteCatalog(catalog)}
+            onDelete={requestDelete}
             onMove={move}
             onDrop={drop}
           />
@@ -340,7 +360,7 @@ export function CustomCatalogs({
                   <small>{active.type === 'movie' ? 'Movies' : 'Series'} · Stremio catalog</small>
                 </h3>
                 <div className="catalog-panel-actions">
-                  <button className="text-button" type="button" onClick={() => void deleteCatalog(active)}>
+                  <button className="text-button" type="button" onClick={() => requestDelete(active)}>
                     Delete
                   </button>
                 </div>
@@ -681,7 +701,6 @@ export function AddToCatalog({
   const [watchlisted, setWatchlisted] = useState(false)
   const [open, setOpen] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
-  const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null)
 
   useEffect(() => {
     let mounted = true
@@ -712,9 +731,9 @@ export function AddToCatalog({
     try {
       await api.addToWatchlist(type, metaId)
       setOpen(false)
-      setToast({ message: 'Added to watchlist.', variant: 'normal' })
+      notify('Added to watchlist.')
     } catch (err) {
-      setToast({ message: message(err, 'Unable to add to the watchlist.'), variant: 'danger' })
+      notifyError(err, 'Unable to add to the watchlist.')
     } finally {
       setBusyId(null)
     }
@@ -726,9 +745,9 @@ export function AddToCatalog({
     try {
       await api.addCatalogItem(catalog.id, metaId)
       setOpen(false)
-      setToast({ message: `Added to ${catalog.name}.`, variant: 'normal' })
+      notify(`Added to ${catalog.name}.`)
     } catch (err) {
-      setToast({ message: message(err, 'Unable to add to the catalog.'), variant: 'danger' })
+      notifyError(err, 'Unable to add to the catalog.')
     } finally {
       setBusyId(null)
     }
@@ -750,11 +769,6 @@ export function AddToCatalog({
           onClose={() => setOpen(false)}
         />
       )}
-      <Toast
-        message={toast?.message}
-        variant={toast?.variant}
-        onClose={() => setToast(null)}
-      />
     </>
   )
 }

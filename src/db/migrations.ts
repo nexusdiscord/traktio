@@ -34,4 +34,5 @@ export const MIGRATIONS: Migration[] = [
   { version: 24, name: "024_catalog_type.sql", sql: "ALTER TABLE custom_catalogs ADD COLUMN type TEXT NOT NULL DEFAULT 'movie' CHECK (type IN ('movie', 'series'));\n\nUPDATE custom_catalogs SET type = (\n  SELECT i.type FROM custom_catalog_items i\n  WHERE i.catalog_id = custom_catalogs.id\n  ORDER BY i.position ASC, i.added_at ASC\n  LIMIT 1\n) WHERE EXISTS (SELECT 1 FROM custom_catalog_items i WHERE i.catalog_id = custom_catalogs.id);\n\nDELETE FROM custom_catalog_items\nWHERE type <> (SELECT c.type FROM custom_catalogs c WHERE c.id = custom_catalog_items.catalog_id);\n\nALTER TABLE custom_catalog_items DROP COLUMN type;\n" },
   { version: 25, name: "025_watchlist_enabled.sql", sql: "ALTER TABLE app_settings ADD COLUMN watchlist_enabled INTEGER NOT NULL DEFAULT 1;\r\n" },
   { version: 26, name: "026_movie_digital_release.sql", sql: "UPDATE items SET tmdb_checked_at = NULL WHERE type = 'movie' AND details_json IS NOT NULL;\r\n" },
+  { version: 27, name: "027_title_creators.sql", sql: "UPDATE items SET tmdb_checked_at = NULL WHERE details_json IS NOT NULL;\n" },
 ]

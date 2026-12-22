@@ -71,3 +71,11 @@ describe('dashboard header overlay', () => {
     expect(selectors.some((selector) => /\.dashboard-topbar[^,]*\*/.test(selector))).toBe(true)
   })
 })
+
+describe('stats card drag cursor', () => {
+  it('shows the grab cursor only on the drag handle, not the whole card', () => {
+    expect(declaredValue('.stats-card', 'cursor')).not.toBe('grab')
+    expect(declaredValue('.stats-drag-handle', 'cursor')).toBe('grab')
+    expect(declaredValue('.stats-drag-handle', 'pointer-events')).not.toBe('none')
+  })
+})

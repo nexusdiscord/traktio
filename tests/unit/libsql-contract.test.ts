@@ -30,7 +30,7 @@ describe('libSQL database contract', () => {
     const version = await database.query<{ version: number }>(
       'SELECT MAX(version) AS version FROM schema_migrations',
     ).get()
-    expect(version?.version).toBe(26)
+    expect(version?.version).toBe(27)
     const legacy = await database.query<{ user_version: number }>('PRAGMA user_version').get()
     expect(legacy?.user_version).toBe(0)
     const tables = (await database.query<{ name: string }>(

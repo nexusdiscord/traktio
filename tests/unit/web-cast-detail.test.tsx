@@ -126,7 +126,7 @@ describe('CastDetailView', () => {
     expect(plain).not.toContain('<button')
   })
 
-  it('disables the card being resolved and renders a resolve error', () => {
+  it('disables the card being resolved and leaves resolve errors to the toast host', () => {
     const resolving = renderToStaticMarkup(
       <CastDetailView
         person={makePerson()}
@@ -138,15 +138,13 @@ describe('CastDetailView', () => {
     expect(disabledButtons).toHaveLength(1)
     expect(disabledButtons[0]).toContain('aria-label="View details for New Show"')
 
-    const failed = renderToStaticMarkup(
+    const ready = renderToStaticMarkup(
       <CastDetailView
         person={makePerson()}
         onSelectCredit={() => undefined}
-        creditError="Unable to open title details."
       />,
     )
-    expect(failed).toContain('role="alert"')
-    expect(failed).toContain('Unable to open title details.')
+    expect(ready).not.toContain('role="alert"')
   })
 })
 

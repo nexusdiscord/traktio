@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type CompanyInfo } from '../api'
+import { notify } from '../toast'
 import { CREDIT_PAGE_SIZE, CreditCard } from './CastDetail'
 import { LoadingState } from './LoadingState'
-import { Toast } from './Toast'
 
 interface CompanyDetailProps {
   companyId: number
@@ -17,8 +17,6 @@ interface CompanyDetailViewProps {
   onLoadMore?: () => void
   onSelectCredit?: (credit: CompanyInfo['credits'][number]) => void
   resolvingCreditKey?: string | null
-  creditError?: string
-  onDismissCreditError?: () => void
 }
 
 export function CompanyDetailView({
@@ -27,8 +25,6 @@ export function CompanyDetailView({
   onLoadMore,
   onSelectCredit,
   resolvingCreditKey,
-  creditError,
-  onDismissCreditError,
 }: CompanyDetailViewProps) {
   const visibleCredits = company.credits.slice(0, visibleCreditCount)
   const hasMoreCredits = company.credits.length > visibleCreditCount
@@ -92,7 +88,6 @@ export function CompanyDetailView({
                 </button>
               )}
             </div>
-            <Toast message={creditError} variant="danger" onClose={onDismissCreditError} />
           </>
         )}
       </section>
@@ -105,7 +100,6 @@ export function CompanyDetail({ companyId, fallbackName, onBack, onOpenTitle }: 
   const [error, setError] = useState('')
   const [visibleCreditCount, setVisibleCreditCount] = useState(CREDIT_PAGE_SIZE)
   const [resolvingCreditKey, setResolvingCreditKey] = useState<string | null>(null)
-  const [creditError, setCreditError] = useState('')
   const resolveTokenRef = useRef(0)
   const resolvingRef = useRef(false)
 
@@ -117,7 +111,6 @@ export function CompanyDetail({ companyId, fallbackName, onBack, onOpenTitle }: 
     setError('')
     setVisibleCreditCount(CREDIT_PAGE_SIZE)
     setResolvingCreditKey(null)
-    setCreditError('')
     api.getCompany(companyId)
       .then((result) => { if (active) setData(result.company) })
       .catch((err: unknown) => {
@@ -136,7 +129,6 @@ export function CompanyDetail({ companyId, fallbackName, onBack, onOpenTitle }: 
     const token = ++resolveTokenRef.current
     const key = `${credit.mediaType}:${credit.tmdbId}`
     setResolvingCreditKey(key)
-    setCreditError('')
     api.resolveCredit(credit.mediaType, credit.tmdbId)
       .then((result) => {
         if (resolveTokenRef.current !== token) return
@@ -144,7 +136,7 @@ export function CompanyDetail({ companyId, fallbackName, onBack, onOpenTitle }: 
       })
       .catch((err: unknown) => {
         if (resolveTokenRef.current !== token) return
-        setCreditError(err instanceof Error ? err.message : 'Unable to open title details.')
+        notify(err instanceof Error ? err.message : 'Unable to open title details.')
       })
       .finally(() => {
         if (resolveTokenRef.current !== token) return
@@ -165,8 +157,6 @@ export function CompanyDetail({ companyId, fallbackName, onBack, onOpenTitle }: 
           onLoadMore={() => setVisibleCreditCount((count) => count + CREDIT_PAGE_SIZE)}
           onSelectCredit={onOpenTitle ? openCredit : undefined}
           resolvingCreditKey={resolvingCreditKey}
-          creditError={creditError}
-          onDismissCreditError={() => setCreditError('')}
         />
       ) : error ? (
         <p className="form-error" role="alert">{error}</p>

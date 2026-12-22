@@ -156,10 +156,34 @@ function personList(value: unknown, max = 10): MetaPerson[] {
 
 function movieDirectors(credits: unknown): MetaPerson[] {
   if (!isRecord(credits) || !Array.isArray(credits.crew)) return []
+  return peopleByJob(credits.crew, 'Director')
+}
+
+function movieCreators(credits: unknown): MetaPerson[] {
+  if (!isRecord(credits) || !Array.isArray(credits.crew)) return []
+  return peopleByJob(credits.crew, 'Creator')
+}
+
+function mergePeople(lists: MetaPerson[][]): MetaPerson[] {
   const seen = new Set<string>()
   const result: MetaPerson[] = []
-  for (const entry of credits.crew) {
-    if (!isRecord(entry) || entry.job !== 'Director') continue
+  for (const list of lists) {
+    for (const person of list) {
+      if (seen.has(person.name)) continue
+      seen.add(person.name)
+      result.push(person)
+      if (result.length >= 10) return result
+    }
+  }
+  return result
+}
+
+function peopleByJob(crew: unknown, job: string): MetaPerson[] {
+  if (!Array.isArray(crew)) return []
+  const seen = new Set<string>()
+  const result: MetaPerson[] = []
+  for (const entry of crew) {
+    if (!isRecord(entry) || entry.job !== job) continue
     const person = personEntry(entry)
     if (!person || seen.has(person.name)) continue
     seen.add(person.name)
@@ -206,20 +230,29 @@ function extractDigitalReleaseDate(value: unknown): string | null {
   return earliestUs ?? earliestAny
 }
 
-function mapMetaDetails(details: Record<string, unknown>, type: MediaType): MetaDetails | null {
+function mapMetaDetails(
+  details: Record<string, unknown>,
+  type: MediaType,
+  episodeDirectors: MetaPerson[] = [],
+): MetaDetails | null {
   const credits = details.credits
   const runtime = type === 'movie'
     ? positiveInteger(details.runtime)
     : Array.isArray(details.episode_run_time) ? positiveInteger(details.episode_run_time[0]) : null
   const status = type === 'series' ? seriesStatus(details.status) : null
   const digitalReleaseDate = type === 'movie' ? extractDigitalReleaseDate(details.release_dates) : null
+  const directors = mergePeople([movieDirectors(credits), episodeDirectors])
+  const creators = type === 'movie'
+    ? movieCreators(credits)
+    : mergePeople([personList(details.created_by), movieCreators(credits)])
   const mapped: MetaDetails = {
     overview: nonEmptyString(details.overview),
     genres: stringNames(details.genres),
     runtime,
     releaseDate: validAirDate(type === 'movie' ? details.release_date : details.first_air_date),
     ...(digitalReleaseDate !== null ? { digitalReleaseDate } : {}),
-    directors: type === 'movie' ? movieDirectors(credits) : personList(details.created_by),
+    directors,
+    creators,
     cast: castMembers(credits),
     productionCompanies: productionCompanies(details.production_companies),
     productionCountries: stringNames(details.production_countries),
@@ -231,6 +264,7 @@ function mapMetaDetails(details: Record<string, unknown>, type: MediaType): Meta
     mapped.releaseDate !== null ||
     mapped.digitalReleaseDate !== undefined ||
     mapped.directors.length > 0 ||
+    (mapped.creators?.length ?? 0) > 0 ||
     mapped.cast.length > 0 ||
     mapped.productionCompanies.length > 0 ||
     mapped.productionCountries.length > 0 ||
@@ -353,6 +387,7 @@ export async function enrichSeriesWithTmdb(
     }
 
     const tmdbVideosByEpisode = new Map<string, MetaVideo>()
+    const episodeDirectors: MetaPerson[] = []
     const seasons = getSeasonNumbers(meta.videos, details.seasons)
     let nextSeason = 0
     const loadSeason = async () => {
@@ -371,6 +406,7 @@ export async function enrichSeriesWithTmdb(
           const entrySeason = integer(entry.season_number)
           const episode = integer(entry.episode_number, 1)
           if (entrySeason === null || episode === null) continue
+          episodeDirectors.push(...peopleByJob(entry.crew, 'Director'))
           const airDate = validAirDate(entry.air_date)
           const stillUrl = imageUrl(entry.still_path)
           const episodeRating = rating(entry.vote_average)
@@ -421,7 +457,7 @@ export async function enrichSeriesWithTmdb(
 
     const seriesRating = rating(details.vote_average)
     const seriesScores = seriesRating !== null ? { ...(meta.scores ?? {}), tmdb: seriesRating } : meta.scores
-    const seriesDetails = mapMetaDetails(details, 'series')
+    const seriesDetails = mapMetaDetails(details, 'series', episodeDirectors)
     return {
       ...meta,
       tmdbId: tvId,
@@ -493,7 +529,11 @@ export function isActingRole(character: string | null): boolean {
 function personCredits(value: unknown): PersonCredit[] {  if (!isRecord(value)) return []
   const seen = new Set<string>()
   const result: MappedCredit[] = []
-  const add = (kind: 'cast' | 'crew', entries: unknown, toRole: (entry: Record<string, unknown>) => string | null | undefined) => {
+  const add = (
+    kind: 'cast' | 'crew',
+    entries: unknown,
+    toRole: (entry: Record<string, unknown>) => string | null | undefined,
+  ) => {
     if (!Array.isArray(entries)) return
     for (const entry of entries) {
       if (!isRecord(entry)) continue
@@ -505,10 +545,14 @@ function personCredits(value: unknown): PersonCredit[] {  if (!isRecord(value)) 
       if (!mapped) continue
       const role = toRole(entry)
       if (role === undefined) continue
-      const key = `${kind}:${mediaType}:${mapped.tmdbId}`
+      const character = mapped.character ?? role
+      // Cast is deduped per title; crew keeps each role (e.g. Director and Creator on one series).
+      const key = kind === 'cast'
+        ? `cast:${mediaType}:${mapped.tmdbId}`
+        : `crew:${mediaType}:${mapped.tmdbId}:${character}`
       if (seen.has(key)) continue
       seen.add(key)
-      result.push({ ...mapped, character: mapped.character ?? role })
+      result.push({ ...mapped, character })
     }
   }
   add('cast', value.cast, (entry) => isActingRole(nonEmptyString(entry.character)) ? null : undefined)

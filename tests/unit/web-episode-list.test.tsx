@@ -228,6 +228,7 @@ describe('DetailFacts', () => {
     releaseDate: '2026-03-04',
     digitalReleaseDate: '2026-11-10',
     directors: [],
+    creators: [],
     cast: [],
     productionCompanies: [],
     productionCountries: [],
@@ -260,6 +261,46 @@ describe('DetailFacts', () => {
 
     expect(html).toContain('class="detail-facts"')
     expect(html).toContain('<dt>Digital release</dt><dd>Nov 10, 2026</dd>')
+  })
+
+  it('renders directors for movies and creators for series with separate labels', () => {
+    const movie = renderToStaticMarkup(
+      <DetailFacts
+        type="movie"
+        details={{
+          ...details,
+          directors: [{ tmdbId: 1, name: 'Movie Director', profileUrl: null }],
+          creators: [{ tmdbId: 2, name: 'Movie Creator', profileUrl: null }],
+        }}
+      />,
+    )
+    expect(movie).toContain('<dt>Directed by</dt>')
+    expect(movie).toContain('Movie Director')
+    expect(movie).toContain('<dt>Created by</dt>')
+    expect(movie).toContain('Movie Creator')
+
+    const series = renderToStaticMarkup(
+      <DetailFacts
+        type="series"
+        details={{
+          ...details,
+          directors: [{ tmdbId: 1, name: 'Series Director', profileUrl: null }],
+          creators: [{ tmdbId: 2, name: 'Series Creator', profileUrl: null }],
+        }}
+      />,
+    )
+    expect(series).toContain('<dt>Directed by</dt>')
+    expect(series).toContain('Series Director')
+    expect(series).toContain('<dt>Created by</dt>')
+    expect(series).toContain('Series Creator')
+  })
+
+  it('omits the directors and creators facts when empty', () => {
+    const html = renderToStaticMarkup(
+      <DetailFacts type="series" details={{ ...details, directors: [], creators: [] }} />,
+    )
+    expect(html).not.toContain('Directed by')
+    expect(html).not.toContain('Created by')
   })
 })
 

@@ -65,6 +65,7 @@ export interface WatchStats {
   }
   topActors: TopPerson[]
   topDirectors: TopPerson[]
+  topCreators: TopPerson[]
   weekdayActivity: Array<{ weekday: string; count: number }>
 }
 
@@ -313,6 +314,7 @@ export async function buildStats(
   const rated: RatedTitle[] = []
   const actorCounts = new Map<string, TopPerson>()
   const directorCounts = new Map<string, TopPerson>()
+  const creatorCounts = new Map<string, TopPerson>()
 
   for (const row of titles.values()) {
     const details = detailsFor(row)
@@ -329,7 +331,16 @@ export async function buildStats(
         countPeople(actorCounts, details.cast)
       }
       if (Array.isArray(details.directors)) {
-        countPeople(directorCounts, details.directors)
+        const hasCreators = Array.isArray(details.creators)
+        // Legacy cached series details stored TMDB created_by entries in `directors`.
+        if (!hasCreators && row.type === 'series') {
+          countPeople(creatorCounts, details.directors)
+        } else {
+          countPeople(directorCounts, details.directors)
+        }
+      }
+      if (Array.isArray(details.creators)) {
+        countPeople(creatorCounts, details.creators)
       }
     }
 
@@ -497,6 +508,7 @@ export async function buildStats(
     },
     topActors: topPeople(actorCounts, TOP_PEOPLE_LIMIT),
     topDirectors: topPeople(directorCounts, TOP_PEOPLE_LIMIT),
+    topCreators: topPeople(creatorCounts, TOP_PEOPLE_LIMIT),
     weekdayActivity,
   }
 }

@@ -1,10 +1,12 @@
 import {
   useEffect,
+  useRef,
   useState,
-  type DragEvent,
+  type CSSProperties,
   type FormEvent,
   type ReactNode,
 } from 'react'
+import Sortable from 'sortablejs'
 import {
   api,
   PasswordRequiredError,
@@ -89,6 +91,7 @@ export type StatsCardId =
   | 'completion'
   | 'actors'
   | 'directors'
+  | 'creators'
 
 export const DEFAULT_STATS_CARD_ORDER: StatsCardId[] = [
   'weekday',
@@ -101,54 +104,176 @@ export const DEFAULT_STATS_CARD_ORDER: StatsCardId[] = [
   'completion',
   'actors',
   'directors',
+  'creators',
 ]
 
-const STATS_CARD_ORDER_KEY = 'traktio.stats.cardOrder'
+export type StatsCardColumn = StatsCardId[]
+
+const STATS_LAYOUT_KEY = 'traktio.stats.cardOrder'
+const STATS_COLUMN_COUNT_KEY = 'traktio.stats.columnCount'
+export const STATS_COLUMN_COUNTS = [1, 2, 3] as const
+export type StatsColumnCount = typeof STATS_COLUMN_COUNTS[number]
+export const DEFAULT_STATS_COLUMN_COUNT: StatsColumnCount = 3
 
 function isStatsCardId(value: unknown): value is StatsCardId {
   return typeof value === 'string' && (DEFAULT_STATS_CARD_ORDER as string[]).includes(value)
 }
 
-export function normalizeStatsCardOrder(value: unknown): StatsCardId[] {
+function uniqueCardIds(value: unknown): StatsCardId[] {
   const valid: StatsCardId[] = []
   if (Array.isArray(value)) {
     for (const entry of value) {
       if (isStatsCardId(entry) && !valid.includes(entry)) valid.push(entry)
     }
   }
+  return valid
+}
+
+export function normalizeStatsCardOrder(value: unknown): StatsCardId[] {
+  const valid = uniqueCardIds(value)
   for (const id of DEFAULT_STATS_CARD_ORDER) {
     if (!valid.includes(id)) valid.push(id)
   }
   return valid
 }
 
-export function reorderStatsCardOrder(
-  order: StatsCardId[],
-  draggedId: StatsCardId,
-  targetId: StatsCardId,
-): StatsCardId[] {
-  if (draggedId === targetId) return order
-  if (!order.includes(draggedId) || !order.includes(targetId)) return order
-  const next = order.filter((id) => id !== draggedId)
-  next.splice(next.indexOf(targetId), 0, draggedId)
+export function distributeStatsCards(order: StatsCardId[], columnCount: number): StatsCardColumn[] {
+  const count = clampColumnCount(columnCount)
+  const columns: StatsCardColumn[] = Array.from({ length: count }, () => [])
+  const normalized = normalizeStatsCardOrder(order)
+  normalized.forEach((id, index) => {
+    columns[index % count]!.push(id)
+  })
+  return columns
+}
+
+export function normalizeStatsColumns(
+  value: unknown,
+  columnCount: number,
+): StatsCardColumn[] {
+  const count = clampColumnCount(columnCount)
+  let parsed: unknown = value
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value)
+    } catch {
+      parsed = null
+    }
+  }
+  let source: unknown[] | null = null
+  if (Array.isArray(parsed)) {
+    source = parsed.some(Array.isArray) ? parsed : null
+  } else if (
+    parsed !== null &&
+    typeof parsed === 'object' &&
+    Array.isArray((parsed as { columns?: unknown }).columns)
+  ) {
+    source = (parsed as { columns: unknown[] }).columns
+    if (source.some(Array.isArray)) source = source
+    else source = null
+  }
+  if (source !== null) {
+    const columns: StatsCardColumn[] = Array.from({ length: count }, () => [])
+    const seen: StatsCardId[] = []
+    source.forEach((column, columnIndex) => {
+      const ids = uniqueCardIds(column)
+      const target = columns[Math.min(columnIndex, count - 1)]!
+      for (const id of ids) {
+        if (seen.includes(id)) continue
+        seen.push(id)
+        target.push(id)
+      }
+    })
+    for (const id of DEFAULT_STATS_CARD_ORDER) {
+      if (!seen.includes(id)) columns[0]!.push(id)
+    }
+    return columns
+  }
+  return distributeStatsCards(normalizeStatsCardOrder(parsed), count)
+}
+
+export function clampColumnCount(value: unknown): StatsColumnCount {
+  const number = typeof value === 'string' ? Number(value) : value
+  return number === 1 || number === 2 || number === 3
+    ? number
+    : DEFAULT_STATS_COLUMN_COUNT
+}
+
+export function moveCardBetweenColumns(
+  columns: StatsCardColumn[],
+  fromColumn: number,
+  toColumn: number,
+  oldIndex: number,
+  newIndex: number,
+): StatsCardColumn[] {
+  if (fromColumn < 0 || fromColumn >= columns.length) return columns
+  if (toColumn < 0 || toColumn >= columns.length) return columns
+  const source = columns[fromColumn]!
+  if (oldIndex < 0 || oldIndex >= source.length) return columns
+  if (newIndex < 0) return columns
+  if (fromColumn === toColumn) {
+    if (oldIndex === newIndex || newIndex >= source.length) return columns
+  } else if (newIndex > columns[toColumn]!.length) {
+    return columns
+  }
+  const next = columns.map((column) => [...column])
+  const [moved] = next[fromColumn]!.splice(oldIndex, 1)
+  if (!moved) return columns
+  next[toColumn]!.splice(newIndex, 0, moved)
   return next
 }
 
-function readStoredCardOrder(): StatsCardId[] {
-  if (typeof window === 'undefined') return [...DEFAULT_STATS_CARD_ORDER]
+export const STATS_SORTABLE_GROUP = 'stats-cards'
+
+export const STATS_SORTABLE_OPTIONS = {
+  handle: '.stats-drag-handle',
+  draggable: '.stats-card',
+  group: STATS_SORTABLE_GROUP,
+  animation: 180,
+  forceFallback: true,
+  fallbackOnBody: true,
+  fallbackTolerance: 4,
+  emptyInsertThreshold: 24,
+  ghostClass: 'is-dragging',
+  dragClass: 'is-dragging-preview',
+} as const
+
+function readStoredColumnCount(): StatsColumnCount {
+  if (typeof window === 'undefined') return DEFAULT_STATS_COLUMN_COUNT
   try {
-    const raw = window.localStorage.getItem(STATS_CARD_ORDER_KEY)
-    if (!raw) return [...DEFAULT_STATS_CARD_ORDER]
-    return normalizeStatsCardOrder(JSON.parse(raw))
+    const raw = window.localStorage.getItem(STATS_COLUMN_COUNT_KEY)
+    return clampColumnCount(Number(raw))
   } catch {
-    return [...DEFAULT_STATS_CARD_ORDER]
+    return DEFAULT_STATS_COLUMN_COUNT
   }
 }
 
-function storeCardOrder(order: StatsCardId[]) {
+function storeColumnCount(count: StatsColumnCount) {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(STATS_CARD_ORDER_KEY, JSON.stringify(order))
+    window.localStorage.setItem(STATS_COLUMN_COUNT_KEY, String(count))
+  } catch {
+    // Ignore storage failures (private mode, quota, disabled storage).
+  }
+}
+
+function readStoredCardColumns(columnCount: StatsColumnCount): StatsCardColumn[] {
+  if (typeof window === 'undefined') {
+    return distributeStatsCards(DEFAULT_STATS_CARD_ORDER, columnCount)
+  }
+  try {
+    const raw = window.localStorage.getItem(STATS_LAYOUT_KEY)
+    if (!raw) return distributeStatsCards(DEFAULT_STATS_CARD_ORDER, columnCount)
+    return normalizeStatsColumns(JSON.parse(raw), columnCount)
+  } catch {
+    return distributeStatsCards(DEFAULT_STATS_CARD_ORDER, columnCount)
+  }
+}
+
+function storeCardColumns(columns: StatsCardColumn[]) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(STATS_LAYOUT_KEY, JSON.stringify({ columns }))
   } catch {
     // Ignore storage failures (private mode, quota, disabled storage).
   }
@@ -192,44 +317,31 @@ function WeekdayActivityContent({ stats }: { stats: WatchStats }) {
 interface StatsCardProps {
   id: StatsCardId
   className?: string
-  dragging: boolean
-  dragOver: boolean
-  onDragStart: (event: DragEvent<HTMLElement>, id: StatsCardId) => void
-  onDragEnd: () => void
-  onDragOver: (event: DragEvent<HTMLElement>, id: StatsCardId) => void
-  onDrop: (event: DragEvent<HTMLElement>, id: StatsCardId) => void
   children: ReactNode
 }
 
 function StatsCard({
   id,
   className = '',
-  dragging,
-  dragOver,
-  onDragStart,
-  onDragEnd,
-  onDragOver,
-  onDrop,
   children,
 }: StatsCardProps) {
   const classes = [
     'stats-card',
     className,
-    dragging ? 'is-dragging' : '',
-    dragOver ? 'is-drag-over' : '',
   ].filter(Boolean).join(' ')
 
   return (
     <article
       className={classes}
       data-stats-card={id}
-      draggable="true"
-      onDragStart={(event) => onDragStart(event, id)}
-      onDragEnd={onDragEnd}
-      onDragOver={(event) => onDragOver(event, id)}
-      onDrop={(event) => onDrop(event, id)}
     >
-      <span className="stats-drag-handle" aria-hidden="true">⠿</span>
+      <span
+        className="stats-drag-handle"
+        aria-hidden="true"
+        title="Drag to reorder"
+      >
+        ⠿
+      </span>
       {children}
     </article>
   )
@@ -260,13 +372,15 @@ function StatsLink({
 }
 
 function StatsCards({ stats, onNavigate }: { stats: WatchStats; onNavigate?: (path: string) => void }) {
-  const [order, setOrder] = useState<StatsCardId[]>(readStoredCardOrder)
-  const [draggingId, setDraggingId] = useState<StatsCardId | null>(null)
-  const [dragOverId, setDragOverId] = useState<StatsCardId | null>(null)
+  const [columnCount, setColumnCount] = useState<StatsColumnCount>(readStoredColumnCount)
+  const [columns, setColumns] = useState<StatsCardColumn[]>(() => readStoredCardColumns(columnCount))
+  const columnsRef = useRef(columns)
+  columnsRef.current = columns
   const maxGenre = Math.max(1, ...stats.topGenres.map((genre) => genre.count))
   const maxDecade = Math.max(1, ...stats.decades.map((decade) => decade.count))
   const maxActor = Math.max(1, ...stats.topActors.map((actor) => actor.count))
   const maxDirector = Math.max(1, ...stats.topDirectors.map((director) => director.count))
+  const maxCreator = Math.max(1, ...stats.topCreators.map((creator) => creator.count))
   const movieShare = stats.totals.titles > 0
     ? Math.round((stats.totals.movies / stats.totals.titles) * 100)
     : 0
@@ -324,7 +438,7 @@ function StatsCards({ stats, onNavigate }: { stats: WatchStats; onNavigate?: (pa
               {stats.topGenres.map((genre) => (
                 <li className="stats-bar-row" key={genre.name}>
                   <div className="stats-bar-label">
-                    <span>{genre.name}</span>
+                    <span title={genre.name}>{genre.name}</span>
                     <span className="stats-bar-value">{genre.count} · {genre.share}%</span>
                   </div>
                   <div className="stats-bar-track">
@@ -378,7 +492,10 @@ function StatsCards({ stats, onNavigate }: { stats: WatchStats; onNavigate?: (pa
             <ol className="stats-list">
               {stats.ratings.top.map((entry) => (
                 <li key={`${entry.type}:${entry.metaId}`}>
-                  <span className="stats-list-name">
+                  <span
+                    className="stats-list-name"
+                    title={`${entry.name}${entry.year !== null ? ` (${entry.year})` : ''}`}
+                  >
                     <StatsLink
                       href={`/title/${entry.type}/${encodeURIComponent(entry.metaId)}`}
                       onNavigate={onNavigate}
@@ -486,7 +603,7 @@ function StatsCards({ stats, onNavigate }: { stats: WatchStats; onNavigate?: (pa
               {stats.topActors.map((actor) => (
                 <li className="stats-bar-row" key={actor.tmdbId ?? actor.name}>
                   <div className="stats-bar-label">
-                    <span>
+                    <span title={actor.name}>
                       {actor.tmdbId
                         ? <StatsLink
                             href={`/person/${actor.tmdbId}?tab=filmography`}
@@ -511,7 +628,7 @@ function StatsCards({ stats, onNavigate }: { stats: WatchStats; onNavigate?: (pa
     directors: {
       content: (
         <>
-          <span className="card-kicker">PEOPLE</span>
+          <span className="card-kicker">CREW</span>
           <h2 className="stats-card-title">Top directors</h2>
           {stats.topDirectors.length === 0 ? (
             <p className="stats-empty">No director data yet.</p>
@@ -520,7 +637,7 @@ function StatsCards({ stats, onNavigate }: { stats: WatchStats; onNavigate?: (pa
               {stats.topDirectors.map((director) => (
                 <li className="stats-bar-row" key={director.tmdbId ?? director.name}>
                   <div className="stats-bar-label">
-                    <span>
+                    <span title={director.name}>
                       {director.tmdbId
                         ? <StatsLink
                             href={`/person/${director.tmdbId}?tab=directed`}
@@ -545,63 +662,133 @@ function StatsCards({ stats, onNavigate }: { stats: WatchStats; onNavigate?: (pa
         </>
       ),
     },
+    creators: {
+      content: (
+        <>
+          <span className="card-kicker">CREW</span>
+          <h2 className="stats-card-title">Top creators</h2>
+          {stats.topCreators.length === 0 ? (
+            <p className="stats-empty">No creator data yet.</p>
+          ) : (
+            <ul className="stats-bar-list">
+              {stats.topCreators.map((creator) => (
+                <li className="stats-bar-row" key={creator.tmdbId ?? creator.name}>
+                  <div className="stats-bar-label">
+                    <span title={creator.name}>
+                      {creator.tmdbId
+                        ? <StatsLink
+                            href={`/person/${creator.tmdbId}?tab=created`}
+                            onNavigate={onNavigate}
+                          >
+                            {creator.name}
+                          </StatsLink>
+                        : creator.name}
+                    </span>
+                    <span className="stats-bar-value">{creator.count}</span>
+                  </div>
+                  <div className="stats-bar-track">
+                    <span
+                      className="stats-bar-fill"
+                      style={{ width: barWidth(creator.count, maxCreator) }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ),
+    },
   }
 
-  function handleDragStart(event: DragEvent<HTMLElement>, id: StatsCardId) {
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', id)
-    setDraggingId(id)
-    setDragOverId(null)
-  }
-
-  function handleDragEnd() {
-    setDraggingId(null)
-    setDragOverId(null)
-  }
-
-  function handleDragOver(event: DragEvent<HTMLElement>, id: StatsCardId) {
-    if (draggingId === null) return
-    event.preventDefault()
-    if (draggingId === id) {
-      if (dragOverId !== null) setDragOverId(null)
-      return
+  useEffect(() => {
+    const grids = Array.from(document.querySelectorAll<HTMLElement>('.stats-column'))
+    if (grids.length === 0) return
+    const sortables = grids.map((grid) => {
+      const columnIndex = Number(grid.dataset.statsColumn ?? '0')
+      return Sortable.create(grid, {
+        ...STATS_SORTABLE_OPTIONS,
+        onEnd: (event) => {
+          const { item, from, to, oldIndex, newIndex } = event
+          if (oldIndex === undefined || newIndex === undefined) return
+          const fromColumn = Number(from.dataset.statsColumn ?? '0')
+          const toColumn = Number(to.dataset.statsColumn ?? '0')
+          if (fromColumn === toColumn && oldIndex === newIndex) return
+          // SortableJS has already moved the node; restore the DOM to match the
+          // React state so React can reconcile the new layout without duplicates.
+          item.parentNode?.removeChild(item)
+          from.insertBefore(item, from.children[oldIndex] ?? null)
+          setColumns((previous) => {
+            const next = moveCardBetweenColumns(previous, fromColumn, toColumn, oldIndex, newIndex)
+            if (next === previous) return previous
+            storeCardColumns(next)
+            return next
+          })
+        },
+      })
+    })
+    return () => {
+      sortables.forEach((sortable) => sortable.destroy())
     }
-    event.dataTransfer.dropEffect = 'move'
-    if (dragOverId !== id) setDragOverId(id)
-  }
+  }, [columnCount])
 
-  function handleDrop(event: DragEvent<HTMLElement>, targetId: StatsCardId) {
-    event.preventDefault()
-    const raw = event.dataTransfer.getData('text/plain')
-    const draggedId = raw === ''
-      ? draggingId
-      : isStatsCardId(raw) ? raw : null
-    setDraggingId(null)
-    setDragOverId(null)
-    if (!draggedId || draggedId === targetId) return
-    const next = reorderStatsCardOrder(normalizeStatsCardOrder(order), draggedId, targetId)
-    setOrder(next)
-    storeCardOrder(next)
+  function changeColumnCount(next: StatsColumnCount) {
+    if (next === columnCount) return
+    const flat: StatsCardId[] = []
+    for (const column of columnsRef.current) {
+      for (const id of column) {
+        if (!flat.includes(id)) flat.push(id)
+      }
+    }
+    const distributed = distributeStatsCards(flat, next)
+    setColumnCount(next)
+    setColumns(distributed)
+    storeColumnCount(next)
+    storeCardColumns(distributed)
   }
 
   return (
-    <div className="stats-grid">
-      {order.map((id) => (
-        <StatsCard
-          key={id}
-          id={id}
-          className={cardContents[id].className}
-          dragging={draggingId === id}
-          dragOver={dragOverId === id && draggingId !== id}
-          onDragStart={handleDragStart}
-          onDragEnd={handleDragEnd}
-          onDragOver={handleDragOver}
-          onDrop={handleDrop}
-        >
-          {cardContents[id].content}
-        </StatsCard>
-      ))}
-    </div>
+    <>
+      <div className="stats-toolbar">
+        <span className="stats-toolbar-label">Columns</span>
+        <div className="stats-column-picker" role="group" aria-label="Number of columns">
+          {STATS_COLUMN_COUNTS.map((count) => (
+            <button
+              className="stats-period-button"
+              key={count}
+              type="button"
+              aria-pressed={columnCount === count}
+              onClick={() => changeColumnCount(count as StatsColumnCount)}
+            >
+              {count}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        className="stats-grid"
+        data-stats-columns={columnCount}
+        style={{ '--stats-columns': columnCount } as CSSProperties}
+      >
+        {columns.map((column, columnIndex) => (
+          <div
+            className="stats-column"
+            data-stats-column={columnIndex}
+            key={columnIndex}
+          >
+            {column.map((id) => (
+              <StatsCard
+                key={id}
+                id={id}
+                className={cardContents[id].className}
+              >
+                {cardContents[id].content}
+              </StatsCard>
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
 

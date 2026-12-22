@@ -8,7 +8,7 @@ import {
 import { CreditCard } from '../components/CastDetail'
 import { MainNav } from '../components/MainNav'
 import { LoadingState } from '../components/LoadingState'
-import { Toast } from '../components/Toast'
+import { notifyError } from '../toast'
 
 interface SearchProps {
   navigate: (path: string) => void
@@ -108,8 +108,6 @@ export interface SearchViewProps {
   loading?: boolean
   loadingMore?: boolean
   error?: string
-  actionError?: string
-  onDismissActionError?: () => void
   filter?: SearchFilter
   resolvingKey?: string | null
   onNavigate?: (path: string) => void
@@ -127,8 +125,6 @@ export function SearchView({
   loading = false,
   loadingMore = false,
   error = '',
-  actionError = '',
-  onDismissActionError,
   filter = 'all',
   resolvingKey = null,
   onNavigate,
@@ -210,8 +206,6 @@ export function SearchView({
               ))}
             </div>
 
-            <Toast message={actionError} variant="danger" onClose={onDismissActionError} />
-
             {filtered.length === 0 && (
               <div className="recent-empty">
                 No {filterLabel(filter)} on this page of results.
@@ -272,7 +266,6 @@ export function Search({ navigate, search }: SearchProps) {
   const [loading, setLoading] = useState(() => parseSearchQuery(search) !== '')
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
-  const [actionError, setActionError] = useState('')
   const [filter, setFilter] = useState<SearchFilter>('all')
   const [resolvingKey, setResolvingKey] = useState<string | null>(null)
 
@@ -311,7 +304,6 @@ export function Search({ navigate, search }: SearchProps) {
   useEffect(() => {
     if (!sessionChecked) return
     let active = true
-    setActionError('')
     setResolvingKey(null)
     setFilter('all')
     setError('')
@@ -357,7 +349,6 @@ export function Search({ navigate, search }: SearchProps) {
   async function loadMore() {
     if (!query || loadingMore || loading || page >= totalPages) return
     setLoadingMore(true)
-    setActionError('')
     try {
       const next = await api.search(query, page + 1)
       setResults((current) => [...current, ...next.results])
@@ -368,7 +359,7 @@ export function Search({ navigate, search }: SearchProps) {
       if (err instanceof PasswordRequiredError) {
         setLocked(true)
       } else {
-        setActionError(err instanceof Error ? err.message : 'Unable to load more results.')
+        notifyError(err, 'Unable to load more results.')
       }
     } finally {
       setLoadingMore(false)
@@ -383,7 +374,6 @@ export function Search({ navigate, search }: SearchProps) {
     if (resolvingKey) return
     const key = `${result.type}:${result.tmdbId}`
     setResolvingKey(key)
-    setActionError('')
     try {
       const resolved = await api.resolveCredit(result.type, result.tmdbId)
       navigate(`/title/${resolved.title.type}/${encodeURIComponent(resolved.title.id)}`)
@@ -391,7 +381,7 @@ export function Search({ navigate, search }: SearchProps) {
       if (err instanceof PasswordRequiredError) {
         setLocked(true)
       } else {
-        setActionError(err instanceof Error ? err.message : 'Unable to open title details.')
+        notifyError(err, 'Unable to open title details.')
       }
     } finally {
       setResolvingKey(null)
@@ -453,8 +443,6 @@ export function Search({ navigate, search }: SearchProps) {
         loading={loading}
         loadingMore={loadingMore}
         error={error}
-        actionError={actionError}
-        onDismissActionError={() => setActionError('')}
         filter={filter}
         resolvingKey={resolvingKey}
         onNavigate={navigate}

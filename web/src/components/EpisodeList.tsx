@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type ItemCastMember, type ItemDetails, type ItemPerson, type ItemProductionCompany, type ItemResponse, type SimilarTitle, type TitleTrailer } from '../api'
 import { formatAirDate, formatSeriesStatus, groupEpisodesBySeason, progressPercent, resolveActiveSeason } from '../dashboard'
+import { notify } from '../toast'
 import { CreditCard } from './CastDetail'
 import { AddToCatalog } from './CustomCatalogs'
 import { ProgressBar } from './ProgressBar'
@@ -10,7 +11,6 @@ import { RatingBadge } from './RatingBadge'
 import { ScoreList } from './ScoreList'
 import { ScrollRail } from './ScrollRail'
 import { SeasonRatingChart } from './SeasonRatingChart'
-import { Toast } from './Toast'
 
 const CAST_PAGE_SIZE = 6
 
@@ -317,21 +317,17 @@ export function SimilarTitles({
   titles,
   onSelect,
   resolvingKey = null,
-  error = '',
-  onDismissError,
 }: {
   titles: SimilarTitle[]
   onSelect?: (title: SimilarTitle) => void
   resolvingKey?: string | null
-  error?: string
-  onDismissError?: () => void
 }) {
   const [visibleCount, setVisibleCount] = useState(SIMILAR_PAGE_SIZE)
   useEffect(() => {
     setVisibleCount(SIMILAR_PAGE_SIZE)
   }, [titles])
 
-  if (titles.length === 0 && !error) return null
+  if (titles.length === 0) return null
   const visible = titles.slice(0, visibleCount)
   const hasMore = titles.length > visibleCount
   return (
@@ -361,7 +357,6 @@ export function SimilarTitles({
           )}
         </div>
       )}
-      <Toast message={error} variant="danger" onClose={onDismissError} />
     </section>
   )
 }
@@ -408,10 +403,12 @@ export function DetailFacts({
 }) {
   const releaseDate = formatAirDate(details.releaseDate)
   const digitalReleaseDate = type === 'movie' ? formatAirDate(details.digitalReleaseDate) : null
+  const creators = details.creators ?? []
   const hasFacts = details.genres.length > 0 ||
     details.runtime !== null ||
     releaseDate !== null ||
     details.directors.length > 0 ||
+    creators.length > 0 ||
     digitalReleaseDate !== null
   if (!hasFacts) return null
   return (
@@ -442,11 +439,22 @@ export function DetailFacts({
       )}
       {details.directors.length > 0 && (
         <div>
-          <dt>{type === 'series' ? 'Created by' : 'Directed by'}</dt>
+          <dt>Directed by</dt>
           <dd>
             <DirectorList
               directors={details.directors}
-              onSelect={type === 'series' ? onSelectCreator ?? onSelectCast : onSelectDirector ?? onSelectCast}
+              onSelect={onSelectDirector ?? onSelectCast}
+            />
+          </dd>
+        </div>
+      )}
+      {creators.length > 0 && (
+        <div>
+          <dt>Created by</dt>
+          <dd>
+            <DirectorList
+              directors={creators}
+              onSelect={onSelectCreator ?? onSelectCast}
             />
           </dd>
         </div>
@@ -480,12 +488,10 @@ export function TitleDetail({
   const [error, setError] = useState('')
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null)
   const [similar, setSimilar] = useState<SimilarTitle[]>([])
-  const [similarError, setSimilarError] = useState('')
   const [resolvingSimilarKey, setResolvingSimilarKey] = useState<string | null>(null)
   const [trailers, setTrailers] = useState<TitleTrailer[]>([])
   const [visibleCastCount, setVisibleCastCount] = useState(CAST_PAGE_SIZE)
   const [markBusy, setMarkBusy] = useState<string | null>(null)
-  const [markError, setMarkError] = useState('')
   const [followBusy, setFollowBusy] = useState(false)
   const tabId = (key: string) => `season-tab-${idPrefix}-${key}`
   const panelId = `season-episodes-${idPrefix}`
@@ -507,7 +513,6 @@ export function TitleDetail({
   useEffect(() => {
     let active = true
     setSimilar([])
-    setSimilarError('')
     api.getSimilar(type, id)
       .then((result) => { if (active) setSimilar(result.results) })
       .catch(() => { if (active) setSimilar([]) })
@@ -526,14 +531,13 @@ export function TitleDetail({
   async function toggleFollow() {
     if (!data || followBusy) return
     setFollowBusy(true)
-    setMarkError('')
     try {
       const result = await api.setSeriesFollow(id, !data.item.following)
       setData((current) => current
         ? { ...current, item: { ...current.item, following: result.following } }
         : current)
     } catch (err) {
-      setMarkError(err instanceof Error ? err.message : 'Unable to update follow state.')
+      notify(err instanceof Error ? err.message : 'Unable to update follow state.')
     } finally {
       setFollowBusy(false)
     }
@@ -543,12 +547,11 @@ export function TitleDetail({
     if (markBusy) return
     const key = videoIds && videoIds.length > 0 ? videoIds.join(',') : 'title'
     setMarkBusy(key)
-    setMarkError('')
     try {
       await api.markWatched(type, id, watched, videoIds)
       setData(await api.getItem(type, id))
     } catch (err) {
-      setMarkError(err instanceof Error ? err.message : 'Unable to update watched state.')
+      notify(err instanceof Error ? err.message : 'Unable to update watched state.')
     } finally {
       setMarkBusy(null)
     }
@@ -558,12 +561,11 @@ export function TitleDetail({
     if (!onOpenTitle || resolvingSimilarKey) return
     const key = `${title.mediaType}:${title.tmdbId}`
     setResolvingSimilarKey(key)
-    setSimilarError('')
     try {
       const resolved = await api.resolveCredit(title.mediaType, title.tmdbId)
       onOpenTitle(resolved.title.type, resolved.title.id)
     } catch (err) {
-      setSimilarError(err instanceof Error ? err.message : 'Unable to open title details.')
+      notify(err instanceof Error ? err.message : 'Unable to open title details.')
     } finally {
       setResolvingSimilarKey(null)
     }
@@ -705,10 +707,7 @@ export function TitleDetail({
             titles={similar}
             onSelect={onOpenTitle ? (title) => void openSimilar(title) : undefined}
             resolvingKey={resolvingSimilarKey}
-            error={similarError}
-            onDismissError={() => setSimilarError('')}
           />
-          <Toast message={markError} variant="danger" onClose={() => setMarkError('')} />
           {type === 'series' && seasons.length > 0 && activeSeason ? (
             <section className="detail-section detail-episodes">
               <h3>Episodes</h3>
