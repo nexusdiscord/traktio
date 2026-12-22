@@ -3,7 +3,7 @@ import { cors } from 'hono/cors'
 import { parse as parseQueryString } from 'node:querystring'
 import type { AddonInterface } from 'stremio-addon-sdk'
 import { listCustomCatalogs } from '../db/catalogs'
-import { isWatchlistEnabled } from '../db/settings'
+import { getWatchlistPosition, isWatchlistEnabled } from '../db/settings'
 import { findPrimaryTrackingIdByRawToken } from '../db/tokens'
 import type { AppEnv, Deps } from '../deps'
 import { sqliteErrorFields, type Logger } from '../logger'
@@ -74,17 +74,27 @@ function configuredManifest(addon: AddonInterface, config: string | undefined, d
   if (typeof token === 'string') {
     const tokenId = findPrimaryTrackingIdByRawToken(deps.db, token, deps.clock().toISOString())
     if (tokenId !== null) {
-      const baseCatalogs = isWatchlistEnabled(deps.db)
-        ? manifest.catalogs
-        : manifest.catalogs.filter((entry) => !entry.id.startsWith('traktio-watchlist-'))
-      const custom = listCustomCatalogs(deps.db, tokenId)
-        .filter((catalog) => catalog.enabled)
-        .map((catalog) => ({
-        type: catalog.type,
-        id: `traktio-custom-${catalog.id}`,
-        name: catalog.name,
-      }))
-      configured.catalogs = [...baseCatalogs, ...custom]
+      const watchlistPosition = getWatchlistPosition(deps.db)
+      const entries: Array<{ type: string; id: string; name: string; position: number; orderId: number }> = []
+      if (isWatchlistEnabled(deps.db)) {
+        entries.push(
+          { type: 'movie', id: 'traktio-watchlist-movie', name: 'Watchlist', position: watchlistPosition, orderId: 0 },
+          { type: 'series', id: 'traktio-watchlist-series', name: 'Watchlist', position: watchlistPosition, orderId: 0 },
+        )
+      }
+      for (const catalog of listCustomCatalogs(deps.db, tokenId)) {
+        if (!catalog.enabled) continue
+        entries.push({
+          type: catalog.type,
+          id: `traktio-custom-${catalog.id}`,
+          name: catalog.name,
+          position: catalog.position,
+          orderId: catalog.id,
+        })
+      }
+      configured.catalogs = entries
+        .sort((a, b) => a.position - b.position || a.orderId - b.orderId)
+        .map(({ type, id, name }) => ({ type, id, name }))
     }
   }
   return configured

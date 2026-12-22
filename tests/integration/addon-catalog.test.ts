@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'bun:test'
+import { afterEach, describe, expect, it } from 'bun:test'
 import { manifest } from '../../src/addon/manifest'
 import { upsertProgress } from '../../src/db/progress'
 import { addToWatchlist } from '../../src/db/watchlist'
 import { upsertItem } from '../../src/db/items'
-import { addCatalogItem, createCustomCatalog } from '../../src/db/catalogs'
-import type { Deps } from '../../src/deps'
+import { addCatalogItem, createCustomCatalog, setCatalogEnabled } from '../../src/db/catalogs'
+import { setWatchlistEnabled } from '../../src/db/settings'
 import type { CachedMeta } from '../../src/metadata/types'
 import { createTestContext } from '../helpers/context'
 
@@ -24,11 +24,10 @@ describe('Traktio catalog handler', () => {
 
   afterEach(() => cleanup?.())
 
-  it('mengembalikan item Lanjut Tonton milik token', async () => {
+  it('tidak lagi menyediakan katalog Continue watching', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token, tokenId } = ctx.newToken()
-    upsertItem(ctx.db, cached)
     upsertProgress(ctx.db, {
       tokenId,
       videoId: 'tt1',
@@ -43,17 +42,10 @@ describe('Traktio catalog handler', () => {
       updatedAt: '2026-11-19T09:30:00.000Z',
     })
 
-    const res = await ctx.addon.get('catalog', 'movie', 'traktio-continue-movie', {}, { token })
-
-    expect(res).toEqual({
-      metas: [{
-        id: 'tt1',
-        type: 'movie',
-        name: 'Example Movie',
-        poster: 'https://img/poster.jpg',
-        releaseInfo: '2020',
-      }],
-    })
+    expect(await ctx.addon.get('catalog', 'movie', 'traktio-continue-movie', {}, { token }))
+      .toEqual({ metas: [] })
+    expect(await ctx.addon.get('catalog', 'series', 'traktio-continue-series', {}, { token }))
+      .toEqual({ metas: [] })
   })
 
   it('mengembalikan array kosong untuk token tidak valid', async () => {
@@ -61,7 +53,7 @@ describe('Traktio catalog handler', () => {
     cleanup = () => ctx.db.close()
 
     const res = await ctx.addon.get(
-      'catalog', 'movie', 'traktio-continue-movie', {}, { token: 'palsu' },
+      'catalog', 'movie', 'traktio-watchlist-movie', {}, { token: 'palsu' },
     )
 
     expect(res).toEqual({ metas: [] })
@@ -72,89 +64,13 @@ describe('Traktio catalog handler', () => {
     cleanup = () => ctx.db.close()
 
     expect(await ctx.addon.get(
-      'catalog', 'movie', 'traktio-continue-movie', {}, undefined,
+      'catalog', 'movie', 'traktio-watchlist-movie', {}, undefined,
     )).toEqual({ metas: [] })
   })
 
-  it('memakai id sebagai judul saat metadata tidak ada', async () => {
-    const ctx = await createTestContext()
-    cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    upsertProgress(ctx.db, {
-      tokenId,
-      videoId: 'local:movie-1',
-      metaId: 'local:movie-1',
-      type: 'movie',
-      season: null,
-      episode: null,
-      episodeTitle: null,
-      positionMs: 1_200_000,
-      durationMs: 6_000_000,
-      state: 'in_progress',
-      updatedAt: '2026-11-19T09:30:00.000Z',
-    })
-
-    expect(await ctx.addon.get(
-      'catalog', 'movie', 'traktio-continue-movie', {}, { token },
-    )).toEqual({
-      metas: [{ id: 'local:movie-1', type: 'movie', name: 'local:movie-1' }],
-    })
-  })
-
-  it('tidak mengambil metadata non-imdb lewat jaringan', async () => {
-    const ensure = vi.fn(async () => null)
-    const metadata: Deps['metadata'] = {
-      ensure,
-      getCached: () => null,
-    }
-    const ctx = await createTestContext({ metadata })
-    cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    upsertProgress(ctx.db, {
-      tokenId,
-      videoId: 'kitsu:4646',
-      metaId: 'kitsu:4646',
-      type: 'movie',
-      season: null,
-      episode: null,
-      episodeTitle: null,
-      positionMs: 1_200_000,
-      durationMs: 6_000_000,
-      state: 'in_progress',
-      updatedAt: '2026-11-19T09:30:00.000Z',
-    })
-
-    await ctx.addon.get('catalog', 'movie', 'traktio-continue-movie', {}, { token })
-
-    expect(ensure).not.toHaveBeenCalled()
-  })
-
-  it('menambahkan label episode untuk serial tanpa meminta metadata jaringan', async () => {
-    const ctx = await createTestContext()
-    cleanup = () => ctx.db.close()
-    const { token, tokenId } = ctx.newToken()
-    upsertProgress(ctx.db, {
-      tokenId,
-      videoId: 'tt2:3:4',
-      metaId: 'tt2',
-      type: 'series',
-      season: 3,
-      episode: 4,
-      episodeTitle: 'The Episode',
-      positionMs: 1_200_000,
-      durationMs: 6_000_000,
-      state: 'in_progress',
-      updatedAt: '2026-11-19T09:30:00.000Z',
-    })
-
-    expect(await ctx.addon.get(
-      'catalog', 'series', 'traktio-continue-series', {}, { token },
-    )).toEqual({
-      metas: [{ id: 'tt2', type: 'series', name: 'tt2', description: 'S3E4' }],
-    })
-  })
-
-  it('mendaftarkan katalog Watchlist film dan serial di manifest', () => {
+  it('tidak mendaftarkan katalog Continue watching di manifest', () => {
+    expect(manifest.catalogs.map((entry) => entry.id)).not.toContain('traktio-continue-movie')
+    expect(manifest.catalogs.map((entry) => entry.id)).not.toContain('traktio-continue-series')
     expect(manifest.catalogs).toEqual(expect.arrayContaining([
       { type: 'movie', id: 'traktio-watchlist-movie', name: 'Watchlist' },
       { type: 'series', id: 'traktio-watchlist-series', name: 'Watchlist' },
@@ -247,44 +163,16 @@ describe('Traktio catalog handler', () => {
     })
   })
 
-  it('tidak membiarkan 50 serial terbaru menyingkirkan film dari katalog film', async () => {
+  it('mengembalikan array kosong untuk Watchlist yang dinonaktifkan', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token, tokenId } = ctx.newToken()
-    for (let i = 0; i < 50; i++) {
-      upsertProgress(ctx.db, {
-        tokenId,
-        videoId: `tt-series-${i}:1:1`,
-        metaId: `tt-series-${i}`,
-        type: 'series',
-        season: 1,
-        episode: 1,
-        episodeTitle: null,
-        positionMs: 1_200_000,
-        durationMs: 6_000_000,
-        state: 'in_progress',
-        updatedAt: new Date(Date.parse('2026-11-19T10:00:00.000Z') + i * 1000).toISOString(),
-      })
-    }
-    upsertProgress(ctx.db, {
-      tokenId,
-      videoId: 'tt-movie',
-      metaId: 'tt-movie',
-      type: 'movie',
-      season: null,
-      episode: null,
-      episodeTitle: null,
-      positionMs: 1_200_000,
-      durationMs: 6_000_000,
-      state: 'in_progress',
-      updatedAt: '2026-11-19T09:00:00.000Z',
-    })
+    addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:00:00.000Z')
+    setWatchlistEnabled(ctx.db, false, '2026-12-21T00:00:00.000Z')
 
-    const result = await ctx.addon.get(
-      'catalog', 'movie', 'traktio-continue-movie', {}, { token },
-    ) as { metas: Array<{ id: string }> }
-
-    expect(result.metas.map((item) => item.id)).toEqual(['tt-movie'])
+    expect(await ctx.addon.get(
+      'catalog', 'movie', 'traktio-watchlist-movie', {}, { token },
+    )).toEqual({ metas: [] })
   })
 })
 
@@ -324,6 +212,18 @@ describe('Traktio custom catalog handler', () => {
     expect(await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}`, {}, { token }))
       .toEqual({ metas: [] })
     expect(await ctx.addon.get('catalog', 'series', `traktio-custom-${catalog.id}`, {}, { token: other.token }))
+      .toEqual({ metas: [] })
+  })
+
+  it('mengembalikan array kosong untuk catalog buatan user yang dinonaktifkan', async () => {
+    const ctx = await createTestContext()
+    cleanup = () => ctx.db.close()
+    const { token, tokenId } = ctx.newToken()
+    const catalog = createCustomCatalog(ctx.db, tokenId, 'Hidden', 'movie', '2026-12-01T00:00:00.000Z')
+    addCatalogItem(ctx.db, catalog.id, 'tt1', '2026-12-01T00:00:00.000Z')
+    setCatalogEnabled(ctx.db, tokenId, catalog.id, false, '2026-12-01T00:00:00.000Z')
+
+    expect(await ctx.addon.get('catalog', 'movie', `traktio-custom-${catalog.id}`, {}, { token }))
       .toEqual({ metas: [] })
   })
 })

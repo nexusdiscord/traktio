@@ -4,9 +4,9 @@ import path from 'node:path'
 import request from '../helpers/http'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createApp } from '../../src/app'
-import { upsertProgress } from '../../src/db/progress'
-import { createCustomCatalog, setCatalogEnabled } from '../../src/db/catalogs'
-import { setWatchlistEnabled } from '../../src/db/settings'
+import { createCustomCatalog, reorderCatalogs, setCatalogEnabled } from '../../src/db/catalogs'
+import { setWatchlistEnabled, setWatchlistPosition } from '../../src/db/settings'
+import { addToWatchlist } from '../../src/db/watchlist'
 import { buildConfigSegment } from '../../src/domain/install'
 import { createTestContext } from '../helpers/context'
 
@@ -67,6 +67,31 @@ describe('HTTP addon and web routes', () => {
     }
   })
 
+  it('menampilkan hanya catalog aktif sesuai urutan halaman Catalogs', async () => {
+    const ctx = await createTestContext()
+    try {
+      const app = createApp(ctx.deps)
+      const { token, tokenId } = ctx.newToken()
+      const first = createCustomCatalog(ctx.db, tokenId, 'First', 'movie', '2026-12-01T00:00:00.000Z')
+      const second = createCustomCatalog(ctx.db, tokenId, 'Second', 'series', '2026-12-01T00:00:00.000Z')
+      const hidden = createCustomCatalog(ctx.db, tokenId, 'Hidden', 'movie', '2026-12-01T00:00:00.000Z')
+      setCatalogEnabled(ctx.db, tokenId, hidden.id, false, '2026-12-01T00:00:00.000Z')
+      expect(reorderCatalogs(ctx.db, tokenId, [second.id, 0, hidden.id, first.id])).toBe(true)
+      setWatchlistPosition(ctx.db, 1, '2026-12-01T00:00:00.000Z')
+
+      const res = await request(app).get(`/${buildConfigSegment(token)}/manifest.json`)
+
+      expect(res.body.catalogs.map((entry: { id: string }) => entry.id)).toEqual([
+        `traktio-custom-${second.id}`,
+        'traktio-watchlist-movie',
+        'traktio-watchlist-series',
+        `traktio-custom-${first.id}`,
+      ])
+    } finally {
+      ctx.db.close()
+    }
+  })
+
   it('tidak menampilkan catalog disabled di manifest', async () => {
     const ctx = await createTestContext()
     try {
@@ -99,7 +124,9 @@ describe('HTTP addon and web routes', () => {
       expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
         .not.toContain('traktio-watchlist-series')
       expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
-        .toContain('traktio-continue-movie')
+        .not.toContain('traktio-continue-movie')
+      expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
+        .not.toContain('traktio-continue-series')
       const customIds = res.body.catalogs
         .filter((entry: { id: string }) => entry.id.startsWith('traktio-custom-'))
         .map((entry: { id: string }) => entry.id)
@@ -134,8 +161,10 @@ describe('HTTP addon and web routes', () => {
       const res = await request(app).get('/manifest.json')
 
       expect(res.status).toBe(200)
-      expect(res.body.catalogs.map((entry: { id: string }) => entry.id))
-        .toEqual(expect.arrayContaining(['traktio-watchlist-movie', 'traktio-watchlist-series']))
+      const ids = res.body.catalogs.map((entry: { id: string }) => entry.id)
+      expect(ids).toEqual(expect.arrayContaining(['traktio-watchlist-movie', 'traktio-watchlist-series']))
+      expect(ids).not.toContain('traktio-continue-movie')
+      expect(ids).not.toContain('traktio-continue-series')
     } finally {
       ctx.db.close()
     }
@@ -146,21 +175,9 @@ describe('HTTP addon and web routes', () => {
     try {
       const app = createApp(ctx.deps)
       const { token, tokenId } = ctx.newToken()
-      upsertProgress(ctx.db, {
-        tokenId,
-        videoId: 'tt1',
-        metaId: 'tt1',
-        type: 'movie',
-        season: null,
-        episode: null,
-        episodeTitle: null,
-        positionMs: 1_200_000,
-        durationMs: 6_000_000,
-        state: 'in_progress',
-        updatedAt: '2026-11-19T09:30:00.000Z',
-      })
+      addToWatchlist(ctx.db, tokenId, 'movie', 'tt1', '2026-11-19T09:30:00.000Z')
       const res = await request(app).get(
-        `/${buildConfigSegment(token)}/catalog/movie/traktio-continue-movie.json`,
+        `/${buildConfigSegment(token)}/catalog/movie/traktio-watchlist-movie.json`,
       )
 
       expect(res.status).toBe(200)
@@ -194,7 +211,7 @@ describe('HTTP addon and web routes', () => {
 
       for (const suffix of ['.json', '.JSON', '.Json', '.jSoN']) {
         const res = await request(app)
-          .get(`/${buildConfigSegment(token)}/catalog/movie/traktio-continue-movie${suffix}`)
+          .get(`/${buildConfigSegment(token)}/catalog/movie/traktio-watchlist-movie${suffix}`)
 
         expect(res.headers['cache-control']).toContain('no-store')
       }
@@ -324,10 +341,10 @@ describe('HTTP addon and web routes', () => {
     try {
       const app = createApp(ctx.deps)
       const { token } = ctx.newToken()
-      ctx.db.query('DROP TABLE progress').run()
+      ctx.db.query('DROP TABLE watchlist_items').run()
 
       const res = await request(app).get(
-        `/${buildConfigSegment(token)}/catalog/movie/traktio-continue-movie.json`,
+        `/${buildConfigSegment(token)}/catalog/movie/traktio-watchlist-movie.json`,
       )
 
       expect(res.status).toBe(500)
@@ -337,7 +354,7 @@ describe('HTTP addon and web routes', () => {
           route: '/addon/catalog',
           errorType: 'SQLiteError',
           sqliteCode: 'SQLITE_ERROR',
-          sqliteError: 'no such table: progress',
+          sqliteError: 'no such table: watchlist_items',
         },
       })
     } finally {

@@ -3,12 +3,13 @@ import { recordEvent } from '../db/events'
 import { getCustomCatalog } from '../db/catalogs'
 import { getMetaMarkRecord } from '../db/library'
 import { getProgress, upsertProgress } from '../db/progress'
+import { isWatchlistEnabled } from '../db/settings'
 import { findPrimaryTrackingIdByRawToken } from '../db/tokens'
 import type { Deps } from '../deps'
 import { applyLibraryEvent, type LibraryEvent } from '../domain/library'
 import { applyPlayerEvent, parseVideoId, type MediaType, type ProgressRow } from '../domain/progress'
 import { enrichInBackground } from '../metadata/service'
-import { buildCatalogResponse, buildCustomCatalogResponse, buildWatchlistCatalogResponse } from './catalog'
+import { buildCustomCatalogResponse, buildWatchlistCatalogResponse } from './catalog'
 import { withSuppressedManifestWarnings } from './linterFilter'
 import { manifest } from './manifest'
 
@@ -43,7 +44,6 @@ export function createAddonInterface(deps: Deps): AddonInterface {
   // Construction is where the SDK linter runs and logs its stale resource warnings.
   const builder = withSuppressedManifestWarnings(() => new addonBuilder(manifest))
 
-  const continueCatalogIds = new Set(['traktio-continue-movie', 'traktio-continue-series'])
   const watchlistCatalogIds = new Set(['traktio-watchlist-movie', 'traktio-watchlist-series'])
 
   builder.defineCatalogHandler(async (args) => {
@@ -55,18 +55,16 @@ export function createAddonInterface(deps: Deps): AddonInterface {
       const tokenId = getRequestTokenId(deps, args.config)
       if (tokenId === null) return { metas: [] }
       const catalog = getCustomCatalog(deps.db, Number(customMatch[1]))
-      if (!catalog || catalog.tokenId !== tokenId || catalog.type !== type) return { metas: [] }
+      if (!catalog || !catalog.enabled || catalog.tokenId !== tokenId || catalog.type !== type) return { metas: [] }
       return buildCustomCatalogResponse(deps, catalog)
     }
 
-    if (!continueCatalogIds.has(args.id) && !watchlistCatalogIds.has(args.id)) {
+    if (!watchlistCatalogIds.has(args.id) || !isWatchlistEnabled(deps.db)) {
       return { metas: [] }
     }
     const tokenId = getRequestTokenId(deps, args.config)
     if (tokenId === null) return { metas: [] }
-    return watchlistCatalogIds.has(args.id)
-      ? buildWatchlistCatalogResponse(deps, tokenId, type)
-      : buildCatalogResponse(deps, tokenId, type)
+    return buildWatchlistCatalogResponse(deps, tokenId, type)
   })
 
   builder.defineResourceHandler('player', async (args) => {
