@@ -1,7 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { getCookie, setCookie } from 'hono/cookie'
-import { timingSafeEqual } from 'node:crypto'
 import type { AppEnv } from '../deps'
+import { hexToBytes, hmacSha256Hex, timingSafeEqualBytes } from '../domain/sha256'
 import { verifyPassword } from './password'
 
 export const GATE_COOKIE = 'traktio_gate'
@@ -18,7 +18,7 @@ function cookieOptions(secure: boolean) {
 
 /** A signed proof that the dashboard password was entered, so the cookie cannot be forged. */
 export function gateProof(secret: string): string {
-  return new Bun.CryptoHasher('sha256', secret).update('traktio-gate-v1').digest('hex')
+  return hmacSha256Hex(secret, 'traktio-gate-v1')
 }
 
 export interface PasswordGateDeps {
@@ -37,9 +37,7 @@ function hasValidGateCookie(c: Context<AppEnv>, deps: PasswordGateDeps): boolean
   if (typeof value !== 'string' || deps.appPasswordHash === undefined || !/^[0-9a-f]{64}$/.test(value)) {
     return false
   }
-  const expected = Buffer.from(gateProof(deps.sessionSecret), 'hex')
-  const actual = Buffer.from(value, 'hex')
-  return timingSafeEqual(actual, expected)
+  return timingSafeEqualBytes(hexToBytes(value), hexToBytes(gateProof(deps.sessionSecret)))
 }
 
 export async function checkDashboardPassword(password: unknown, deps: PasswordGateDeps): Promise<boolean> {

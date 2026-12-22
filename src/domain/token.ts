@@ -1,14 +1,14 @@
-import { timingSafeEqual } from 'node:crypto'
+import { bytesToHex, bytesToBase64Url, hexToBytes, randomBytes, sha256Hex, timingSafeEqualBytes } from './sha256'
 
 const TOKEN_BYTES = 16 // 128 random bits; 22 Base64URL characters.
 const SHA256_HEX = /^[0-9a-f]{64}$/
 
 export function generateToken(): string {
-  return Buffer.from(crypto.getRandomValues(new Uint8Array(TOKEN_BYTES))).toString('base64url')
+  return bytesToBase64Url(randomBytes(TOKEN_BYTES))
 }
 
 export function hashToken(token: string): string {
-  return new Bun.CryptoHasher('sha256').update(token).digest('hex')
+  return sha256Hex(token)
 }
 
 export function verifyTokenHash(token: string, hash: string): boolean {
@@ -20,12 +20,7 @@ export function verifyTokenHash(token: string, hash: string): boolean {
     return false
   }
 
-  const expected = Buffer.from(hashToken(token), 'hex')
-  const actual = Buffer.from(hash, 'hex')
-
-  if (actual.length !== expected.length) {
-    return false
-  }
-
-  return timingSafeEqual(actual, expected)
+  return timingSafeEqualBytes(hexToBytes(hashToken(token)), hexToBytes(hash))
 }
+
+export { bytesToHex }
