@@ -60,7 +60,7 @@ function FollowingCard({ series, today, onSelect }: FollowingCardProps) {
         <strong>{series.name}</strong>
         <span className="following-meta">
           {status && series.status && (
-            <small className={`series-status-badge is-${series.status}`}>{status}</small>
+            <small className={`following-status is-${series.status}`}>{status}</small>
           )}
           <small>
             {series.watchedEpisodes} {series.watchedEpisodes === 1 ? 'episode' : 'episodes'} watched

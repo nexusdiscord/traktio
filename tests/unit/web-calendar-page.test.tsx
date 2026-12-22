@@ -102,7 +102,7 @@ describe('CalendarView', () => {
     expect(html).toContain('9 episodes watched')
   })
 
-  it('uses the detail status badge colors for followed series', () => {
+  it('renders followed series status as colored text without a badge border', () => {
     const html = renderToStaticMarkup(
       <CalendarView
         data={fixture({
@@ -122,9 +122,10 @@ describe('CalendarView', () => {
       />,
     )
 
-    expect(html).toContain('class="series-status-badge is-ongoing">Ongoing</small>')
-    expect(html).toContain('class="series-status-badge is-ended">Ended</small>')
-    expect(html).toContain('class="series-status-badge is-discontinued">Discontinued</small>')
+    expect(html).toContain('class="following-status is-ongoing">Ongoing</small>')
+    expect(html).toContain('class="following-status is-ended">Ended</small>')
+    expect(html).toContain('class="following-status is-discontinued">Discontinued</small>')
+    expect(html).not.toContain('series-status-badge')
   })
 
   it('renders empty states when no series are followed or no episodes air', () => {

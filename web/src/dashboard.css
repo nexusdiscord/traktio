@@ -233,12 +233,12 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .dialog-score strong { color: #ddd; font-size: 13px; font-weight: 400; }
 .dialog-status-line { display: flex; align-items: center; min-height: 15px; margin-top: 14px; }
 .series-status-badge { display: inline-block; padding: 1px 5px; border: 1px solid currentColor; border-radius: 2px; background: transparent; box-shadow: none; color: #ccc; font-size: 9px; font-weight: 700; letter-spacing: .7px; line-height: 1.2; text-transform: uppercase; white-space: nowrap; }
-.series-status-badge.is-ongoing { color: #7ee787; }
-.series-status-badge.is-in_production, .series-status-badge.is-post_production { color: #8ab4f8; }
-.series-status-badge.is-planned { color: #f5c518; }
-.series-status-badge.is-pilot { color: #79d2ff; }
-.series-status-badge.is-ended { color: #bbb; }
-.series-status-badge.is-discontinued { color: #ff8c8c; }
+.series-status-badge.is-ongoing, .following-status.is-ongoing { color: #7ee787; }
+.series-status-badge.is-in_production, .series-status-badge.is-post_production, .following-status.is-in_production, .following-status.is-post_production { color: #8ab4f8; }
+.series-status-badge.is-planned, .following-status.is-planned { color: #f5c518; }
+.series-status-badge.is-pilot, .following-status.is-pilot { color: #79d2ff; }
+.series-status-badge.is-ended, .following-status.is-ended { color: #bbb; }
+.series-status-badge.is-discontinued, .following-status.is-discontinued { color: #ff8c8c; }
 .dialog-close { border: 0; background: rgba(0,0,0,.55); color: #fff; }
 .episode-list { gap: 0; margin-top: 24px; }
 .episode-row { grid-template-columns: minmax(180px, 285px) minmax(0, 1fr); gap: clamp(14px, 3vw, 24px); padding: 18px 0; border-top: 1px solid rgba(255,255,255,.15); }
@@ -478,6 +478,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .following-copy { display: grid; min-width: 0; gap: 5px; }
 .following-copy strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .following-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: #999; font-size: 10px; }
+.following-status { color: #ccc; font-size: 10px; font-weight: 700; letter-spacing: .7px; line-height: 1.2; text-transform: uppercase; white-space: nowrap; }
 .following-next { color: #ffe07a; font-size: 10px; }
 @media (max-width: 760px) {
   .calendar-heading { align-items: flex-start; flex-direction: column; }
