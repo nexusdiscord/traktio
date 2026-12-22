@@ -1,0 +1,47 @@
+# Copy to wrangler.toml and fill in Cloudflare/Turso settings.
+# Do not commit real secrets; use `wrangler secret put NAME` instead.
+name = "traktio"
+main = "src/worker.ts"
+compatibility_date = "2026-12-22"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = [
+  "/api/*",
+  "/healthz",
+  "/manifest.json",
+  "/*/manifest.json",
+  "/catalog/*",
+  "/player/*",
+  "/library/*",
+  "/*/catalog/*",
+  "/*/player/*",
+  "/*/library/*",
+  "/*/meta/*",
+  "/*/stream/*",
+  "/*/subtitles/*",
+]
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+# Required Worker variables/secrets:
+# BASE_URL              e.g. https://traktio.example.workers.dev
+# APP_PASSWORD          dashboard/add-on owner password
+# TURSO_DATABASE_URL    libsql://... or https://...
+# TURSO_AUTH_TOKEN      Turso database token
+# TRAKTIO_PUBLIC        optional true/false
+# TZ                    optional IANA time zone
+# TMDB_API_KEY          optional
+# MDBLIST_API_KEY       optional
+# TRAKT_CLIENT_ID       optional
+#
+# Example:
+# [vars]
+# BASE_URL = "https://traktio.example.workers.dev"
+# TURSO_DATABASE_URL = "libsql://your-db.turso.io"
+# TRAKTIO_PUBLIC = "false"
+# TZ = "Asia/Jakarta"

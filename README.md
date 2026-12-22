@@ -87,6 +87,26 @@ SQLite data is stored in the `traktio-data` named volume and survives container 
 
 For an internet-facing deployment, use HTTPS through a reverse proxy. Set `TRUST_PROXY=1` only when the application is behind a trusted proxy that overwrites forwarded headers.
 
+## Deploy to Cloudflare Workers Free + Turso Free
+
+Traktio can also run on Cloudflare Workers with a Turso (libSQL) database. The Docker/Bun SQLite deployment remains supported.
+
+1. Create a Turso database and copy its URL and auth token.
+2. Copy `wrangler.toml.example` to `wrangler.toml` and set `BASE_URL`, `TURSO_DATABASE_URL`, and optional non-secret variables.
+3. Add secrets (never commit them):
+   ```sh
+   bunx wrangler secret put APP_PASSWORD
+   bunx wrangler secret put TURSO_AUTH_TOKEN
+   # Optional: TMDB_API_KEY, MDBLIST_API_KEY, TRAKT_CLIENT_ID
+   ```
+4. Build the dashboard and deploy:
+   ```sh
+   bun run deploy:worker
+   ```
+5. Point Stremio at `https://<your-worker>.workers.dev/<config>/manifest.json`.
+
+The Worker uses a Cron Trigger every six hours for event retention and Trakt sync. Workers Static Assets serve the dashboard; API and add-on JSON requests run through the Worker. Turso access is batched where possible to stay within the Workers Free subrequest limit.
+
 ## Install the Stremio add-on
 
 1. Open your Traktio URL.

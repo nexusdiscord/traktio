@@ -39,3 +39,6 @@ Thumbs.db
 .superpowers/
 .codegraph/
 /docs/superpowers/
+
+# Cloudflare/Wrangler local state
+.wrangler/

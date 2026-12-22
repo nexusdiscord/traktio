@@ -100,19 +100,24 @@ function emit(
   message: string,
   fields?: Record<string, unknown>,
 ): void {
+  const line = serialise(level, message, fields)
   if (!stream) {
+    if (level === 'info') console.log(line)
+    else if (level === 'warn') console.warn(line)
+    else console.error(line)
     return
   }
   try {
-    stream.write(`${serialise(level, message, fields)}\n`)
+    stream.write(`${line}\n`)
   } catch {
     // Logging must never take down the caller, even on EPIPE or a closed stream.
   }
 }
 
 export function createLogger(sinks: LoggerSinks = {}): Logger {
-  const out = sinks.out ?? process.stdout
-  const err = sinks.err ?? process.stderr
+  const processStreams = typeof process !== 'undefined' ? process : undefined
+  const out = sinks.out ?? processStreams?.stdout
+  const err = sinks.err ?? processStreams?.stderr
 
   return {
     info: (message, fields) => emit(out, 'info', message, fields),
