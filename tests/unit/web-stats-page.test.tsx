@@ -54,8 +54,8 @@ const stats: WatchStats = {
     watchlist: 2,
     catalogs: 3,
   },
-  topActors: [{ name: 'Actor A', count: 2 }],
-  topDirectors: [{ name: 'Director A', count: 1 }],
+  topActors: [{ tmdbId: 2, name: 'Actor A', count: 2 }],
+  topDirectors: [{ tmdbId: 1, name: 'Director A', count: 1 }],
   weekdayActivity: [
     { weekday: 'Monday', count: 2 },
     { weekday: 'Tuesday', count: 4 },
@@ -141,6 +141,29 @@ describe('StatsView', () => {
     expect(html).toContain('>Mon<')
     expect(html).toContain('>Sun<')
     expect(html).not.toContain('Weekly activity')
+  })
+
+  it('links top actors, directors, and rated titles to their pages', () => {
+    const html = render()
+
+    expect(html).toContain('href="/person/2?tab=filmography"')
+    expect(html).toContain('href="/person/1?tab=directed"')
+    expect(html).toContain('href="/title/series/tt-s1"')
+    expect(html).toContain('class="stats-link"')
+  })
+
+  it('renders plain text for people without a TMDB id', () => {
+    const html = render({
+      stats: {
+        ...stats,
+        topActors: [{ tmdbId: null, name: 'Unknown Actor', count: 1 }],
+        topDirectors: [{ tmdbId: null, name: 'Unknown Director', count: 1 }],
+      },
+    })
+
+    expect(html).toContain('Unknown Actor')
+    expect(html).toContain('Unknown Director')
+    expect(html).not.toContain('href="/person/null"')
   })
 
   it('updates the weekday chart context for year and month periods', () => {

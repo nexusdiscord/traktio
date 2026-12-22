@@ -243,13 +243,13 @@ describe('buildStats', () => {
       catalogs: 2,
     })
     expect(stats.topActors).toEqual([
-      { name: 'Actor A', count: 2 },
-      { name: 'Actor B', count: 1 },
-      { name: 'Actor C', count: 1 },
+      { tmdbId: 2, name: 'Actor A', count: 2 },
+      { tmdbId: 3, name: 'Actor B', count: 1 },
+      { tmdbId: 5, name: 'Actor C', count: 1 },
     ])
     expect(stats.topDirectors).toEqual([
-      { name: 'Director A', count: 2 },
-      { name: 'Director B', count: 1 },
+      { tmdbId: 1, name: 'Director A', count: 2 },
+      { tmdbId: 4, name: 'Director B', count: 1 },
     ])
     expect(stats.weekdayActivity).toEqual(weekdayActivity(1, 0, 1, 1, 1, 1, 0))
   })

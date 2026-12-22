@@ -13,6 +13,12 @@ export interface RatedTitle {
   rating: number
 }
 
+export interface TopPerson {
+  tmdbId: number | null
+  name: string
+  count: number
+}
+
 export interface WatchStats {
   period: StatsPeriod
   totals: {
@@ -57,8 +63,8 @@ export interface WatchStats {
     watchlist: number
     catalogs: number
   }
-  topActors: Array<{ name: string; count: number }>
-  topDirectors: Array<{ name: string; count: number }>
+  topActors: TopPerson[]
+  topDirectors: TopPerson[]
   weekdayActivity: Array<{ weekday: string; count: number }>
 }
 
@@ -181,6 +187,45 @@ function topCounts(counts: Map<string, number>, limit: number): Array<{ name: st
     .slice(0, limit)
 }
 
+function personKey(member: { tmdbId?: number | null; name?: string | null }): string | null {
+  const name = member?.name
+  if (typeof name !== 'string' || !name) return null
+  const tmdbId = member.tmdbId
+  return typeof tmdbId === 'number' && Number.isSafeInteger(tmdbId) && tmdbId > 0
+    ? `id:${tmdbId}`
+    : `name:${name.toLowerCase()}`
+}
+
+/** Counts each person once per title, keeping the TMDB id so stats can link to their page. */
+function countPeople(
+  counts: Map<string, TopPerson>,
+  members: Array<{ tmdbId?: number | null; name?: string | null }>,
+): void {
+  const seen = new Set<string>()
+  for (const member of members) {
+    const key = personKey(member)
+    if (key === null || seen.has(key)) continue
+    seen.add(key)
+    const existing = counts.get(key)
+    if (existing) {
+      existing.count += 1
+      continue
+    }
+    const tmdbId = member.tmdbId
+    counts.set(key, {
+      tmdbId: typeof tmdbId === 'number' && Number.isSafeInteger(tmdbId) && tmdbId > 0 ? tmdbId : null,
+      name: member.name as string,
+      count: 1,
+    })
+  }
+}
+
+function topPeople(counts: Map<string, TopPerson>, limit: number): TopPerson[] {
+  return [...counts.values()]
+    .sort((a, b) => b.count - a.count || compareText(a.name, b.name))
+    .slice(0, limit)
+}
+
 export async function buildStats(
   db: Database,
   tokenId: number,
@@ -266,8 +311,8 @@ export async function buildStats(
   const decadeCounts = new Map<number, number>()
   const years: number[] = []
   const rated: RatedTitle[] = []
-  const actorCounts = new Map<string, number>()
-  const directorCounts = new Map<string, number>()
+  const actorCounts = new Map<string, TopPerson>()
+  const directorCounts = new Map<string, TopPerson>()
 
   for (const row of titles.values()) {
     const details = detailsFor(row)
@@ -281,22 +326,10 @@ export async function buildStats(
         }
       }
       if (Array.isArray(details.cast)) {
-        const seen = new Set<string>()
-        for (const member of details.cast) {
-          const name = member?.name
-          if (typeof name !== 'string' || !name || seen.has(name)) continue
-          seen.add(name)
-          actorCounts.set(name, (actorCounts.get(name) ?? 0) + 1)
-        }
+        countPeople(actorCounts, details.cast)
       }
       if (Array.isArray(details.directors)) {
-        const seen = new Set<string>()
-        for (const member of details.directors) {
-          const name = member?.name
-          if (typeof name !== 'string' || !name || seen.has(name)) continue
-          seen.add(name)
-          directorCounts.set(name, (directorCounts.get(name) ?? 0) + 1)
-        }
+        countPeople(directorCounts, details.directors)
       }
     }
 
@@ -462,8 +495,8 @@ export async function buildStats(
       watchlist,
       catalogs,
     },
-    topActors: topCounts(actorCounts, TOP_PEOPLE_LIMIT),
-    topDirectors: topCounts(directorCounts, TOP_PEOPLE_LIMIT),
+    topActors: topPeople(actorCounts, TOP_PEOPLE_LIMIT),
+    topDirectors: topPeople(directorCounts, TOP_PEOPLE_LIMIT),
     weekdayActivity,
   }
 }

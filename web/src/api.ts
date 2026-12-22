@@ -75,8 +75,8 @@ export interface WatchStats {
     watchlist: number
     catalogs: number
   }
-  topActors: Array<{ name: string; count: number }>
-  topDirectors: Array<{ name: string; count: number }>
+  topActors: Array<{ tmdbId: number | null; name: string; count: number }>
+  topDirectors: Array<{ tmdbId: number | null; name: string; count: number }>
   weekdayActivity: Array<{ weekday: string; count: number }>
 }
 

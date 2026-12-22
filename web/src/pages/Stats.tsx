@@ -235,7 +235,31 @@ function StatsCard({
   )
 }
 
-function StatsCards({ stats }: { stats: WatchStats }) {
+function StatsLink({
+  href,
+  onNavigate,
+  children,
+}: {
+  href: string
+  onNavigate?: (path: string) => void
+  children: ReactNode
+}) {
+  return (
+    <a
+      className="stats-link"
+      href={href}
+      onClick={(event) => {
+        if (!onNavigate) return
+        event.preventDefault()
+        onNavigate(href)
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
+function StatsCards({ stats, onNavigate }: { stats: WatchStats; onNavigate?: (path: string) => void }) {
   const [order, setOrder] = useState<StatsCardId[]>(readStoredCardOrder)
   const [draggingId, setDraggingId] = useState<StatsCardId | null>(null)
   const [dragOverId, setDragOverId] = useState<StatsCardId | null>(null)
@@ -355,7 +379,13 @@ function StatsCards({ stats }: { stats: WatchStats }) {
               {stats.ratings.top.map((entry) => (
                 <li key={`${entry.type}:${entry.metaId}`}>
                   <span className="stats-list-name">
-                    {entry.name}{entry.year !== null ? ` (${entry.year})` : ''}
+                    <StatsLink
+                      href={`/title/${entry.type}/${encodeURIComponent(entry.metaId)}`}
+                      onNavigate={onNavigate}
+                    >
+                      {entry.name}
+                    </StatsLink>
+                    {entry.year !== null ? ` (${entry.year})` : ''}
                   </span>
                   <strong className="stats-list-value">{entry.rating.toFixed(1)}</strong>
                 </li>
@@ -454,9 +484,18 @@ function StatsCards({ stats }: { stats: WatchStats }) {
           ) : (
             <ul className="stats-bar-list">
               {stats.topActors.map((actor) => (
-                <li className="stats-bar-row" key={actor.name}>
+                <li className="stats-bar-row" key={actor.tmdbId ?? actor.name}>
                   <div className="stats-bar-label">
-                    <span>{actor.name}</span>
+                    <span>
+                      {actor.tmdbId
+                        ? <StatsLink
+                            href={`/person/${actor.tmdbId}?tab=filmography`}
+                            onNavigate={onNavigate}
+                          >
+                            {actor.name}
+                          </StatsLink>
+                        : actor.name}
+                    </span>
                     <span className="stats-bar-value">{actor.count}</span>
                   </div>
                   <div className="stats-bar-track">
@@ -479,9 +518,18 @@ function StatsCards({ stats }: { stats: WatchStats }) {
           ) : (
             <ul className="stats-bar-list">
               {stats.topDirectors.map((director) => (
-                <li className="stats-bar-row" key={director.name}>
+                <li className="stats-bar-row" key={director.tmdbId ?? director.name}>
                   <div className="stats-bar-label">
-                    <span>{director.name}</span>
+                    <span>
+                      {director.tmdbId
+                        ? <StatsLink
+                            href={`/person/${director.tmdbId}?tab=directed`}
+                            onNavigate={onNavigate}
+                          >
+                            {director.name}
+                          </StatsLink>
+                        : director.name}
+                    </span>
                     <span className="stats-bar-value">{director.count}</span>
                   </div>
                   <div className="stats-bar-track">
@@ -610,7 +658,7 @@ export function StatsView({
         ) : emptyHistory ? (
           <p className="recent-empty">No watch activity yet.</p>
         ) : stats ? (
-          <StatsCards stats={stats} />
+          <StatsCards stats={stats} onNavigate={onNavigate} />
         ) : null}
       </section>
 
