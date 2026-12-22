@@ -177,6 +177,31 @@ describe('custom catalogs API', () => {
     expect(res.status).toBe(502)
   })
 
+  it('reports watchlist and catalog membership for a title when metaId is provided', async () => {
+    const { agent, db } = await setup()
+    cacheTitle(db, 'tt1', 'movie', 'Cached Movie')
+    const included = (await agent.post('/api/catalogs').send({ name: 'Included', type: 'movie' })).body.catalog
+    const excluded = (await agent.post('/api/catalogs').send({ name: 'Excluded', type: 'movie' })).body.catalog
+    await agent.post(`/api/catalogs/${included.id}/items`).send({ metaId: 'tt1' })
+    await agent.put('/api/watchlist/movie/tt1')
+
+    const res = await agent.get('/api/catalogs?type=movie&metaId=tt1')
+
+    expect(res.status).toBe(200)
+    expect(res.body.watchlisted).toBe(true)
+    expect(res.body.catalogs.map((catalog: { name: string; contains: boolean }) => ({
+      name: catalog.name,
+      contains: catalog.contains,
+    }))).toEqual([
+      { name: 'Included', contains: true },
+      { name: 'Excluded', contains: false },
+    ])
+
+    const withoutMeta = await agent.get('/api/catalogs?type=movie')
+    expect(withoutMeta.body.catalogs[0].contains).toBeUndefined()
+    expect(withoutMeta.body.watchlisted).toBeUndefined()
+  })
+
   it('reports the watchlist as enabled by default', async () => {
     const { agent } = await setup()
 

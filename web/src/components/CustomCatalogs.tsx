@@ -628,6 +628,7 @@ export function CatalogPickerModal({
   catalogs,
   busyId = null,
   includeWatchlist = false,
+  watchlisted = false,
   onSelect,
   onSelectWatchlist,
   onClose,
@@ -635,6 +636,7 @@ export function CatalogPickerModal({
   catalogs: CustomCatalog[]
   busyId?: number | null
   includeWatchlist?: boolean
+  watchlisted?: boolean
   onSelect: (catalog: CustomCatalog) => void
   onSelectWatchlist?: () => void
   onClose: () => void
@@ -646,6 +648,8 @@ export function CatalogPickerModal({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose])
+
+  const firstAvailableId = catalogs.find((catalog) => !catalog.contains)?.id ?? null
 
   return (
     <div
@@ -662,29 +666,36 @@ export function CatalogPickerModal({
             <button
               className="catalog-modal-option"
               type="button"
-              autoFocus
-              disabled={busyId !== null}
+              autoFocus={!watchlisted}
+              disabled={busyId !== null || watchlisted}
               onClick={() => onSelectWatchlist?.()}
             >
               <span>Watchlist</span>
-              <small>Built-in · removed when watched</small>
-            </button>
-          )}
-          {catalogs.map((catalog, index) => (
-            <button
-              className="catalog-modal-option"
-              key={catalog.id}
-              type="button"
-              autoFocus={!includeWatchlist && index === 0}
-              disabled={busyId !== null}
-              onClick={() => onSelect(catalog)}
-            >
-              <span>{catalog.name}</span>
               <small>
-                {catalog.type === 'movie' ? 'Movies' : 'Series'} · {catalog.itemCount} titles
+                {watchlisted ? 'Already in watchlist · remove on Catalogs page' : 'Built-in · removed when watched'}
               </small>
             </button>
-          ))}
+          )}
+          {catalogs.map((catalog) => {
+            const alreadyAdded = Boolean(catalog.contains)
+            return (
+              <button
+                className="catalog-modal-option"
+                key={catalog.id}
+                type="button"
+                autoFocus={(!includeWatchlist || watchlisted) && catalog.id === firstAvailableId}
+                disabled={busyId !== null || alreadyAdded}
+                onClick={() => onSelect(catalog)}
+              >
+                <span>{catalog.name}</span>
+                <small>
+                  {alreadyAdded
+                    ? 'Already in catalog · remove on Catalogs page'
+                    : `${catalog.type === 'movie' ? 'Movies' : 'Series'} · ${catalog.itemCount} titles`}
+                </small>
+              </button>
+            )
+          })}
         </div>
       </div>
     </div>
@@ -699,20 +710,33 @@ export function AddToCatalog({
   type: 'movie' | 'series'
 }) {
   const [catalogs, setCatalogs] = useState<CustomCatalog[]>([])
+  const [watchlisted, setWatchlisted] = useState(false)
   const [open, setOpen] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null)
 
   useEffect(() => {
     let mounted = true
-    api.getCatalogs(type)
+    api.getCatalogs(type, metaId)
       .then((result) => {
         if (!mounted) return
         setCatalogs(result.catalogs)
+        setWatchlisted(Boolean(result.watchlisted))
       })
       .catch(() => undefined)
     return () => { mounted = false }
-  }, [type])
+  }, [type, metaId])
+
+  async function openPicker() {
+    setOpen(true)
+    try {
+      const result = await api.getCatalogs(type, metaId)
+      setCatalogs(result.catalogs)
+      setWatchlisted(Boolean(result.watchlisted))
+    } catch {
+      // Keep the previously loaded choices when refreshing membership fails.
+    }
+  }
 
   async function addToWatchlist() {
     if (busyId !== null) return
@@ -744,7 +768,7 @@ export function AddToCatalog({
 
   return (
     <>
-      <button className="load-more-button" type="button" onClick={() => setOpen(true)}>
+      <button className="load-more-button" type="button" onClick={() => void openPicker()}>
         Add to catalog
       </button>
       {open && (
@@ -752,6 +776,7 @@ export function AddToCatalog({
           catalogs={catalogs}
           busyId={busyId}
           includeWatchlist
+          watchlisted={watchlisted}
           onSelect={(catalog) => void add(catalog)}
           onSelectWatchlist={() => void addToWatchlist()}
           onClose={() => setOpen(false)}

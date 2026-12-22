@@ -327,6 +327,7 @@ export interface CustomCatalog {
   createdAt: string
   updatedAt: string
   itemCount: number
+  contains?: boolean
 }
 
 export interface CustomCatalogItem {
@@ -517,10 +518,18 @@ export const api = {
     jsonRequest<{ dismissed: boolean }>(`/api/history/continue/${encodeURIComponent(metaId)}`, {
       method: 'DELETE',
     }),
-  getCatalogs: (type?: 'movie' | 'series') =>
-    jsonRequest<{ catalogs: CustomCatalog[]; watchlistPosition: number; watchlistEnabled: boolean }>(
-      `/api/catalogs${type ? `?type=${type}` : ''}`,
-    ),
+  getCatalogs: (type?: 'movie' | 'series', metaId?: string) => {
+    const params = new URLSearchParams()
+    if (type) params.set('type', type)
+    if (metaId) params.set('metaId', metaId)
+    const query = params.toString()
+    return jsonRequest<{
+      catalogs: CustomCatalog[]
+      watchlistPosition: number
+      watchlistEnabled: boolean
+      watchlisted?: boolean
+    }>(`/api/catalogs${query ? `?${query}` : ''}`)
+  },
   getStats: (period: StatsPeriod = 'all') =>
     jsonRequest<WatchStats>(`/api/stats?period=${period}`),
   setWatchlistEnabled: (enabled: boolean) =>

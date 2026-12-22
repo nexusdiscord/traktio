@@ -6,6 +6,7 @@ import { getMetaMarkRecord, listMetaMarks } from '../db/library'
 import { getSeriesFollow, listFollowedSeries, setSeriesFollow } from '../db/calendar'
 import {
   addCatalogItem,
+  catalogContainsItem,
   createCustomCatalog,
   deleteCustomCatalog,
   getCustomCatalog,
@@ -494,10 +495,15 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
   router.get('/catalogs', gate, (c) => {
     const rawType = c.req.query('type')
     const type = rawType === 'movie' || rawType === 'series' ? rawType : undefined
+    const metaId = c.req.query('metaId')?.trim() || undefined
+    const tokenId = getPrimaryTrackingId(deps.db)
+    const catalogs = listCustomCatalogs(deps.db, tokenId, type).map((catalog) =>
+      metaId ? { ...catalog, contains: catalogContainsItem(deps.db, catalog.id, metaId) } : catalog)
     return c.json({
-      catalogs: listCustomCatalogs(deps.db, getPrimaryTrackingId(deps.db), type),
+      catalogs,
       watchlistPosition: getWatchlistPosition(deps.db),
       watchlistEnabled: isWatchlistEnabled(deps.db),
+      ...(metaId ? { watchlisted: isInWatchlist(deps.db, tokenId, metaId) } : {}),
     })
   })
 

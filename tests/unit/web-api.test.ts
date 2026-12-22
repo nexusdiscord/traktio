@@ -89,6 +89,22 @@ describe('web API client', () => {
     }))
   })
 
+  it('loads catalogs with title membership when a meta id is provided', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ catalogs: [], watchlistPosition: 0, watchlistEnabled: true, watchlisted: true }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    await api.getCatalogs('series', 'tt:1')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/catalogs?type=series&metaId=tt%3A1',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    )
+  })
+
   it('marks a title watched with optional episode ids', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

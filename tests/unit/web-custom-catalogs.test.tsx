@@ -104,4 +104,44 @@ describe('CatalogPickerModal', () => {
 
     expect(html).toContain('disabled')
   })
+
+  it('disables choices that already contain the title', () => {
+    const html = renderToStaticMarkup(
+      <CatalogPickerModal
+        catalogs={[{ ...catalogs[0], contains: true }]}
+        includeWatchlist
+        watchlisted
+        onSelect={() => undefined}
+        onSelectWatchlist={() => undefined}
+        onClose={() => undefined}
+      />,
+    )
+
+    const buttons = html.split('<button').slice(1)
+    const watchlistButton = buttons.find((button) => button.includes('<span>Watchlist</span>')) ?? ''
+    const catalogButton = buttons.find((button) => button.includes('<span>Test Picks</span>')) ?? ''
+    expect(watchlistButton).toContain('disabled')
+    expect(catalogButton).toContain('disabled')
+    expect(html).toContain('Already in watchlist')
+    expect(html).toContain('Already in catalog')
+  })
+
+  it('keeps choices enabled when the title is not in them', () => {
+    const html = renderToStaticMarkup(
+      <CatalogPickerModal
+        catalogs={[{ ...catalogs[0], contains: false }]}
+        includeWatchlist
+        watchlisted={false}
+        onSelect={() => undefined}
+        onSelectWatchlist={() => undefined}
+        onClose={() => undefined}
+      />,
+    )
+
+    const buttons = html.split('<button').slice(1)
+    const watchlistButton = buttons.find((button) => button.includes('<span>Watchlist</span>')) ?? ''
+    const catalogButton = buttons.find((button) => button.includes('<span>Test Picks</span>')) ?? ''
+    expect(watchlistButton).not.toContain('disabled')
+    expect(catalogButton).not.toContain('disabled')
+  })
 })

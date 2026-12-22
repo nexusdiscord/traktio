@@ -131,6 +131,13 @@ export function deleteCustomCatalog(db: Database, tokenId: number, id: number): 
     .run(id, tokenId).changes > 0
 }
 
+export function catalogContainsItem(db: Database, catalogId: number, metaId: string): boolean {
+  const row = db.query(
+    'SELECT 1 AS present FROM custom_catalog_items WHERE catalog_id = ? AND meta_id = ? LIMIT 1',
+  ).get(catalogId, metaId) as { present: number } | undefined
+  return Boolean(row)
+}
+
 export function addCatalogItem(
   db: Database,
   catalogId: number,
