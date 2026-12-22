@@ -5,9 +5,10 @@ import {
   formatMonthLabel,
   formatNextEpisodeLabel,
   groupEpisodesByDate,
+  groupFollowingSeries,
   shiftMonth,
 } from '../../web/src/calendar'
-import type { CalendarEpisode } from '../../web/src/api'
+import type { CalendarEpisode, CalendarSeries } from '../../web/src/api'
 
 const episode = (date: string, metaId: string): CalendarEpisode => ({
   date,
@@ -18,6 +19,23 @@ const episode = (date: string, metaId: string): CalendarEpisode => ({
   episode: 1,
   title: 'Pilot',
   stillUrl: null,
+})
+
+const series = (
+  metaId: string,
+  status: CalendarSeries['status'],
+  airDate: string | null,
+): CalendarSeries => ({
+  metaId,
+  name: metaId,
+  poster: null,
+  background: null,
+  status,
+  nextEpisode: airDate
+    ? { season: 1, episode: 1, title: null, airDate, stillUrl: null }
+    : null,
+  watchedEpisodes: 0,
+  completed: false,
 })
 
 describe('calendar helpers', () => {
@@ -78,5 +96,25 @@ describe('calendar helpers', () => {
       airDate: '2026-12-10',
       stillUrl: null,
     }, '2026-12-19')).toBe('Next S2E1 · Dec 10')
+  })
+
+  it('sorts ongoing series by the soonest next air date, unscheduled last', () => {
+    const groups = groupFollowingSeries([
+      series('later', 'ongoing', '2026-12-30'),
+      series('unscheduled', 'ongoing', null),
+      series('ended', 'ended', '2026-12-21'),
+      series('sooner', 'in_production', '2026-12-20'),
+      series('past', 'planned', '2026-12-10'),
+    ])
+
+    const ongoing = groups.find((group) => group.status === 'ongoing')
+    expect(ongoing?.series.map((entry) => entry.metaId)).toEqual([
+      'past',
+      'sooner',
+      'later',
+      'unscheduled',
+    ])
+    const ended = groups.find((group) => group.status === 'ended')
+    expect(ended?.series.map((entry) => entry.metaId)).toEqual(['ended'])
   })
 })

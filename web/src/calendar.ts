@@ -77,6 +77,17 @@ export function groupFollowingSeries(series: CalendarSeries[]): FollowingGroup[]
         : 'ongoing'
     buckets[status].push(item)
   }
+  // Ongoing shows air soonest first; shows without a known next episode go last.
+  buckets.ongoing.sort((a, b) => {
+    const airDateA = a.nextEpisode?.airDate ?? ''
+    const airDateB = b.nextEpisode?.airDate ?? ''
+    if (airDateA !== airDateB) {
+      if (!airDateA) return 1
+      if (!airDateB) return -1
+      return airDateA < airDateB ? -1 : 1
+    }
+    return a.name.localeCompare(b.name)
+  })
   return FOLLOWING_GROUPS
     .map((group) => ({ ...group, series: buckets[group.status] }))
     .filter((group) => group.series.length > 0)
