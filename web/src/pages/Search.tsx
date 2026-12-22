@@ -139,6 +139,7 @@ export function SearchView({
   const resultCount = totalResults ?? results.length
   const filtered = results.filter((result) => matchesFilter(result, filter))
   const tmdbMissing = error === 'TMDB is not configured'
+  const noResults = Boolean(query) && !loading && !error && results.length === 0
 
   return (
     <main className="page-shell dashboard-page search-page">
@@ -150,16 +151,18 @@ export function SearchView({
             <span className="card-kicker">TMDB SEARCH</span>
             <h1>Search</h1>
           </div>
-          {query && !loading && (
+          {query && !loading && resultCount > 0 && (
             <span className="section-count">
               {resultCount} {resultCount === 1 ? 'result' : 'results'}
             </span>
           )}
         </div>
-        <p className="search-intro">
-          Search all movies, series, and actors across TMDB. Open any result for details,
-          filmography, and watchlist.
-        </p>
+        {!noResults && (
+          <p className="search-intro">
+            Search all movies, series, and actors across TMDB. Open any result for details,
+            filmography, and watchlist.
+          </p>
+        )}
 
         {error && (
           <div className="dashboard-error search-error" role="alert">
@@ -188,12 +191,8 @@ export function SearchView({
             <h3>Find something to watch</h3>
             <p>Type a title or name to search TMDB.</p>
           </div>
-        ) : error ? null : results.length === 0 ? (
-          <div className="empty-state search-empty">
-            <span className="empty-icon">?</span>
-            <h3>No results found</h3>
-            <p>No results found for "{query}". Try another title or name.</p>
-          </div>
+        ) : error ? null : noResults ? (
+          <p className="search-empty">No results found for "{query}".</p>
         ) : (
           <>
             <div className="search-filters" role="group" aria-label="Filter search results">

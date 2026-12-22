@@ -526,6 +526,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .search-section { padding-top: 22px; }
 .search-heading h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.9px; line-height: 1.05; }
 .search-intro { max-width: 70ch; margin: 0 0 16px; color: #aaa; font-size: 12px; line-height: 1.5; }
+.search-empty { margin: 0; color: #aaa; font-size: 13px; line-height: 1.5; }
 .search-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .search-error-action { padding: 6px 10px; font-size: 10px; }
 .search-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }

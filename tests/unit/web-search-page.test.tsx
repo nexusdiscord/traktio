@@ -101,13 +101,16 @@ describe('SearchView', () => {
     expect(loading).not.toContain('search-results-grid')
   })
 
-  it('renders an empty state when no results match', () => {
+  it('renders a simple empty state when no results match', () => {
     const html = renderToStaticMarkup(
       <SearchView query="zzz" results={[]} totalResults={0} />,
     )
 
-    expect(html).toContain('No results found')
-    expect(html).toContain('zzz')
+    expect(html).toContain('No results found for &quot;zzz&quot;.')
+    expect(html).not.toContain('empty-state')
+    expect(html).not.toContain('Try another title or name.')
+    expect(html).not.toContain('Search all movies, series, and actors across TMDB.')
+    expect(html).not.toContain('0 results')
   })
 
   it('renders errors and a TMDB settings hint when no API key is configured', () => {
