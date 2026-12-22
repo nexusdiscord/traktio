@@ -441,7 +441,19 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       }
     }))
     const items = await getItemsByIds(deps.db, followed.map((entry) => entry.metaId))
-    return c.json(buildCalendarPayload(month, today, followed, items as Map<string, CachedMeta | null>))
+    const completedIds = await getCompletedMetaIds(
+      deps.db,
+      tokenId,
+      followed.map((entry) => ({ type: 'series' as const, metaId: entry.metaId })),
+      today,
+    )
+    return c.json(buildCalendarPayload(
+      month,
+      today,
+      followed,
+      items as Map<string, CachedMeta | null>,
+      completedIds,
+    ))
   })
 
   router.get('/search', gate, async (c) => {

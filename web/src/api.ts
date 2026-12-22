@@ -255,6 +255,7 @@ export interface CalendarSeries {
   status: SeriesStatus | null
   nextEpisode: NextEpisode | null
   watchedEpisodes: number
+  completed: boolean
 }
 
 export interface CalendarEpisode {

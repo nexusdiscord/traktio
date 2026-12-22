@@ -23,6 +23,7 @@ function fixture(overrides: Partial<CalendarResponse> = {}): CalendarResponse {
           stillUrl: 'https://image/next.jpg',
         },
         watchedEpisodes: 4,
+        completed: false,
       },
       {
         metaId: 'tt-b',
@@ -32,6 +33,7 @@ function fixture(overrides: Partial<CalendarResponse> = {}): CalendarResponse {
         status: 'ended',
         nextEpisode: null,
         watchedEpisodes: 9,
+        completed: false,
       },
     ],
     episodes: [
@@ -100,6 +102,24 @@ describe('CalendarView', () => {
     expect(html).toContain('Severance')
     expect(html).toContain('Ended')
     expect(html).toContain('9 episodes watched')
+    expect(html).not.toContain('watched-badge')
+  })
+
+  it('shows a watched badge on followed series covers when fully watched', () => {
+    const base = fixture()
+    const html = renderToStaticMarkup(
+      <CalendarView
+        data={fixture({
+          series: [
+            base.series[0]!,
+            { ...base.series[1]!, completed: true },
+          ],
+        })}
+      />,
+    )
+
+    expect(html.match(/class="watched-badge"/g)).toHaveLength(1)
+    expect(html).toContain('aria-label="View details for Severance"')
   })
 
   it('renders followed series status as colored text without a badge border', () => {
@@ -116,6 +136,7 @@ describe('CalendarView', () => {
               status: 'discontinued',
               nextEpisode: null,
               watchedEpisodes: 2,
+              completed: false,
             },
           ],
         })}

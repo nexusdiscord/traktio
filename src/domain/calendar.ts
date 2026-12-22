@@ -9,6 +9,7 @@ export interface CalendarSeries {
   status: SeriesStatus | null
   nextEpisode: NextEpisode | null
   watchedEpisodes: number
+  completed: boolean
 }
 
 export interface CalendarEpisode {
@@ -52,6 +53,7 @@ export function buildCalendarPayload(
   today: string,
   followed: FollowedSeriesRecord[],
   items: Map<string, CachedMeta | null>,
+  completedMetaIds: ReadonlySet<string>,
 ): CalendarPayload {
   const series: CalendarSeries[] = []
   const episodesByKey = new Map<string, CalendarEpisode>()
@@ -68,6 +70,7 @@ export function buildCalendarPayload(
       status: item?.details?.status ?? null,
       nextEpisode: item?.nextEpisode ?? null,
       watchedEpisodes: followedSeries.watchedEpisodes,
+      completed: completedMetaIds.has(followedSeries.metaId),
     })
 
     for (const video of item?.videos ?? []) {

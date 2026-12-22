@@ -17,6 +17,7 @@ import {
 import { formatSeriesStatus } from '../dashboard'
 import { MainNav } from '../components/MainNav'
 import { LoadingState } from '../components/LoadingState'
+import { WatchedBadge } from '../components/WatchedBadge'
 
 interface CalendarProps {
   navigate: (path: string) => void
@@ -55,6 +56,7 @@ function FollowingCard({ series, today, onSelect }: FollowingCardProps) {
       <span className="following-poster">
         <span className="following-poster-fallback">{series.name.slice(0, 1).toUpperCase()}</span>
         {series.poster && <img src={series.poster} alt="" loading="lazy" />}
+        {series.completed && <WatchedBadge />}
       </span>
       <span className="following-copy">
         <strong>{series.name}</strong>

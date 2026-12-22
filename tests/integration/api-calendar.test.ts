@@ -205,6 +205,7 @@ describe('calendar API', () => {
             stillUrl: null,
           },
           watchedEpisodes: 1,
+          completed: false,
         },
         {
           metaId: 'tt-a',
@@ -220,6 +221,7 @@ describe('calendar API', () => {
             stillUrl: 'https://image/next.jpg',
           },
           watchedEpisodes: 2,
+          completed: true,
         },
       ],
       episodes: [

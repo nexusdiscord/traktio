@@ -620,6 +620,7 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .recent-poster .watched-badge { --watched-badge-size: 13px; top: 3px; right: 3px; }
 .similar-grid .watched-badge { --watched-badge-size: 14px; top: 4px; right: 4px; }
 .cast-credit-grid .watched-badge { --watched-badge-size: 16px; top: 5px; right: 5px; }
+.following-poster .watched-badge { --watched-badge-size: 16px; top: 4px; right: 4px; }
 .episode-still { position: relative; }
 .episode-still .watched-badge { --watched-badge-size: 16px; top: 6px; right: 6px; }
 .search-results-grid .load-more-credit { display: grid; aspect-ratio: 2 / 3; margin-top: 0; place-items: center; border-style: dashed; }
