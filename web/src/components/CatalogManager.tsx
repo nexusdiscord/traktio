@@ -3,14 +3,9 @@ import type { CustomCatalog } from '../api'
 export interface CatalogManagerProps {
   catalogs: CustomCatalog[]
   activeId: number | null
-  selectedIds: number[]
   hideDisabled: boolean
-  busy?: boolean
   lockedIds?: number[]
-  onToggleSelected: (id: number) => void
-  onToggleAll: () => void
   onToggleHideDisabled: () => void
-  onBulk: (action: 'enable' | 'disable' | 'delete') => void
   onSetEnabled: (catalog: CustomCatalog, enabled: boolean) => void
   onEdit: (catalog: CustomCatalog) => void
   onNew: () => void
@@ -23,14 +18,9 @@ export interface CatalogManagerProps {
 export function CatalogManager({
   catalogs,
   activeId,
-  selectedIds,
   hideDisabled,
-  busy = false,
   lockedIds = [],
-  onToggleSelected,
-  onToggleAll,
   onToggleHideDisabled,
-  onBulk,
   onSetEnabled,
   onEdit,
   onNew,
@@ -40,26 +30,10 @@ export function CatalogManager({
   onDrop,
 }: CatalogManagerProps) {
   const visible = hideDisabled ? catalogs.filter((catalog) => catalog.enabled) : catalogs
-  const selectable = catalogs.filter((catalog) => !lockedIds.includes(catalog.id))
-  const allSelected = selectable.length > 0 && selectedIds.length === selectable.length
-  const nothingSelected = selectedIds.length === 0
 
   return (
     <div className="catalog-manager-wrap">
       <div className="catalog-toolbar">
-        <label className="catalog-check">
-          <input type="checkbox" checked={allSelected} onChange={onToggleAll} />
-          Select all ({selectable.length})
-        </label>
-        <button className="load-more-button" type="button" disabled={busy || nothingSelected} onClick={() => onBulk('enable')}>
-          Enable
-        </button>
-        <button className="load-more-button" type="button" disabled={busy || nothingSelected} onClick={() => onBulk('disable')}>
-          Disable
-        </button>
-        <button className="load-more-button" type="button" disabled={busy || nothingSelected} onClick={() => onBulk('delete')}>
-          Delete
-        </button>
         <label className="catalog-check">
           <input type="checkbox" checked={hideDisabled} onChange={onToggleHideDisabled} />
           Hide disabled
@@ -90,14 +64,6 @@ export function CatalogManager({
               }}
             >
               <span className="catalog-drag" aria-hidden="true">⠿</span>
-              {!locked && (
-                <input
-                  type="checkbox"
-                  aria-label={`Select ${catalog.name}`}
-                  checked={selectedIds.includes(catalog.id)}
-                  onChange={() => onToggleSelected(catalog.id)}
-                />
-              )}
               <button className="catalog-manager-copy" type="button" onClick={() => onOpen(catalog)}>
                 <strong>{catalog.name}</strong>
                 <small>{typeLabel} · {catalog.itemCount} titles</small>

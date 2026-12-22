@@ -22,12 +22,8 @@ const catalogs = [catalog(1, 'Alpha', true, 2), catalog(2, 'Beta', false, 0)]
 const props: CatalogManagerProps = {
   catalogs,
   activeId: 1,
-  selectedIds: [],
   hideDisabled: false,
-  onToggleSelected: () => undefined,
-  onToggleAll: () => undefined,
   onToggleHideDisabled: () => undefined,
-  onBulk: () => undefined,
   onSetEnabled: () => undefined,
   onOpen: () => undefined,
   onEdit: () => undefined,
@@ -41,16 +37,24 @@ describe('CatalogManager', () => {
   it('renders catalog rows with type, count, and enabled state', () => {
     const html = renderToStaticMarkup(<CatalogManager {...props} />)
 
-    expect(html).toContain('Select all (2)')
     expect(html).toContain('Alpha')
     expect(html).toContain('Movies · 2 titles')
     expect(html).toContain('>On<')
     expect(html).toContain('>Off<')
-    expect(html).toContain('aria-label="Select Beta"')
     expect(html).toContain('aria-label="Move Beta up"')
   })
 
-  it('keeps the watchlist sortable and toggleable but not selectable', () => {
+  it('does not render bulk actions or selection checkboxes', () => {
+    const html = renderToStaticMarkup(<CatalogManager {...props} />)
+
+    expect(html).not.toContain('Select all')
+    expect(html).not.toContain('aria-label="Select Alpha"')
+    expect(html).not.toContain('aria-label="Select Beta"')
+    expect(html).not.toContain('>Enable<')
+    expect(html).not.toContain('>Disable<')
+  })
+
+  it('keeps the watchlist sortable and toggleable without row actions', () => {
     const watchlist = catalog(0, 'Watchlist', false, 4)
     const html = renderToStaticMarkup(
       <CatalogManager {...props} catalogs={[watchlist]} lockedIds={[0]} />,
@@ -88,13 +92,5 @@ describe('CatalogManager', () => {
 
     expect(html).toContain('Alpha')
     expect(html).not.toContain('Beta')
-  })
-
-  it('checks select all only when every catalog is selected', () => {
-    const all = renderToStaticMarkup(<CatalogManager {...props} selectedIds={[1, 2]} />)
-    const some = renderToStaticMarkup(<CatalogManager {...props} selectedIds={[1]} />)
-
-    expect(all.match(/checked=""/g)?.length).toBe(3)
-    expect(some.match(/checked=""/g)?.length).toBe(1)
   })
 })

@@ -38,7 +38,6 @@ export function CustomCatalogs({
   const [editImportUrl, setEditImportUrl] = useState('')
   const [editNotice, setEditNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [hideDisabled, setHideDisabled] = useState(false)
 
   const entries: CustomCatalog[] = [
@@ -212,32 +211,6 @@ export function CustomCatalogs({
     }
   }
 
-  function toggleSelected(id: number) {
-    setSelectedIds((ids) => ids.includes(id) ? ids.filter((entry) => entry !== id) : [...ids, id])
-  }
-
-  function toggleAll() {
-    setSelectedIds((ids) => ids.length === catalogs.length ? [] : catalogs.map((catalog) => catalog.id))
-  }
-
-  async function bulk(action: 'enable' | 'disable' | 'delete') {
-    if (selectedIds.length === 0 || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const result = await api.bulkCatalogs(selectedIds, action)
-      setCatalogs(result.catalogs)
-      setSelectedIds([])
-      if (activeId !== 0 && !result.catalogs.some((catalog) => catalog.id === activeId)) {
-        setActiveId(result.catalogs[0]?.id ?? 0)
-      }
-    } catch (err) {
-      setError(message(err, 'Unable to update the catalogs.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function setEnabled(catalog: CustomCatalog, enabled: boolean) {
     setError('')
     try {
@@ -323,13 +296,8 @@ export function CustomCatalogs({
             catalogs={entries}
             lockedIds={[0]}
             activeId={activeId}
-            selectedIds={selectedIds}
             hideDisabled={hideDisabled}
-            busy={busy}
-            onToggleSelected={toggleSelected}
-            onToggleAll={toggleAll}
             onToggleHideDisabled={() => setHideDisabled((value) => !value)}
-            onBulk={(action) => void bulk(action)}
             onSetEnabled={(catalog, enabled) => void setEnabled(catalog, enabled)}
             onEdit={openEdit}
             onNew={() => setCreating(true)}

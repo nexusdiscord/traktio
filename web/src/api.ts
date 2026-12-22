@@ -560,11 +560,6 @@ export const api = {
         body: JSON.stringify({ ids }),
       },
     ),
-  bulkCatalogs: (ids: number[], action: 'enable' | 'disable' | 'delete') =>
-    jsonRequest<{ catalogs: CustomCatalog[] }>('/api/catalogs/bulk', {
-      method: 'POST',
-      body: JSON.stringify({ ids, action }),
-    }),
   importCatalog: (id: number, url: string) =>
     jsonRequest<{ imported: number; skipped: number }>(`/api/catalogs/${id}/import`, {
       method: 'POST',
