@@ -34,6 +34,7 @@
     "@fontsource/geist": "^5.3.1",
     "@fontsource/geist-pixel": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
+    "@libsql/client": "^0.18.0",
     "hono": "^4.13.21",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
