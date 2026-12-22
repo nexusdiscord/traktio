@@ -24,6 +24,7 @@ function fixture(overrides: Partial<CalendarResponse> = {}): CalendarResponse {
         },
         watchedEpisodes: 4,
         completed: false,
+        releaseYear: 2022,
       },
       {
         metaId: 'tt-b',
@@ -34,6 +35,7 @@ function fixture(overrides: Partial<CalendarResponse> = {}): CalendarResponse {
         nextEpisode: null,
         watchedEpisodes: 9,
         completed: false,
+        releaseYear: 2020,
       },
     ],
     episodes: [
@@ -124,6 +126,7 @@ describe('CalendarView', () => {
               nextEpisode: null,
               watchedEpisodes: 1,
               completed: false,
+              releaseYear: 2025,
             },
             base.series[1]!,
             {
@@ -135,6 +138,7 @@ describe('CalendarView', () => {
               nextEpisode: null,
               watchedEpisodes: 2,
               completed: false,
+              releaseYear: 2017,
             },
           ],
         })}
@@ -191,6 +195,7 @@ describe('CalendarView', () => {
               nextEpisode: null,
               watchedEpisodes: 2,
               completed: false,
+              releaseYear: 2017,
             },
           ],
         })}

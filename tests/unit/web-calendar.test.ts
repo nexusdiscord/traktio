@@ -25,6 +25,7 @@ const series = (
   metaId: string,
   status: CalendarSeries['status'],
   airDate: string | null,
+  releaseYear: number | null = null,
 ): CalendarSeries => ({
   metaId,
   name: metaId,
@@ -36,6 +37,7 @@ const series = (
     : null,
   watchedEpisodes: 0,
   completed: false,
+  releaseYear,
 })
 
 describe('calendar helpers', () => {
@@ -96,6 +98,29 @@ describe('calendar helpers', () => {
       airDate: '2026-12-10',
       stillUrl: null,
     }, '2026-12-19')).toBe('Next S2E1 · Dec 10')
+  })
+
+  it('sorts ended and discontinued series by newest release first', () => {
+    const groups = groupFollowingSeries([
+      series('ended-old', 'ended', null, 2005),
+      series('discontinued-new', 'discontinued', null, 2024),
+      series('ended-new', 'ended', null, 2022),
+      series('ended-unknown', 'ended', null, null),
+      series('ongoing', 'ongoing', '2026-12-20', 2026),
+      series('discontinued-old', 'discontinued', null, 1999),
+    ])
+
+    const ended = groups.find((group) => group.status === 'ended')
+    expect(ended?.series.map((entry) => entry.metaId)).toEqual([
+      'ended-new',
+      'ended-old',
+      'ended-unknown',
+    ])
+    const discontinued = groups.find((group) => group.status === 'discontinued')
+    expect(discontinued?.series.map((entry) => entry.metaId)).toEqual([
+      'discontinued-new',
+      'discontinued-old',
+    ])
   })
 
   it('sorts ongoing series by the soonest next air date, unscheduled last', () => {

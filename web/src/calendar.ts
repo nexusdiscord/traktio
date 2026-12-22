@@ -88,6 +88,15 @@ export function groupFollowingSeries(series: CalendarSeries[]): FollowingGroup[]
     }
     return a.name.localeCompare(b.name)
   })
+  // Finished shows are history: newest release first, unknown years last.
+  for (const status of ['ended', 'discontinued'] as const) {
+    buckets[status].sort((a, b) => {
+      const yearA = a.releaseYear ?? Number.NEGATIVE_INFINITY
+      const yearB = b.releaseYear ?? Number.NEGATIVE_INFINITY
+      if (yearA !== yearB) return yearB - yearA
+      return a.name.localeCompare(b.name)
+    })
+  }
   return FOLLOWING_GROUPS
     .map((group) => ({ ...group, series: buckets[group.status] }))
     .filter((group) => group.series.length > 0)

@@ -10,6 +10,7 @@ export interface CalendarSeries {
   nextEpisode: NextEpisode | null
   watchedEpisodes: number
   completed: boolean
+  releaseYear: number | null
 }
 
 export interface CalendarEpisode {
@@ -31,6 +32,18 @@ export interface CalendarPayload {
 }
 
 const AIR_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** First year found in a release string like "2020–2022" or a full release date. */
+export function parseReleaseYear(...values: Array<string | null | undefined>): number | null {
+  for (const value of values) {
+    if (typeof value !== 'string') continue
+    const match = value.match(/(?:^|\D)(\d{4})(?:\D|$)/)
+    if (!match) continue
+    const year = Number(match[1])
+    if (Number.isFinite(year) && year > 1800 && year < 2200) return year
+  }
+  return null
+}
 
 function inMonth(value: string | null | undefined, month: string): value is string {
   return typeof value === 'string' && AIR_DATE.test(value) && value.startsWith(`${month}-`)
@@ -71,6 +84,7 @@ export function buildCalendarPayload(
       nextEpisode: item?.nextEpisode ?? null,
       watchedEpisodes: followedSeries.watchedEpisodes,
       completed: completedMetaIds.has(followedSeries.metaId),
+      releaseYear: parseReleaseYear(item?.releaseInfo, item?.details?.releaseDate),
     })
 
     for (const video of item?.videos ?? []) {

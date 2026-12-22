@@ -89,6 +89,7 @@ describe('calendar API', () => {
     const { tokenId } = await newToken()
 
     await upsertItem(db, series('tt-a', 'Alpha Show', {
+      releaseInfo: '2021–',
       videos: [
         {
           id: 'tt-a:1:1', title: 'Pilot', season: 1, episode: 1,
@@ -206,6 +207,7 @@ describe('calendar API', () => {
           },
           watchedEpisodes: 1,
           completed: false,
+          releaseYear: null,
         },
         {
           metaId: 'tt-a',
@@ -222,6 +224,7 @@ describe('calendar API', () => {
           },
           watchedEpisodes: 2,
           completed: true,
+          releaseYear: 2021,
         },
       ],
       episodes: [
