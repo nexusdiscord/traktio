@@ -48,8 +48,7 @@ describe('SearchView', () => {
     )
 
     expect(html).toContain('class="page-shell dashboard-page search-page"')
-    expect(html).toContain('role="search"')
-    expect(html).toContain('aria-label="Search movies, series, and actors"')
+    expect(html).toContain('aria-label="Search"')
     expect(html).toContain('class="main-nav"')
     expect(html).not.toContain('aria-current="page"')
     expect(html).toContain('value="dune"')
@@ -161,7 +160,7 @@ describe('Search page', () => {
     const html = renderToStaticMarkup(<Search navigate={() => undefined} search="" />)
 
     expect(html).toContain('<h1>Search</h1>')
-    expect(html).toContain('role="search"')
+    expect(html).toContain('aria-label="Search"')
     expect(html).toContain('href="/catalog"')
     expect(html).toContain('Type a title or name to search TMDB.')
   })

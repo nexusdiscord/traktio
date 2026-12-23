@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MainNav } from '../../web/src/components/MainNav'
 
 describe('MainNav', () => {
-  it('renders the pill navigation with main links, search, and settings', () => {
+  it('renders the pill navigation with main links and icon-only settings', () => {
     const html = renderToStaticMarkup(<MainNav />)
 
     expect(html).toContain('class="main-nav"')
@@ -16,13 +16,31 @@ describe('MainNav', () => {
     expect(html).toContain('>Calendar<')
     expect(html).toContain('href="/stats"')
     expect(html).toContain('>Stats<')
-    expect(html).toContain('role="search"')
-    expect(html).toContain('aria-label="Search movies, series, and actors"')
-    expect(html).toContain('action="/search"')
-    expect(html).toContain('method="get"')
-    expect(html).not.toContain('header-search-button')
     expect(html).toContain('href="/configure"')
-    expect(html).toContain('>Settings<')
+    expect(html).toContain('aria-label="Settings"')
+    expect(html).toContain('main-nav-icon')
+    expect(html).not.toContain('>Settings<')
+  })
+
+  it('keeps one search button that expands the small input and submits', () => {
+    const idle = renderToStaticMarkup(<MainNav />)
+    expect(idle).toContain('aria-label="Search"')
+    expect(idle).toContain('aria-expanded="false"')
+    expect(idle).toContain('main-nav-icon')
+    expect(idle).toContain('class="header-search"')
+    expect(idle).not.toContain('header-search is-open')
+    expect(idle).toContain('header-search-button')
+    expect(idle).toContain('type="button"')
+    expect(idle).not.toContain('type="submit"')
+
+    const open = renderToStaticMarkup(<MainNav searchOpen />)
+    expect(open).toContain('role="search"')
+    expect(open).toContain('aria-label="Search movies, series, and actors"')
+    expect(open).toContain('action="/search"')
+    expect(open).toContain('method="get"')
+    expect(open).toContain('header-search is-open')
+    expect(open).toContain('type="submit"')
+    expect(open).toContain('header-search-button')
   })
 
   it('marks only the active page and prefills the search query', () => {
@@ -37,7 +55,7 @@ describe('MainNav', () => {
     const html = renderToStaticMarkup(<MainNav active="settings" />)
 
     expect(html.match(/aria-current="page"/g)?.length).toBe(1)
-    expect(html).toMatch(/href="\/configure"[^>]*aria-current="page"/)
+    expect(html).toMatch(/href="\/configure"[^>]*aria-label="Settings"[^>]*aria-current="page"/)
   })
 
   it('marks Stats active on the stats page', () => {

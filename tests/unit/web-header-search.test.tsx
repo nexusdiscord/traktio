@@ -37,7 +37,7 @@ const person: SearchResult = {
 }
 
 describe('HeaderSearch', () => {
-  it('renders an accessible combobox without a search button', () => {
+  it('renders an accessible combobox whose icon submits the search', () => {
     const html = renderToStaticMarkup(<HeaderSearch initialQuery="dune" />)
 
     expect(html).toContain('role="search"')
@@ -49,8 +49,23 @@ describe('HeaderSearch', () => {
     expect(html).toContain('aria-autocomplete="list"')
     expect(html).toContain('autoComplete="off"')
     expect(html).toContain('value="dune"')
-    expect(html).not.toContain('header-search-button')
-    expect(html).not.toContain('<button')
+    expect(html).toContain('type="submit"')
+    expect(html).toContain('class="main-nav-link main-nav-icon-link header-search-button"')
+    expect(html).toContain('aria-label="Search"')
+    expect(html).toContain('class="header-search is-open"')
+  })
+
+  it('collapses to an icon-only search button that expands on click', () => {
+    const html = renderToStaticMarkup(<HeaderSearch />)
+
+    expect(html).toContain('aria-label="Search"')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).toContain('header-search-button')
+    expect(html).toContain('class="header-search"')
+    expect(html).not.toContain('header-search is-open')
+    expect(html).not.toContain('role="search"')
+    expect(html).toContain('type="button"')
+    expect(html).not.toContain('type="submit"')
   })
 
   it('builds search paths and trims the query', () => {

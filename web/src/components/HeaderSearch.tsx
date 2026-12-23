@@ -4,12 +4,23 @@ import { api, type ResolveTitleResponse, type SearchResult } from '../api'
 interface HeaderSearchProps {
   navigate?: (path: string) => void
   initialQuery?: string
+  expanded?: boolean
 }
 
 const MAX_SUGGESTIONS = 6
 const MIN_QUERY_LENGTH = 2
 const SUGGESTION_DELAY_MS = 250
 const SUGGESTIONS_ID = 'header-search-suggestions'
+const SEARCH_FORM_ID = 'header-search-form'
+
+function SearchGlyph() {
+  return (
+    <svg className="main-nav-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
+      <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M10.4 10.4 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
 
 export function searchPath(query: string): string {
   const trimmed = query.trim()
@@ -52,13 +63,39 @@ export async function selectSuggestion(
   }
 }
 
-export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps) {
+export function HeaderSearch({ navigate, initialQuery = '', expanded }: HeaderSearchProps) {
   const [query, setQuery] = useState(initialQuery)
   const [suggestions, setSuggestions] = useState<SearchResult[]>([])
   const [focused, setFocused] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [resolving, setResolving] = useState(false)
+  const [openState, setOpenState] = useState(initialQuery.length > 0)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  const controlled = expanded !== undefined
+  const isOpen = controlled ? expanded : openState
+
+  useEffect(() => {
+    if (expanded) setOpenState(true)
+  }, [expanded])
+
+  useEffect(() => {
+    if (controlled && expanded) inputRef.current?.focus()
+  }, [controlled, expanded])
+
+  useEffect(() => {
+    if (!isOpen || controlled) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (containerRef.current?.contains(event.target as Node)) return
+      setOpenState(false)
+      setFocused(false)
+      closeSuggestions()
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [isOpen, controlled])
 
   useEffect(() => {
     setQuery(initialQuery)
@@ -102,6 +139,22 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
     setActiveIndex(-1)
   }
 
+  function collapse() {
+    closeSuggestions()
+    setFocused(false)
+    inputRef.current?.blur()
+    if (!controlled) setOpenState(false)
+  }
+
+  function expand() {
+    if (controlled) {
+      inputRef.current?.focus()
+      return
+    }
+    setOpenState(true)
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const active = suggestions[activeIndex]
@@ -139,14 +192,23 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
       event.preventDefault()
       setActiveIndex((index) => (index <= 0 ? suggestions.length - 1 : index - 1))
     } else if (event.key === 'Escape') {
-      closeSuggestions()
+      if (showSuggestions) closeSuggestions()
+      else collapse()
     }
   }
 
   const showSuggestions = focused && suggestions.length > 0
 
   return (
-    <form className="header-search" role="search" action="/search" method="get" onSubmit={submit}>
+    <div ref={containerRef} className={`header-search${isOpen ? ' is-open' : ''}`}>
+      <form
+        id={SEARCH_FORM_ID}
+        className="header-search-form"
+        role={isOpen ? 'search' : undefined}
+        action="/search"
+        method="get"
+        onSubmit={submit}
+      >
         <input
           ref={inputRef}
           className="header-search-input"
@@ -157,9 +219,12 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
           aria-autocomplete="list"
           aria-expanded={showSuggestions}
           aria-controls={SUGGESTIONS_ID}
+          aria-haspopup="listbox"
+          aria-hidden={!isOpen}
           aria-activedescendant={showSuggestions && activeIndex >= 0 ? `${SUGGESTIONS_ID}-${activeIndex}` : undefined}
           placeholder="Search titles or actors"
           autoComplete="off"
+          tabIndex={isOpen ? undefined : -1}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
@@ -169,40 +234,53 @@ export function HeaderSearch({ navigate, initialQuery = '' }: HeaderSearchProps)
           onBlur={() => setFocused(false)}
           onKeyDown={onKeyDown}
         />
-        {showSuggestions && (
-          <ul className="header-search-suggestions" id={SUGGESTIONS_ID} role="listbox" aria-label="Search suggestions">
-            {suggestions.map((result, index) => {
-              const art = result.kind === 'title' ? result.posterUrl : result.profileUrl
-              return (
-                <li
-                  className={`header-search-option${index === activeIndex ? ' is-active' : ''}`}
-                  id={`${SUGGESTIONS_ID}-${index}`}
-                  key={result.kind === 'title' ? `title:${result.type}:${result.tmdbId}` : `person:${result.tmdbId}`}
-                  role="option"
-                  aria-selected={index === activeIndex}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => void choose(result)}
-                >
-                  <span className={`header-search-option-art${result.kind === 'person' ? ' is-person' : ''}`}>
-                    <span aria-hidden="true">{suggestionLabel(result).slice(0, 1).toUpperCase()}</span>
-                    {art && (
-                      <img
-                        src={art}
-                        alt=""
-                        loading="lazy"
-                        onError={(event) => { event.currentTarget.hidden = true }}
-                      />
-                    )}
-                  </span>
-                  <span className="header-search-option-copy">
-                    <strong>{suggestionLabel(result)}</strong>
-                    <small>{suggestionMeta(result)}</small>
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+        <button
+          ref={toggleRef}
+          className="main-nav-link main-nav-icon-link header-search-button"
+          type={isOpen ? 'submit' : 'button'}
+          aria-label="Search"
+          title="Search"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? SEARCH_FORM_ID : undefined}
+          onClick={isOpen ? undefined : expand}
+        >
+          <SearchGlyph />
+        </button>
       </form>
+      {isOpen && showSuggestions && (
+        <ul className="header-search-suggestions" id={SUGGESTIONS_ID} role="listbox" aria-label="Search suggestions">
+          {suggestions.map((result, index) => {
+            const art = result.kind === 'title' ? result.posterUrl : result.profileUrl
+            return (
+              <li
+                className={`header-search-option${index === activeIndex ? ' is-active' : ''}`}
+                id={`${SUGGESTIONS_ID}-${index}`}
+                key={result.kind === 'title' ? `title:${result.type}:${result.tmdbId}` : `person:${result.tmdbId}`}
+                role="option"
+                aria-selected={index === activeIndex}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void choose(result)}
+              >
+                <span className={`header-search-option-art${result.kind === 'person' ? ' is-person' : ''}`}>
+                  <span aria-hidden="true">{suggestionLabel(result).slice(0, 1).toUpperCase()}</span>
+                  {art && (
+                    <img
+                      src={art}
+                      alt=""
+                      loading="lazy"
+                      onError={(event) => { event.currentTarget.hidden = true }}
+                    />
+                  )}
+                </span>
+                <span className="header-search-option-copy">
+                  <strong>{suggestionLabel(result)}</strong>
+                  <small>{suggestionMeta(result)}</small>
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
   )
 }
