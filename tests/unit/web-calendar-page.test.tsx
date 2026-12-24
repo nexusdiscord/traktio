@@ -317,6 +317,7 @@ describe('Dashboard up next', () => {
     expect(html).toContain('2 titles')
     expect(html.indexOf('Lanterns')).toBeLessThan(html.indexOf('Progress Show'))
     expect(html).toContain('media-card-new')
+    expect((html.match(/class="media-card-shell"/g) ?? []).length).toBe(2)
     expect(html).toContain('>NEW<')
     expect(html).toContain('>SERIES<')
     expect(html).toContain('S1 E5 · The Return')

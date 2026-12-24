@@ -51,39 +51,41 @@ function NewEpisodeCard({
   const poster = nextEpisodePoster(series)
   const releasedDate = formatReleasedDate(next.airDate, today)
   return (
-    <button
-      className="media-card up-next-episode"
-      type="button"
-      onClick={() => onSelect?.(series.metaId)}
-      aria-label={`Show details for ${series.name}`}
-    >
-      <div className="media-art">
-        {artwork
-          ? <img className="media-art-image" src={artwork} alt="" loading="lazy" />
-          : <span className="media-art-fallback">{series.name.slice(0, 1).toUpperCase()}</span>}
-        <span className="media-art-shade" aria-hidden="true" />
-        <div className="media-art-overlay">
-          {poster && <img className="media-art-poster" src={poster} alt="" loading="lazy" />}
-          <div className="media-art-info">
-            <div className="media-art-labels">
-              <span className="media-card-type">SERIES</span>
-              <span className="media-card-new">NEW</span>
+    <div className="media-card-shell">
+      <button
+        className="media-card up-next-episode"
+        type="button"
+        onClick={() => onSelect?.(series.metaId)}
+        aria-label={`Show details for ${series.name}`}
+      >
+        <div className="media-art">
+          {artwork
+            ? <img className="media-art-image" src={artwork} alt="" loading="lazy" />
+            : <span className="media-art-fallback">{series.name.slice(0, 1).toUpperCase()}</span>}
+          <span className="media-art-shade" aria-hidden="true" />
+          <div className="media-art-overlay">
+            {poster && <img className="media-art-poster" src={poster} alt="" loading="lazy" />}
+            <div className="media-art-info">
+              <div className="media-art-labels">
+                <span className="media-card-type">SERIES</span>
+                <span className="media-card-new">NEW</span>
+              </div>
+              <div className="media-title-line">
+                <h3>{series.name}</h3>
+              </div>
+              <div className="media-episode-line">
+                <p className="media-episode">
+                  {`S${next.season} E${next.episode}${next.title ? ` · ${next.title}` : ''}`}
+                </p>
+              </div>
+              {releasedDate && (
+                <span className="media-card-meta up-next-released">{releasedDate}</span>
+              )}
             </div>
-            <div className="media-title-line">
-              <h3>{series.name}</h3>
-            </div>
-            <div className="media-episode-line">
-              <p className="media-episode">
-                {`S${next.season} E${next.episode}${next.title ? ` · ${next.title}` : ''}`}
-              </p>
-            </div>
-            {releasedDate && (
-              <span className="media-card-meta up-next-released">{releasedDate}</span>
-            )}
           </div>
         </div>
-      </div>
-    </button>
+      </button>
+    </div>
   )
 }
 

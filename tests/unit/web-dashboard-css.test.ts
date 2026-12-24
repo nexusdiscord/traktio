@@ -72,6 +72,13 @@ describe('dashboard header overlay', () => {
   })
 })
 
+describe('up next card accents', () => {
+  it('keeps the NEW marker and released date accented over generic card metadata', () => {
+    expect(declaredValue('.media-card-new', 'color')).toBe('#ffe07a')
+    expect(declaredValue('.media-art-info .media-card-meta.up-next-released', 'color')).toBe('#ffe07a')
+  })
+})
+
 describe('stats card drag cursor', () => {
   it('shows the grab cursor only on the drag handle, not the whole card', () => {
     expect(declaredValue('.stats-card', 'cursor')).not.toBe('grab')
