@@ -1,4 +1,4 @@
-import type { CalendarEpisode, CalendarSeries, NextEpisode } from './api'
+import type { CalendarEpisode, CalendarSeries, HistoryItem, NextEpisode } from './api'
 import { formatAirCountdown } from './dashboard'
 
 export function currentMonth(today: string): string {
@@ -127,6 +127,20 @@ export function releasedFollowedSeries(series: CalendarSeries[], today: string):
       if (airDateA !== airDateB) return airDateB.localeCompare(airDateA)
       return a.name.localeCompare(b.name) || a.metaId.localeCompare(b.metaId)
     })
+}
+
+export function upNextNewEpisodes(
+  series: CalendarSeries[],
+  inProgress: ReadonlyArray<Pick<HistoryItem, 'type' | 'metaId'>>,
+  today: string,
+): CalendarSeries[] {
+  const inProgressSeries = new Set(
+    inProgress
+      .filter((item) => item.type === 'series')
+      .map((item) => item.metaId),
+  )
+  return releasedFollowedSeries(series, today)
+    .filter((item) => !inProgressSeries.has(item.metaId))
 }
 
 export function formatReleasedDate(airDate: string, today: string): string | null {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { CalendarResponse } from '../../web/src/api'
+import type { CalendarResponse, HistoryItem } from '../../web/src/api'
 import { Calendar, CalendarView } from '../../web/src/pages/Calendar'
-import { Dashboard, ReleasedSeriesSection } from '../../web/src/pages/Dashboard'
+import { Dashboard, UpNextSection } from '../../web/src/pages/Dashboard'
 
 function fixture(overrides: Partial<CalendarResponse> = {}): CalendarResponse {
   return {
@@ -273,55 +273,133 @@ describe('CalendarView', () => {
   })
 })
 
-describe('Dashboard released followed series', () => {
-  it('renders followed series with released unwatched next episodes', () => {
+describe('Dashboard up next', () => {
+  const historyItem = (overrides: Partial<HistoryItem> = {}): HistoryItem => ({
+    metaId: 'tt-progress',
+    type: 'series',
+    name: 'Progress Show',
+    poster: 'https://image/progress-poster.jpg',
+    background: 'https://image/progress-bg.jpg',
+    rating: null,
+    episodeStillUrl: null,
+    episodeRating: null,
+    nextEpisode: null,
+    season: 1,
+    episode: 4,
+    episodeTitle: 'Old Episode',
+    positionMs: 600_000,
+    durationMs: 1_800_000,
+    progress: 33,
+    state: 'in_progress',
+    updatedAt: '2026-12-20T10:00:00.000Z',
+    day: '2026-12-20',
+    ...overrides,
+  })
+
+  it('renders released next episodes before in-progress cards in one Up next section', () => {
     const base = fixture()
     const html = renderToStaticMarkup(
-      <ReleasedSeriesSection
-        series={[
-          base.series[0]!,
-          base.series[1]!,
-          {
-            ...base.series[0]!,
-            metaId: 'tt-watched',
-            name: 'Watched Show',
-            nextEpisodeWatched: true,
-          },
-          {
-            ...base.series[0]!,
-            metaId: 'tt-future',
-            name: 'Future Show',
-            nextEpisode: {
-              season: 1,
-              episode: 1,
-              title: 'Not Yet',
-              airDate: '2026-12-21',
-              stillUrl: null,
-            },
-          },
-        ]}
+      <UpNextSection
+        followedSeries={[base.series[0]!]}
+        continueItems={[historyItem()]}
         today="2026-12-20"
-        onSelect={() => undefined}
+        loading={false}
+        recentCount={1}
+        onNavigate={() => undefined}
+        onSelectTitle={() => undefined}
+        onSelectSeries={() => undefined}
+        onDismissContinue={() => undefined}
       />,
     )
 
-    expect(html).toContain('New episodes')
-    expect(html).toContain('1 episode')
-    expect(html).toContain('released-card')
-    expect(html).toContain('Lanterns')
-    expect(html).toContain('S1E5 · The Return')
+    expect(html).toContain('READY TO WATCH')
+    expect(html).toContain('>Up next<')
+    expect(html).toContain('2 titles')
+    expect(html.indexOf('Lanterns')).toBeLessThan(html.indexOf('Progress Show'))
+    expect(html).toContain('media-card-new')
+    expect(html).toContain('>NEW<')
+    expect(html).toContain('>SERIES<')
+    expect(html).toContain('S1 E5 · The Return')
     expect(html).toContain('Released today')
-    expect(html).not.toContain('Severance')
-    expect(html).not.toContain('Watched Show')
-    expect(html).not.toContain('Future Show')
+    expect(html).toContain('Show details for Lanterns')
+    expect(html).not.toContain('Remove Lanterns from continue watching')
+    expect((html.match(/role="progressbar"/g) ?? []).length).toBe(1)
+    expect(html).toContain('Show details for Progress Show')
+    expect(html).toContain('Remove Progress Show from continue watching')
   })
 
-  it('renders nothing when no followed series have a released unwatched episode', () => {
+  it('renders a series already in progress only once', () => {
+    const base = fixture()
     const html = renderToStaticMarkup(
-      <ReleasedSeriesSection series={fixture().series} today="2026-12-19" />,
+      <UpNextSection
+        followedSeries={[base.series[0]!]}
+        continueItems={[historyItem({
+          metaId: 'tt-a',
+          name: 'Lanterns',
+          season: 1,
+          episode: 5,
+          episodeTitle: 'The Return',
+        })]}
+        today="2026-12-20"
+        loading={false}
+        recentCount={1}
+        onNavigate={() => undefined}
+        onSelectTitle={() => undefined}
+        onSelectSeries={() => undefined}
+        onDismissContinue={() => undefined}
+      />,
     )
 
-    expect(html).toBe('')
+    expect((html.match(/Show details for Lanterns/g) ?? []).length).toBe(1)
+    expect(html).not.toContain('media-card-new')
+    expect(html).toContain('Progress for Lanterns')
+  })
+
+  it('renders loading, nothing-up-next, and no-history states distinctly', () => {
+    const common = {
+      continueItems: [] as HistoryItem[],
+      followedSeries: [] as CalendarResponse['series'],
+      today: '2026-12-20',
+      onNavigate: () => undefined,
+      onSelectTitle: () => undefined,
+      onSelectSeries: () => undefined,
+      onDismissContinue: () => undefined,
+    }
+    const loading = renderToStaticMarkup(
+      <UpNextSection {...common} loading recentCount={0} />,
+    )
+    const nothing = renderToStaticMarkup(
+      <UpNextSection {...common} loading={false} recentCount={5} />,
+    )
+    const noHistory = renderToStaticMarkup(
+      <UpNextSection {...common} loading={false} recentCount={0} />,
+    )
+
+    expect(loading).toContain('Loading history…')
+    expect(nothing).toContain('Nothing up next')
+    expect(nothing).not.toContain('No titles in progress')
+    expect(noHistory).toContain('No watch history yet')
+  })
+
+  it('shows released episodes even when there are no in-progress titles yet', () => {
+    const base = fixture()
+    const html = renderToStaticMarkup(
+      <UpNextSection
+        followedSeries={[base.series[0]!]}
+        continueItems={[]}
+        today="2026-12-20"
+        loading={false}
+        recentCount={0}
+        onNavigate={() => undefined}
+        onSelectTitle={() => undefined}
+        onSelectSeries={() => undefined}
+        onDismissContinue={() => undefined}
+      />,
+    )
+
+    expect(html).toContain('1 title')
+    expect(html).toContain('Show details for Lanterns')
+    expect(html).not.toContain('No watch history yet')
   })
 })
 

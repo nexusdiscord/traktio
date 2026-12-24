@@ -9,6 +9,7 @@ import {
   groupFollowingSeries,
   releasedFollowedSeries,
   shiftMonth,
+  upNextNewEpisodes,
 } from '../../web/src/calendar'
 import type { CalendarEpisode, CalendarSeries } from '../../web/src/api'
 
@@ -157,6 +158,35 @@ describe('calendar helpers', () => {
     expect(formatReleasedDate('2026-12-20', '2026-12-24')).toBe('Released Dec 20')
     expect(formatReleasedDate('2026-12-25', '2026-12-24')).toBeNull()
     expect(formatReleasedDate('soon', '2026-12-24')).toBeNull()
+  })
+
+  it('lists released next episodes for up next newest first', () => {
+    const episodes = upNextNewEpisodes([
+      series('older', 'ongoing', '2026-12-20'),
+      series('today', 'ongoing', '2026-12-24'),
+    ], [], '2026-12-24')
+
+    expect(episodes.map((entry) => entry.metaId)).toEqual(['today', 'older'])
+  })
+
+  it('excludes series already in progress without letting movies hide series episodes', () => {
+    const episodes = upNextNewEpisodes([
+      series('in-progress', 'ongoing', '2026-12-24'),
+      series('same-id-movie', 'ongoing', '2026-12-24'),
+    ], [
+      { metaId: 'in-progress', type: 'series' },
+      { metaId: 'same-id-movie', type: 'movie' },
+    ], '2026-12-24')
+
+    expect(episodes.map((entry) => entry.metaId)).toEqual(['same-id-movie'])
+  })
+
+  it('keeps future and watched next episodes out of up next', () => {
+    expect(upNextNewEpisodes([
+      series('future', 'ongoing', '2026-12-25'),
+      { ...series('watched', 'ongoing', '2026-12-24'), nextEpisodeWatched: true },
+    ], [], '2026-12-24')).toEqual([])
+    expect(upNextNewEpisodes([], [], '2026-12-24')).toEqual([])
   })
 
   it('sorts ongoing series by the soonest next air date, unscheduled last', () => {

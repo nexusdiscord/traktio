@@ -5,7 +5,7 @@ import {
   type CalendarSeries,
   type HistoryItem,
 } from '../api'
-import { formatReleasedDate, releasedFollowedSeries } from '../calendar'
+import { formatReleasedDate, upNextNewEpisodes } from '../calendar'
 import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, paginationPages, recentActivityArtwork } from '../dashboard'
 import { MainNav } from '../components/MainNav'
 import { MediaCard } from '../components/MediaCard'
@@ -16,54 +16,139 @@ interface DashboardProps {
   navigate: (path: string) => void
 }
 
-interface ReleasedSeriesSectionProps {
-  series: CalendarSeries[]
+interface UpNextSectionProps {
+  continueItems: HistoryItem[]
+  followedSeries: CalendarSeries[]
   today: string
-  onSelect?: (metaId: string) => void
+  loading: boolean
+  recentCount: number
+  onNavigate?: (path: string) => void
+  onSelectTitle?: (item: HistoryItem) => void
+  onSelectSeries?: (metaId: string) => void
+  onDismissContinue?: (metaId: string) => void
 }
 
-export function ReleasedSeriesSection({ series, today, onSelect }: ReleasedSeriesSectionProps) {
-  const released = releasedFollowedSeries(series, today)
-  if (released.length === 0) return null
+function nextEpisodeArtwork(series: CalendarSeries): string | null {
+  return series.nextEpisode?.stillUrl || series.background || series.poster
+}
+
+function nextEpisodePoster(series: CalendarSeries): string | null {
+  return series.poster && series.poster !== nextEpisodeArtwork(series) ? series.poster : null
+}
+
+function NewEpisodeCard({
+  series,
+  today,
+  onSelect,
+}: {
+  series: CalendarSeries
+  today: string
+  onSelect?: (metaId: string) => void
+}) {
+  const next = series.nextEpisode
+  if (!next) return null
+  const artwork = nextEpisodeArtwork(series)
+  const poster = nextEpisodePoster(series)
+  const releasedDate = formatReleasedDate(next.airDate, today)
+  return (
+    <button
+      className="media-card up-next-episode"
+      type="button"
+      onClick={() => onSelect?.(series.metaId)}
+      aria-label={`Show details for ${series.name}`}
+    >
+      <div className="media-art">
+        {artwork
+          ? <img className="media-art-image" src={artwork} alt="" loading="lazy" />
+          : <span className="media-art-fallback">{series.name.slice(0, 1).toUpperCase()}</span>}
+        <span className="media-art-shade" aria-hidden="true" />
+        <div className="media-art-overlay">
+          {poster && <img className="media-art-poster" src={poster} alt="" loading="lazy" />}
+          <div className="media-art-info">
+            <div className="media-art-labels">
+              <span className="media-card-type">SERIES</span>
+              <span className="media-card-new">NEW</span>
+            </div>
+            <div className="media-title-line">
+              <h3>{series.name}</h3>
+            </div>
+            <div className="media-episode-line">
+              <p className="media-episode">
+                {`S${next.season} E${next.episode}${next.title ? ` · ${next.title}` : ''}`}
+              </p>
+            </div>
+            {releasedDate && (
+              <span className="media-card-meta up-next-released">{releasedDate}</span>
+            )}
+          </div>
+        </div>
+      </div>
+    </button>
+  )
+}
+
+export function UpNextSection({
+  continueItems,
+  followedSeries,
+  today,
+  loading,
+  recentCount,
+  onNavigate,
+  onSelectTitle,
+  onSelectSeries,
+  onDismissContinue,
+}: UpNextSectionProps) {
+  const newEpisodes = upNextNewEpisodes(followedSeries, continueItems, today)
+  const total = newEpisodes.length + continueItems.length
+  const state = continueEmptyState(loading, total, recentCount)
 
   return (
-    <section className="dashboard-section released-section">
+    <section className="dashboard-section">
       <div className="section-heading">
         <div>
-          <span className="card-kicker">FOLLOWED SERIES</span>
-          <h2>New episodes</h2>
+          <span className="card-kicker">READY TO WATCH</span>
+          <h2>Up next</h2>
         </div>
-        <span className="section-count">
-          {released.length} {released.length === 1 ? 'episode' : 'episodes'}
-        </span>
+        <span className="section-count">{total} {total === 1 ? 'title' : 'titles'}</span>
       </div>
-      <div className="released-grid">
-        {released.map((item) => {
-          const next = item.nextEpisode!
-          const releasedDate = formatReleasedDate(next.airDate, today)
-          return (
-            <button
-              className="following-card released-card"
-              type="button"
-              key={item.metaId}
-              onClick={() => onSelect?.(item.metaId)}
-              aria-label={`View details for ${item.name}`}
-            >
-              <span className="following-poster">
-                <span className="following-poster-fallback">{item.name.slice(0, 1).toUpperCase()}</span>
-                {item.poster && <img src={item.poster} alt="" loading="lazy" />}
-              </span>
-              <span className="following-copy">
-                <strong>{item.name}</strong>
-                <small className="following-next">
-                  {`S${next.season}E${next.episode}${next.title ? ` · ${next.title}` : ''}`}
-                </small>
-                {releasedDate && <small className="released-date">{releasedDate}</small>}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+
+      {state === 'loading' ? (
+        <div className="dashboard-loading"><div className="spinner" /><span>Loading history…</span></div>
+      ) : state === 'no-history' ? (
+        <div className="empty-state">
+          <span className="empty-icon">▷</span>
+          <h3>No watch history yet</h3>
+          <p>Install the Traktio add-on in Stremio and play a title there. Your progress will be tracked here.</p>
+          <button className="button button-primary" onClick={() => onNavigate?.('/configure')}>How to install the add-on</button>
+        </div>
+      ) : state === 'nothing-to-continue' ? (
+        <div className="empty-state">
+          <span className="empty-icon">✓</span>
+          <h3>Nothing up next</h3>
+          <p>Partially watched titles and newly aired episodes from followed series will appear here.</p>
+          <button className="button button-secondary" onClick={() => onNavigate?.('/configure')}>Settings</button>
+        </div>
+      ) : (
+        <div className="media-grid">
+          {newEpisodes.map((series) => (
+            <NewEpisodeCard
+              key={series.metaId}
+              series={series}
+              today={today}
+              onSelect={onSelectSeries}
+            />
+          ))}
+          {continueItems.map((item) => (
+            <MediaCard
+              key={`${item.type}-${item.metaId}`}
+              item={item}
+              today={today}
+              onClick={onSelectTitle ? () => onSelectTitle(item) : undefined}
+              onDismiss={onDismissContinue ? () => onDismissContinue(item.metaId) : undefined}
+            />
+          ))}
+        </div>
+      )}
     </section>
   )
 }
@@ -206,7 +291,6 @@ export function Dashboard({ navigate }: DashboardProps) {
   }
 
   const recentGroups = groupHistoryByDay(recentItems)
-  const continueState = continueEmptyState(loading, continueItems.length, recentItems.length)
 
   if (locked) {
     return (
@@ -242,50 +326,16 @@ export function Dashboard({ navigate }: DashboardProps) {
 
       {error && <div className="dashboard-error" role="alert">{error}</div>}
 
-      <section className="dashboard-section">
-        <div className="section-heading">
-          <div>
-            <span className="card-kicker">RECORDED PROGRESS</span>
-            <h2>In progress</h2>
-          </div>
-          <span className="section-count">{continueItems.length} {continueItems.length === 1 ? 'title' : 'titles'}</span>
-        </div>
-
-        {continueState === 'loading' ? (
-          <div className="dashboard-loading"><div className="spinner" /><span>Loading history…</span></div>
-        ) : continueState === 'no-history' ? (
-          <div className="empty-state">
-            <span className="empty-icon">▷</span>
-            <h3>No watch history yet</h3>
-            <p>Install the Traktio add-on in Stremio and play a title there. Your progress will be tracked here.</p>
-            <button className="button button-primary" onClick={() => navigate('/configure')}>How to install the add-on</button>
-          </div>
-        ) : continueState === 'nothing-to-continue' ? (
-          <div className="empty-state">
-            <span className="empty-icon">✓</span>
-            <h3>No titles in progress</h3>
-            <p>Playback progress appears here when Stremio reports activity. Completed titles remain in Watch history.</p>
-            <button className="button button-secondary" onClick={() => navigate('/configure')}>Settings</button>
-          </div>
-        ) : (
-          <div className="media-grid">
-            {continueItems.map((item) => (
-              <MediaCard
-                key={`${item.type}-${item.metaId}`}
-                item={item}
-                today={today}
-                onClick={() => navigate(`/title/${item.type}/${encodeURIComponent(item.metaId)}`)}
-                onDismiss={() => void dismissContinue(item.metaId)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <ReleasedSeriesSection
-        series={followedSeries}
+      <UpNextSection
+        continueItems={continueItems}
+        followedSeries={followedSeries}
         today={today}
-        onSelect={(metaId) => navigate(`/title/series/${encodeURIComponent(metaId)}`)}
+        loading={loading}
+        recentCount={recentItems.length}
+        onNavigate={navigate}
+        onSelectTitle={(item) => navigate(`/title/${item.type}/${encodeURIComponent(item.metaId)}`)}
+        onSelectSeries={(metaId) => navigate(`/title/series/${encodeURIComponent(metaId)}`)}
+        onDismissContinue={(metaId) => void dismissContinue(metaId)}
       />
 
       <section className="dashboard-section recent-section" ref={recentSectionRef}>
