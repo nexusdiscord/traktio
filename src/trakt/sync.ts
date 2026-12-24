@@ -139,8 +139,13 @@ function rememberCandidate(map: Map<string, ProgressRow>, candidate: ProgressRow
 
 export class TraktSyncService {
   private inFlight: Promise<TraktSyncCounts> | null = null
+  private revision = 0
 
   constructor(private readonly deps: TraktSyncDeps) {}
+
+  cancelPendingSync(): void {
+    this.revision += 1
+  }
 
   syncNow(): Promise<TraktSyncCounts> {
     if (this.inFlight) return this.inFlight
@@ -149,9 +154,11 @@ export class TraktSyncService {
   }
 
   private async run(): Promise<TraktSyncCounts> {
+    const revision = this.revision
     const { db, client, clock, logger } = this.deps
     const startedAt = clock().toISOString()
     let account = await getTraktAccount(db)
+    if (this.revision !== revision) return EMPTY_COUNTS()
     if (!account) throw new TraktApiError(401, 'Connect a Trakt account before syncing')
 
     await recordTraktAttempt(db, startedAt)
@@ -174,6 +181,7 @@ export class TraktSyncService {
         client.getHistory(account.accessToken, startAt),
         client.getPlayback(account.accessToken, startAt),
       ])
+      if (this.revision !== revision) return EMPTY_COUNTS()
       const tokenId = await getPrimaryTrackingId(db)
       const candidates = new Map<string, ProgressRow>()
       const names = new Map<string, string>()
@@ -269,7 +277,9 @@ export class TraktSyncService {
         else counts.imported += 1
       }
 
+      if (this.revision !== revision) return EMPTY_COUNTS()
       await db.batch(statements)
+      if (this.revision !== revision) return EMPTY_COUNTS()
       if (wroteWatched) await removeWatchedFromWatchlist(db, tokenId)
 
       await recordTraktSyncResult(db, clock().toISOString(), counts)
