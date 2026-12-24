@@ -538,7 +538,8 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .main-nav .header-search-input::-webkit-search-cancel-button,
 .main-nav .header-search-input::-webkit-search-decoration { display: none; -webkit-appearance: none; }
 .main-nav .header-search-input:hover { border: 0; background: transparent; }
-.main-nav .header-search-input:focus-visible { outline: 0; background: transparent; }
+.main-nav .header-search-input:focus,
+.main-nav .header-search-input:focus-visible { outline: 0; border-color: transparent; box-shadow: none; background: transparent; }
 .header-search-button { flex: 0 0 auto; width: 26px; height: 26px; color: #cfcfcf; transition: color .18s ease, background-color .18s ease, transform .28s cubic-bezier(.22, 1, .36, 1); }
 .header-search-button:hover { background: rgba(255, 255, 255, .14); color: #fff; transform: scale(1.06); }
 .header-search-button:active { transform: scale(.9); }
@@ -572,25 +573,28 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 
 @media (max-width: 760px) {
   .dashboard-page .dashboard-topbar { display: flex; flex-wrap: wrap; padding-block: 10px; row-gap: 10px; }
-  .main-nav { order: -1; flex: 1 1 100%; justify-self: auto; }
+  .main-nav { order: -1; flex: 0 1 auto; max-width: 100%; margin-inline: auto; justify-content: center; }
   .dashboard-page .dashboard-actions { flex: 1 1 100%; justify-content: flex-end; gap: 10px 14px; }
-  .main-nav .header-search-form { flex: 1; }
-  .main-nav .header-search-input { flex: 1; width: auto; }
   .main-nav-link { padding: 6px 8px; }
   .search-results-grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 12px 10px; }
 }
 
-@media (max-width: 480px) {
-  .main-nav { flex-wrap: wrap; justify-content: center; padding: 5px; border-radius: 20px; row-gap: 4px; }
+@media (max-width: 560px) {
+  .main-nav { position: relative; flex-wrap: wrap; justify-content: center; padding: 5px; border-radius: 20px; row-gap: 4px; }
   .main-nav-brand { flex: 1 1 100%; justify-content: center; padding: 2px 4px 4px; }
-  .main-nav .header-search { flex: 0 0 auto; order: 0; margin-left: 0; }
-  .main-nav .header-search-form { position: absolute; top: calc(100% + 8px); right: -6px; z-index: 45; width: min(260px, 80vw); padding: 6px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; background: #141414; box-shadow: 0 14px 34px rgba(0, 0, 0, .65); }
-  .main-nav .header-search-form:not(.is-open) { pointer-events: none; }
-  .main-nav .header-search:not(.is-open) .header-search-form { top: calc(100% + 2px); width: 0; padding: 0; border-color: transparent; background: transparent; box-shadow: none; transition: width .26s cubic-bezier(.22, 1, .36, 1), top .26s cubic-bezier(.22, 1, .36, 1), padding .26s ease, border-color .2s ease, background-color .2s ease, box-shadow .2s ease; }
-  .main-nav .header-search.is-open .header-search-form { animation: header-search-drop .26s cubic-bezier(.22, 1, .36, 1); }
-  .main-nav .header-search-input { width: 100%; min-width: 90px; }
-  .header-search-suggestions { top: calc(100% + 34px); left: 0; right: 0; width: auto; }
+  .main-nav .header-search { position: static; flex: 0 0 28px; width: 28px; height: 28px; margin-left: 0; }
+  .main-nav .header-search-form { position: relative; width: auto; height: 28px; padding: 0; border: 1px solid transparent; background: transparent; }
+  .main-nav .header-search.is-open .header-search-form { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 45; width: auto; height: 40px; padding: 5px; gap: 1px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; background: #141414; box-shadow: 0 14px 34px rgba(0, 0, 0, .65); animation: header-search-drop .26s cubic-bezier(.22, 1, .36, 1); }
+  .main-nav .header-search.is-open .header-search-input { flex: 1 1 auto; width: auto; min-width: 0; height: 28px; padding: 0 2px 0 10px; opacity: 1; transform: none; }
+  .main-nav .header-search-button { width: 28px; height: 28px; }
+  .header-search-suggestions { top: calc(100% + 56px); left: 0; right: 0; width: auto; }
   .main-nav-link { padding: 6px 8px; font-size: 11px; }
+  .main-nav-icon-link { padding: 0; }
+}
+
+@media (max-width: 360px) {
+  .main-nav { gap: 0; }
+  .main-nav-link { padding: 6px 5px; }
   .main-nav-icon-link { padding: 0; }
 }
 

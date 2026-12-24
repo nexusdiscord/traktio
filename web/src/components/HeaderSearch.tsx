@@ -13,6 +13,13 @@ const SUGGESTION_DELAY_MS = 250
 const SUGGESTIONS_ID = 'header-search-suggestions'
 const SEARCH_FORM_ID = 'header-search-form'
 
+// Search stays open across dashboard page navigations, which remount MainNav.
+let sharedSearchOpen = false
+
+export function resetSharedSearchOpen() {
+  sharedSearchOpen = false
+}
+
 function SearchGlyph() {
   return (
     <svg className="main-nav-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
@@ -69,33 +76,34 @@ export function HeaderSearch({ navigate, initialQuery = '', expanded }: HeaderSe
   const [focused, setFocused] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [resolving, setResolving] = useState(false)
-  const [openState, setOpenState] = useState(initialQuery.length > 0)
+  const [openState, setOpenState] = useState(() => Boolean(expanded) || initialQuery.length > 0 || sharedSearchOpen)
   const containerRef = useRef<HTMLDivElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const controlled = expanded !== undefined
-  const isOpen = controlled ? expanded : openState
+  const isOpen = openState
 
   useEffect(() => {
-    if (expanded) setOpenState(true)
+    if (!expanded) return
+    sharedSearchOpen = true
+    setOpenState(true)
   }, [expanded])
 
   useEffect(() => {
-    if (controlled && expanded) inputRef.current?.focus()
-  }, [controlled, expanded])
+    if (isOpen) inputRef.current?.focus()
+  }, [isOpen])
 
   useEffect(() => {
-    if (!isOpen || controlled) return
-    const onPointerDown = (event: MouseEvent) => {
-      if (containerRef.current?.contains(event.target as Node)) return
-      setOpenState(false)
-      setFocused(false)
-      closeSuggestions()
+    if (!isOpen) return
+    const onPointerDown = (event: Event) => {
+      const target = event.target as Element | null
+      if (containerRef.current?.contains(target as Node)) return
+      if (target?.closest?.('.main-nav')) return
+      collapse()
     }
     document.addEventListener('mousedown', onPointerDown)
     return () => document.removeEventListener('mousedown', onPointerDown)
-  }, [isOpen, controlled])
+  }, [isOpen])
 
   useEffect(() => {
     setQuery(initialQuery)
@@ -143,14 +151,12 @@ export function HeaderSearch({ navigate, initialQuery = '', expanded }: HeaderSe
     closeSuggestions()
     setFocused(false)
     inputRef.current?.blur()
-    if (!controlled) setOpenState(false)
+    sharedSearchOpen = false
+    setOpenState(false)
   }
 
   function expand() {
-    if (controlled) {
-      inputRef.current?.focus()
-      return
-    }
+    sharedSearchOpen = true
     setOpenState(true)
     requestAnimationFrame(() => inputRef.current?.focus())
   }
@@ -164,6 +170,7 @@ export function HeaderSearch({ navigate, initialQuery = '', expanded }: HeaderSe
     }
     if (!trimmed) return
     closeSuggestions()
+    sharedSearchOpen = true
     open(searchPath(trimmed))
   }
 
@@ -198,6 +205,7 @@ export function HeaderSearch({ navigate, initialQuery = '', expanded }: HeaderSe
   }
 
   const showSuggestions = focused && suggestions.length > 0
+  const canSubmit = isOpen && trimmed.length > 0
 
   return (
     <div ref={containerRef} className={`header-search${isOpen ? ' is-open' : ''}`}>
@@ -236,13 +244,18 @@ export function HeaderSearch({ navigate, initialQuery = '', expanded }: HeaderSe
         />
         <button
           ref={toggleRef}
-          className="main-nav-link main-nav-icon-link header-search-button"
-          type={isOpen ? 'submit' : 'button'}
+          className={`main-nav-link main-nav-icon-link header-search-button${isOpen ? ' is-active' : ''}${canSubmit ? ' is-submit' : ''}`}
+          type={canSubmit ? 'submit' : 'button'}
           aria-label="Search"
           title="Search"
           aria-expanded={isOpen}
           aria-controls={isOpen ? SEARCH_FORM_ID : undefined}
-          onClick={isOpen ? undefined : expand}
+          onClick={canSubmit ? undefined : isOpen ? collapse : expand}
+          onKeyDown={canSubmit ? undefined : (event) => {
+            if (!isOpen || (event.key !== 'Enter' && event.key !== ' ')) return
+            event.preventDefault()
+            collapse()
+          }}
         >
           <SearchGlyph />
         </button>

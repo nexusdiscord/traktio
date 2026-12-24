@@ -37,7 +37,7 @@ const person: SearchResult = {
 }
 
 describe('HeaderSearch', () => {
-  it('renders an accessible combobox whose icon submits the search', () => {
+  it('renders an accessible combobox whose icon submits typed text', () => {
     const html = renderToStaticMarkup(<HeaderSearch initialQuery="dune" />)
 
     expect(html).toContain('role="search"')
@@ -50,9 +50,19 @@ describe('HeaderSearch', () => {
     expect(html).toContain('autoComplete="off"')
     expect(html).toContain('value="dune"')
     expect(html).toContain('type="submit"')
-    expect(html).toContain('class="main-nav-link main-nav-icon-link header-search-button"')
+    expect(html).toContain('header-search-button is-active is-submit')
     expect(html).toContain('aria-label="Search"')
     expect(html).toContain('class="header-search is-open"')
+  })
+
+  it('renders an open search with an empty input as a toggle button', () => {
+    const html = renderToStaticMarkup(<HeaderSearch expanded />)
+
+    expect(html).toContain('class="header-search is-open"')
+    expect(html).toContain('type="button"')
+    expect(html).not.toContain('type="submit"')
+    expect(html).toContain('header-search-button is-active')
+    expect(html).not.toContain('is-submit')
   })
 
   it('collapses to an icon-only search button that expands on click', () => {

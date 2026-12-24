@@ -22,7 +22,7 @@ describe('MainNav', () => {
     expect(html).not.toContain('>Settings<')
   })
 
-  it('keeps one search button that expands the small input and submits', () => {
+  it('keeps one search button that toggles the small input', () => {
     const idle = renderToStaticMarkup(<MainNav />)
     expect(idle).toContain('aria-label="Search"')
     expect(idle).toContain('aria-expanded="false"')
@@ -39,8 +39,9 @@ describe('MainNav', () => {
     expect(open).toContain('action="/search"')
     expect(open).toContain('method="get"')
     expect(open).toContain('header-search is-open')
-    expect(open).toContain('type="submit"')
-    expect(open).toContain('header-search-button')
+    expect(open).toContain('header-search-button is-active')
+    expect(open).toContain('aria-expanded="true"')
+    expect(open).not.toContain('type="submit"')
   })
 
   it('marks only the active page and prefills the search query', () => {
