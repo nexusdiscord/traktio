@@ -69,6 +69,7 @@ import {
   TRAKT_VERIFIER_COOKIE,
 } from '../trakt/oauth'
 import { TraktApiError } from '../trakt/client'
+import { resetAllData } from '../db/reset'
 
 const passwordBodySchema = z.object({
   password: z.string().min(1),
@@ -78,6 +79,9 @@ const apiKeyBodySchema = z.object({
 }).strict()
 const autoSyncBodySchema = z.object({
   enabled: z.boolean(),
+}).strict()
+const resetBodySchema = z.object({
+  confirmation: z.literal('RESET ALL DATA'),
 }).strict()
 const followBodySchema = z.object({
   following: z.boolean(),
@@ -282,6 +286,24 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
     await removeStoredMdblistApiKey(deps.db)
     await clearMdblistChecks(deps.db)
     return c.json(await getMdblistKeyStatus(deps.db, deps.config.mdblistApiKey))
+  })
+
+  router.post('/settings/reset', ownerGate, async (c) => {
+    const parsedBody = resetBodySchema.safeParse(await getJsonBody(c))
+    if (!parsedBody.success) {
+      return c.json({ error: 'Type RESET ALL DATA to confirm.' }, 400)
+    }
+    deps.traktSync?.cancelPendingSync?.()
+    const account = await getTraktAccount(deps.db)
+    if (account && deps.traktClient) {
+      try {
+        await deps.traktClient.revokeToken(account.accessToken)
+      } catch {
+        // Local reset still proceeds if Trakt is unreachable.
+      }
+    }
+    await resetAllData(deps.db)
+    return c.json({ reset: true })
   })
 
   router.get('/trakt/status', gate, async (c) => c.json({

@@ -542,9 +542,9 @@ button.media-card:hover { border: 0; background: transparent; transform: none; }
 .main-nav .header-search-input:hover { border: 0; background: transparent; }
 .main-nav .header-search-input:focus,
 .main-nav .header-search-input:focus-visible { outline: 0; border-color: transparent; box-shadow: none; background: transparent; }
-.header-search-button { flex: 0 0 auto; width: 26px; height: 26px; color: #cfcfcf; transition: color .18s ease, background-color .18s ease, transform .28s cubic-bezier(.22, 1, .36, 1); }
-.header-search-button:hover { background: rgba(255, 255, 255, .14); color: #fff; transform: scale(1.06); }
-.header-search-button:active { transform: scale(.9); }
+.header-search-button { flex: 0 0 auto; width: 26px; height: 26px; color: #cfcfcf; transition: color .18s ease, background-color .18s ease; }
+.header-search-button:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.header-search-button:active { background: rgba(255, 255, 255, .22); }
 .header-search.is-open .header-search-button { color: #ddd; }
 .header-search-suggestions { animation: header-search-pop .18s cubic-bezier(.22, 1, .36, 1); }
 @keyframes header-search-pop {

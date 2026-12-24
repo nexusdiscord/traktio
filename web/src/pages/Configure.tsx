@@ -3,6 +3,7 @@ import { api, UnauthorizedError, type MdblistSettingsResponse, type TmdbSettings
 import { MainNav } from '../components/MainNav'
 import { LoadingState } from '../components/LoadingState'
 import { TraktAutoSyncToggle } from '../components/TraktAutoSyncToggle'
+import { DangerZoneCard, ResetDataDialog, canConfirmReset } from '../components/ResetDataDialog'
 
 interface ConfigureProps {
   navigate: (path: string) => void
@@ -33,6 +34,10 @@ export function Configure({ navigate }: ConfigureProps) {
   const [mdblistBusy, setMdblistBusy] = useState(false)
   const [mdblistMessage, setMdblistMessage] = useState('')
   const [mdblistError, setMdblistError] = useState('')
+  const [resetDialogOpen, setResetDialogOpen] = useState(false)
+  const [resetPhrase, setResetPhrase] = useState('')
+  const [resetBusy, setResetBusy] = useState(false)
+  const [resetError, setResetError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -240,6 +245,29 @@ export function Configure({ navigate }: ConfigureProps) {
       setMdblistError(err instanceof Error ? err.message : 'Unable to remove the MDBList API key.')
     } finally {
       setMdblistBusy(false)
+    }
+  }
+
+  function openResetDialog() {
+    setResetPhrase('')
+    setResetError('')
+    setResetDialogOpen(true)
+  }
+
+  function closeResetDialog() {
+    if (!resetBusy) setResetDialogOpen(false)
+  }
+
+  async function resetAllData() {
+    if (resetBusy || !canConfirmReset(resetPhrase)) return
+    setResetBusy(true)
+    setResetError('')
+    try {
+      await api.resetAllData(resetPhrase)
+      window.location.assign('/configure')
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : 'Unable to reset Traktio.')
+      setResetBusy(false)
     }
   }
 
@@ -497,6 +525,8 @@ export function Configure({ navigate }: ConfigureProps) {
           {mdblistError && <p className="form-error" role="alert">{mdblistError}</p>}
           </div>
         </section>
+
+        <DangerZoneCard onReset={openResetDialog} />
         </>)}
         {traktUnlocked && (
           <div className="configure-account-actions">
@@ -506,6 +536,16 @@ export function Configure({ navigate }: ConfigureProps) {
           </div>
         )}
       </section>
+      {resetDialogOpen && (
+        <ResetDataDialog
+          phrase={resetPhrase}
+          busy={resetBusy}
+          error={resetError}
+          onPhraseChange={setResetPhrase}
+          onConfirm={() => void resetAllData()}
+          onClose={closeResetDialog}
+        />
+      )}
       <footer className="site-footer"><span>Traktio tracking settings</span><span>Keep your owner password private.</span></footer>
     </main>
   )
