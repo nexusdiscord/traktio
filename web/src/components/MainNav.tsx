@@ -3,7 +3,7 @@ import { HeaderSearch } from './HeaderSearch'
 export type MainNavKey = 'dashboard' | 'catalog' | 'calendar' | 'stats' | 'settings'
 
 const MAIN_NAV_ITEMS: Array<{ key: MainNavKey; label: string; path: string }> = [
-  { key: 'dashboard', label: 'Dashboard', path: '/' },
+  { key: 'dashboard', label: 'Home', path: '/' },
   { key: 'catalog', label: 'Catalogs', path: '/catalog' },
   { key: 'calendar', label: 'Calendar', path: '/calendar' },
   { key: 'stats', label: 'Stats', path: '/stats' },

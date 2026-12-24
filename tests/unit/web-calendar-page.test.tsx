@@ -69,7 +69,8 @@ describe('CalendarView', () => {
     )
 
     expect(html).toContain('href="/"')
-    expect(html).toContain('>Dashboard<')
+    expect(html).toContain('>Home<')
+    expect(html).not.toContain('>Dashboard<')
     expect(html).toContain('href="/configure"')
     expect(html).toContain('aria-label="Settings"')
     expect(html).toContain('href="/catalog"')
