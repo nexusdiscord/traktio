@@ -459,6 +459,11 @@ export const api = {
     }),
   removeMdblistKey: () =>
     jsonRequest<MdblistSettingsResponse>('/api/settings/mdblist', { method: 'DELETE' }),
+  resetAllData: (confirmation: string) =>
+    jsonRequest<{ reset: boolean }>('/api/settings/reset', {
+      method: 'POST',
+      body: JSON.stringify({ confirmation }),
+    }),
   getTraktStatus: () => jsonRequest<TraktStatusResponse>('/api/trakt/status'),
   syncTrakt: () => jsonRequest<{ result: TraktSyncResult }>('/api/trakt/sync', { method: 'POST' }),
   setTraktAutoSync: (enabled: boolean) =>

@@ -417,4 +417,22 @@ describe('web API client', () => {
       credentials: 'same-origin',
     }))
   })
+
+  it('posts the reset confirmation phrase to the reset endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ reset: true }),
+    })
+    stubGlobal('fetch', fetchMock)
+
+    const result = await api.resetAllData('RESET ALL DATA')
+
+    expect(result).toEqual({ reset: true })
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings/reset', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ confirmation: 'RESET ALL DATA' }),
+      credentials: 'same-origin',
+    }))
+  })
 })
