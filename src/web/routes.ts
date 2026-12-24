@@ -447,12 +447,18 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       followed.map((entry) => ({ type: 'series' as const, metaId: entry.metaId })),
       today,
     )
+    const watchedVideoIds = new Set(
+      (await listAllProgress(deps.db, tokenId))
+        .filter((row) => row.state === 'watched')
+        .map((row) => row.videoId),
+    )
     return c.json(buildCalendarPayload(
       month,
       today,
       followed,
       items as Map<string, CachedMeta | null>,
       completedIds,
+      watchedVideoIds,
     ))
   })
 

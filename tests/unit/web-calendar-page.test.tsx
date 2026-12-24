@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { CalendarResponse } from '../../web/src/api'
 import { Calendar, CalendarView } from '../../web/src/pages/Calendar'
-import { Dashboard } from '../../web/src/pages/Dashboard'
+import { Dashboard, ReleasedSeriesSection } from '../../web/src/pages/Dashboard'
 
 function fixture(overrides: Partial<CalendarResponse> = {}): CalendarResponse {
   return {
@@ -25,6 +25,7 @@ function fixture(overrides: Partial<CalendarResponse> = {}): CalendarResponse {
         watchedEpisodes: 4,
         completed: false,
         releaseYear: 2022,
+        nextEpisodeWatched: false,
       },
       {
         metaId: 'tt-b',
@@ -36,6 +37,7 @@ function fixture(overrides: Partial<CalendarResponse> = {}): CalendarResponse {
         watchedEpisodes: 9,
         completed: false,
         releaseYear: 2020,
+        nextEpisodeWatched: false,
       },
     ],
     episodes: [
@@ -126,6 +128,7 @@ describe('CalendarView', () => {
               watchedEpisodes: 1,
               completed: false,
               releaseYear: 2025,
+              nextEpisodeWatched: false,
             },
             base.series[1]!,
             {
@@ -138,6 +141,7 @@ describe('CalendarView', () => {
               watchedEpisodes: 2,
               completed: false,
               releaseYear: 2017,
+              nextEpisodeWatched: false,
             },
           ],
         })}
@@ -195,6 +199,7 @@ describe('CalendarView', () => {
               watchedEpisodes: 2,
               completed: false,
               releaseYear: 2017,
+              nextEpisodeWatched: false,
             },
           ],
         })}
@@ -265,6 +270,58 @@ describe('CalendarView', () => {
     expect(html).toContain('class="centered-state"')
     expect(html).toContain('Loading calendar…')
     expect(html).toContain('href="/configure"')
+  })
+})
+
+describe('Dashboard released followed series', () => {
+  it('renders followed series with released unwatched next episodes', () => {
+    const base = fixture()
+    const html = renderToStaticMarkup(
+      <ReleasedSeriesSection
+        series={[
+          base.series[0]!,
+          base.series[1]!,
+          {
+            ...base.series[0]!,
+            metaId: 'tt-watched',
+            name: 'Watched Show',
+            nextEpisodeWatched: true,
+          },
+          {
+            ...base.series[0]!,
+            metaId: 'tt-future',
+            name: 'Future Show',
+            nextEpisode: {
+              season: 1,
+              episode: 1,
+              title: 'Not Yet',
+              airDate: '2026-12-21',
+              stillUrl: null,
+            },
+          },
+        ]}
+        today="2026-12-20"
+        onSelect={() => undefined}
+      />,
+    )
+
+    expect(html).toContain('New episodes')
+    expect(html).toContain('1 episode')
+    expect(html).toContain('released-card')
+    expect(html).toContain('Lanterns')
+    expect(html).toContain('S1E5 · The Return')
+    expect(html).toContain('Released today')
+    expect(html).not.toContain('Severance')
+    expect(html).not.toContain('Watched Show')
+    expect(html).not.toContain('Future Show')
+  })
+
+  it('renders nothing when no followed series have a released unwatched episode', () => {
+    const html = renderToStaticMarkup(
+      <ReleasedSeriesSection series={fixture().series} today="2026-12-19" />,
+    )
+
+    expect(html).toBe('')
   })
 })
 

@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   api,
   PasswordRequiredError,
+  type CalendarSeries,
   type HistoryItem,
 } from '../api'
+import { formatReleasedDate, releasedFollowedSeries } from '../calendar'
 import { continueEmptyState, formatAirCountdown, formatDayLabel, groupHistoryByDay, historyArtwork, paginationPages, recentActivityArtwork } from '../dashboard'
 import { MainNav } from '../components/MainNav'
 import { MediaCard } from '../components/MediaCard'
@@ -14,10 +16,63 @@ interface DashboardProps {
   navigate: (path: string) => void
 }
 
+interface ReleasedSeriesSectionProps {
+  series: CalendarSeries[]
+  today: string
+  onSelect?: (metaId: string) => void
+}
+
+export function ReleasedSeriesSection({ series, today, onSelect }: ReleasedSeriesSectionProps) {
+  const released = releasedFollowedSeries(series, today)
+  if (released.length === 0) return null
+
+  return (
+    <section className="dashboard-section released-section">
+      <div className="section-heading">
+        <div>
+          <span className="card-kicker">FOLLOWED SERIES</span>
+          <h2>New episodes</h2>
+        </div>
+        <span className="section-count">
+          {released.length} {released.length === 1 ? 'episode' : 'episodes'}
+        </span>
+      </div>
+      <div className="released-grid">
+        {released.map((item) => {
+          const next = item.nextEpisode!
+          const releasedDate = formatReleasedDate(next.airDate, today)
+          return (
+            <button
+              className="following-card released-card"
+              type="button"
+              key={item.metaId}
+              onClick={() => onSelect?.(item.metaId)}
+              aria-label={`View details for ${item.name}`}
+            >
+              <span className="following-poster">
+                <span className="following-poster-fallback">{item.name.slice(0, 1).toUpperCase()}</span>
+                {item.poster && <img src={item.poster} alt="" loading="lazy" />}
+              </span>
+              <span className="following-copy">
+                <strong>{item.name}</strong>
+                <small className="following-next">
+                  {`S${next.season}E${next.episode}${next.title ? ` · ${next.title}` : ''}`}
+                </small>
+                {releasedDate && <small className="released-date">{releasedDate}</small>}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 const RECENT_PAGE_SIZE = 20
 
 export function Dashboard({ navigate }: DashboardProps) {
   const [continueItems, setContinueItems] = useState<HistoryItem[]>([])
+  const [followedSeries, setFollowedSeries] = useState<CalendarSeries[]>([])
   const [recentItems, setRecentItems] = useState<HistoryItem[]>([])
   const [recentPage, setRecentPage] = useState(1)
   const [recentPageInput, setRecentPageInput] = useState('1')
@@ -49,12 +104,18 @@ export function Dashboard({ navigate }: DashboardProps) {
           return
         }
         if (active) setPublicDashboard(session.public)
-        const [continuing, recent] = await Promise.all([
+        const calendarPromise = api.getCalendar().catch((err) => {
+          if (err instanceof PasswordRequiredError) throw err
+          return null
+        })
+        const [continuing, recent, calendar] = await Promise.all([
           api.getHistory('continue'),
           api.getHistory('recent', 1, RECENT_PAGE_SIZE),
+          calendarPromise,
         ])
         if (!active) return
         setContinueItems(continuing.items)
+        setFollowedSeries(calendar?.series ?? [])
         setRecentItems(recent.items)
         setRecentPage(recent.page)
         setRecentPageInput(String(recent.page))
@@ -220,6 +281,12 @@ export function Dashboard({ navigate }: DashboardProps) {
           </div>
         )}
       </section>
+
+      <ReleasedSeriesSection
+        series={followedSeries}
+        today={today}
+        onSelect={(metaId) => navigate(`/title/series/${encodeURIComponent(metaId)}`)}
+      />
 
       <section className="dashboard-section recent-section" ref={recentSectionRef}>
         <div className="section-heading">

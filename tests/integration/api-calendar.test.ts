@@ -208,6 +208,7 @@ describe('calendar API', () => {
           watchedEpisodes: 1,
           completed: false,
           releaseYear: null,
+          nextEpisodeWatched: false,
         },
         {
           metaId: 'tt-a',
@@ -225,6 +226,7 @@ describe('calendar API', () => {
           watchedEpisodes: 2,
           completed: true,
           releaseYear: 2021,
+          nextEpisodeWatched: false,
         },
       ],
       episodes: [
@@ -274,6 +276,53 @@ describe('calendar API', () => {
     expect(ensure).toHaveBeenCalledWith('series', 'tt-a')
     expect(ensure).not.toHaveBeenCalledWith('series', 'tt-movie')
     expect(ensure).not.toHaveBeenCalledWith('series', 'tt-in-progress')
+  })
+
+  it('marks whether the followed series next episode has been watched', async () => {
+    const { db, agent, newToken, deps } = await setup()
+    deps.clock = () => new Date('2026-11-19T10:00:00.000Z')
+    const { tokenId } = await newToken()
+
+    await upsertItem(db, series('tt-watched', 'Watched Next', {
+      nextEpisode: {
+        season: 1,
+        episode: 2,
+        title: 'Second',
+        airDate: '2026-11-20',
+        stillUrl: null,
+      },
+    }))
+    await upsertItem(db, series('tt-in-progress', 'In Progress Next', {
+      nextEpisode: {
+        season: 2,
+        episode: 1,
+        title: 'Premiere',
+        airDate: '2026-11-21',
+        stillUrl: null,
+      },
+    }))
+    await upsertItem(db, series('tt-no-next', 'No Next Episode'))
+
+    await upsertProgress(db, row(tokenId, 'tt-watched:1:1', 'tt-watched'))
+    await upsertProgress(db, row(tokenId, 'tt-watched:1:2', 'tt-watched', { episode: 2 }))
+    await upsertProgress(db, row(tokenId, 'tt-in-progress:1:1', 'tt-in-progress'))
+    await upsertProgress(db, row(tokenId, 'tt-in-progress:2:1', 'tt-in-progress', {
+      season: 2,
+      episode: 1,
+      state: 'in_progress',
+      positionMs: 600_000,
+    }))
+    await upsertProgress(db, row(tokenId, 'tt-no-next:1:1', 'tt-no-next'))
+
+    const res = await agent.get('/api/calendar')
+
+    expect(res.status).toBe(200)
+    const byId = new Map(
+      res.body.series.map((entry: { metaId: string; nextEpisodeWatched: boolean }) => [entry.metaId, entry]),
+    )
+    expect((byId.get('tt-watched') as { nextEpisodeWatched: boolean }).nextEpisodeWatched).toBe(true)
+    expect((byId.get('tt-in-progress') as { nextEpisodeWatched: boolean }).nextEpisodeWatched).toBe(false)
+    expect((byId.get('tt-no-next') as { nextEpisodeWatched: boolean }).nextEpisodeWatched).toBe(false)
   })
 
   it('defaults to the current month and filters episodes by month', async () => {

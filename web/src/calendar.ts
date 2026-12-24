@@ -102,6 +102,47 @@ export function groupFollowingSeries(series: CalendarSeries[]): FollowingGroup[]
     .filter((group) => group.series.length > 0)
 }
 
+function airDateMillis(value: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return null
+  }
+  return date.getTime()
+}
+
+export function releasedFollowedSeries(series: CalendarSeries[], today: string): CalendarSeries[] {
+  const todayMillis = airDateMillis(today)
+  if (todayMillis === null) return []
+  return series
+    .filter((item) => {
+      if (!item.nextEpisode || item.nextEpisodeWatched) return false
+      const airMillis = airDateMillis(item.nextEpisode.airDate)
+      return airMillis !== null && airMillis <= todayMillis
+    })
+    .sort((a, b) => {
+      const airDateA = a.nextEpisode?.airDate ?? ''
+      const airDateB = b.nextEpisode?.airDate ?? ''
+      if (airDateA !== airDateB) return airDateB.localeCompare(airDateA)
+      return a.name.localeCompare(b.name) || a.metaId.localeCompare(b.metaId)
+    })
+}
+
+export function formatReleasedDate(airDate: string, today: string): string | null {
+  const airMillis = airDateMillis(airDate)
+  const todayMillis = airDateMillis(today)
+  if (airMillis === null || todayMillis === null || airMillis > todayMillis) return null
+  if (airMillis === todayMillis) return 'Released today'
+  const [year, month, day] = airDate.split('-').map(Number)
+  const formatted = new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+  return `Released ${formatted}`
+}
+
 export function formatNextEpisodeLabel(
   nextEpisode: NextEpisode | null | undefined,
   today: string,

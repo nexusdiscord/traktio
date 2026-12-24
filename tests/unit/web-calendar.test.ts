@@ -4,8 +4,10 @@ import {
   currentMonth,
   formatMonthLabel,
   formatNextEpisodeLabel,
+  formatReleasedDate,
   groupEpisodesByDate,
   groupFollowingSeries,
+  releasedFollowedSeries,
   shiftMonth,
 } from '../../web/src/calendar'
 import type { CalendarEpisode, CalendarSeries } from '../../web/src/api'
@@ -38,6 +40,7 @@ const series = (
   watchedEpisodes: 0,
   completed: false,
   releaseYear,
+  nextEpisodeWatched: false,
 })
 
 describe('calendar helpers', () => {
@@ -121,6 +124,39 @@ describe('calendar helpers', () => {
       'discontinued-new',
       'discontinued-old',
     ])
+  })
+
+  it('lists released unwatched next episodes from followed series', () => {
+    const released = releasedFollowedSeries([
+      series('future', 'ongoing', '2026-12-25'),
+      series('today', 'ongoing', '2026-12-24'),
+      series('past', 'ongoing', '2026-12-20'),
+      { ...series('watched', 'ongoing', '2026-12-24'), nextEpisodeWatched: true },
+      series('unscheduled', 'ongoing', null),
+      {
+        ...series('invalid', 'ongoing', null),
+        nextEpisode: { season: 1, episode: 1, title: null, airDate: 'soon', stillUrl: null },
+      },
+    ], '2026-12-24')
+
+    expect(released.map((entry) => entry.metaId)).toEqual(['today', 'past'])
+  })
+
+  it('sorts released next episodes newest first and then by series name', () => {
+    const released = releasedFollowedSeries([
+      series('older', 'ongoing', '2026-12-20'),
+      { ...series('beta', 'ongoing', '2026-12-24'), name: 'Beta' },
+      { ...series('alpha', 'ongoing', '2026-12-24'), name: 'Alpha' },
+    ], '2026-12-24')
+
+    expect(released.map((entry) => entry.metaId)).toEqual(['alpha', 'beta', 'older'])
+  })
+
+  it('formats released dates without future or invalid values', () => {
+    expect(formatReleasedDate('2026-12-24', '2026-12-24')).toBe('Released today')
+    expect(formatReleasedDate('2026-12-20', '2026-12-24')).toBe('Released Dec 20')
+    expect(formatReleasedDate('2026-12-25', '2026-12-24')).toBeNull()
+    expect(formatReleasedDate('soon', '2026-12-24')).toBeNull()
   })
 
   it('sorts ongoing series by the soonest next air date, unscheduled last', () => {
