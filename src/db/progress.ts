@@ -124,6 +124,24 @@ export interface UpsertProgressOptions {
   skipWatchlistCleanup?: boolean
 }
 
+export interface WatchlistCleanupTarget {
+  tokenId: number
+  type: MediaType
+  metaId: string
+  state: ProgressState
+}
+
+/** Drops a title from the watchlist once all known episodes are watched. */
+export async function pruneCompletedFromWatchlist(
+  db: Database,
+  target: WatchlistCleanupTarget,
+): Promise<void> {
+  if (target.state !== 'watched') return
+  if (await isMetaCompleted(db, target.tokenId, target.type, target.metaId)) {
+    await removeFromWatchlist(db, target.tokenId, target.metaId)
+  }
+}
+
 export async function upsertProgress(
   db: Database,
   row: ProgressRow,
@@ -132,9 +150,7 @@ export async function upsertProgress(
   const statement = progressUpsertStatement(row)
   await db.query(statement.sql).run(statement.params)
   if (options.skipWatchlistCleanup) return
-  if (row.state === 'watched' && await isMetaCompleted(db, row.tokenId, row.type, row.metaId)) {
-    await removeFromWatchlist(db, row.tokenId, row.metaId)
-  }
+  await pruneCompletedFromWatchlist(db, row)
 }
 
 export async function listAllProgress(db: Database, tokenId: number): Promise<ProgressRow[]> {

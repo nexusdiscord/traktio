@@ -185,27 +185,21 @@ describe('Traktio event handlers', () => {
     })
   })
 
-  it('tidak mengakui perubahan library bila state lokal gagal disimpan', async () => {
+  it('tidak mengakui perubahan library bila batch tulis lokal gagal disimpan', async () => {
     const ctx = await createTestContext()
     cleanup = () => ctx.db.close()
     const { token } = await ctx.newToken()
-    const failOnLibraryInsert = <T extends Database>(database: T): Database => new Proxy(database, {
-      get(target, property) {
-        if (property === 'query') {
-          return (sql: string) => {
-            if (sql.includes('INSERT INTO library_items')) throw new Error('simulated disk error')
-            return target.query(sql)
-          }
-        }
-        const value = Reflect.get(target, property, target)
-        return typeof value === 'function' ? value.bind(target) : value
-      },
-    }) as Database
     const brokenDb = new Proxy(ctx.db, {
       get(target, property) {
-        if (property === 'transaction') {
-          return (fn: (tx: Database) => Promise<unknown>) =>
-            target.transaction((tx) => fn(failOnLibraryInsert(tx)))
+        if (property === 'batch') {
+          return (statements: Array<{ sql: string; params?: unknown[] | Record<string, unknown> }>) => {
+            if (!statements.some((statement) => statement.sql.includes('INSERT INTO library_items'))) {
+              return target.batch(statements)
+            }
+            // Force a failure after the library insert; the atomic batch must
+            // roll back the insert and the raw event row together.
+            return target.batch([...statements, { sql: 'INSERT INTO table_that_does_not_exist (x) VALUES (1)' }])
+          }
         }
         const value = Reflect.get(target, property, target)
         return typeof value === 'function' ? value.bind(target) : value

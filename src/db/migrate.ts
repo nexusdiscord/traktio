@@ -3,9 +3,10 @@ import { MIGRATIONS, type Migration } from './migrations'
 import { splitStatements } from './sql'
 
 const OPTIONAL_ITEM_COLUMNS = ['next_episode_json', 'tmdb_checked_at'] as const
-// Turso Cloud keeps `PRAGMA user_version` read-only, so the schema version is
-// stored in a normal table. SQLite databases still get the pragma for legacy
-// tooling and to seed the table when upgrading an older database.
+// The schema version is stored in a normal table so every adapter (including
+// D1, which does not support `PRAGMA user_version`) can read it. Local SQLite
+// databases still get the pragma for legacy tooling and to seed the table when
+// upgrading an older database.
 const SCHEMA_VERSION_TABLE = 'schema_migrations'
 
 async function tableExists(db: Database, name: string): Promise<boolean> {
@@ -17,6 +18,7 @@ async function tableExists(db: Database, name: string): Promise<boolean> {
 
 async function readAppliedVersion(db: Database, hasSchemaTable: boolean): Promise<number> {
   if (!hasSchemaTable) {
+    if (db.kind !== 'sqlite') return 0
     const legacy = await db.query<{ user_version: number }>('PRAGMA user_version').get()
     return legacy?.user_version ?? 0
   }
@@ -83,8 +85,8 @@ export async function migrate(
   const pending = ordered.filter((migration) => migration.version > applied)
   if (pending.length === 0) return
 
-  // One batch keeps migrations atomic on both adapters and uses a single
-  // libSQL round trip instead of one subrequest per statement.
+  // One batch keeps migrations atomic on every adapter (SQLite runs it in a
+  // transaction, D1 commits the whole batch in one transaction).
   await db.batch(migrationStatements(pending))
 
   const finalVersion = pending.at(-1)!.version

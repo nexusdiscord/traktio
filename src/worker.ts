@@ -1,8 +1,10 @@
 import { createCoreApp } from './coreApp'
 import { loadConfig } from './config'
+import type { Database } from './db/database'
+import { createD1Database, type D1DatabaseLike } from './db/d1'
+import { createTursoDatabase } from './db/turso'
 import { createMonotonicClock } from './domain/clock'
 import { migrate } from './db/migrate'
-import { createTursoDatabase } from './db/turso'
 import { getEffectiveMdblistApiKey, getEffectiveTmdbApiKey, isTraktAutoSyncEnabled } from './db/settings'
 import type { Deps } from './deps'
 import { createLogger } from './logger'
@@ -10,13 +12,18 @@ import { createMetadataFetcher, createMetadataService } from './metadata/service
 import { runEventRetention } from './retention'
 import { createTraktClient } from './trakt/client'
 import { TraktSyncService } from './trakt/sync'
+import { hashPassword } from './web/password'
 
 export interface WorkerEnv {
-  BASE_URL: string
+  /** Optional: when omitted (or a localhost URL on a public host) the request origin is used. */
+  BASE_URL?: string
   APP_PASSWORD?: string
   APP_PASSWORD_HASH?: string
   SESSION_SECRET?: string
-  TURSO_DATABASE_URL: string
+  /** Cloudflare D1 binding configured in wrangler.toml. Takes precedence when present. */
+  DB?: D1DatabaseLike
+  /** Turso (libSQL) alternative used when the D1 binding `DB` is not configured. */
+  TURSO_DATABASE_URL?: string
   TURSO_AUTH_TOKEN?: string
   TRAKTIO_PUBLIC?: string
   TZ?: string
@@ -31,6 +38,11 @@ interface WorkerContext {
 }
 
 const WORKER_RESOURCE = /^\/(?:[^/]+\/)?(catalog|player|library|meta|stream|subtitles)\//i
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]'])
+// Workers Free allows 10 ms of CPU per invocation. Hash a plain APP_PASSWORD
+// once per isolate with a lower iteration count so cold starts fit the budget;
+// a precomputed APP_PASSWORD_HASH is used exactly as provided.
+const WORKER_PASSWORD_ITERATIONS = 10_000
 
 export function isWorkerPath(pathname: string): boolean {
   return pathname === '/healthz' ||
@@ -40,7 +52,31 @@ export function isWorkerPath(pathname: string): boolean {
     WORKER_RESOURCE.test(pathname)
 }
 
-let cachedDeps: { key: string; deps: Promise<Deps> } | undefined
+/**
+ * Workers are reachable on several hostnames (workers.dev, a custom domain).
+ * Derive the public base URL from the request unless a non-local BASE_URL is
+ * configured, so one-click deployments work without knowing the URL upfront.
+ * A localhost value (for example copied from .env.example by mistake) is
+ * ignored for public requests.
+ */
+export function resolveWorkerBaseUrl(configured: string | undefined, requestUrl: URL): string {
+  const raw = configured?.trim().replace(/\/+$/, '')
+  if (raw) {
+    try {
+      const parsed = new URL(raw)
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        const configuredIsLocal = LOCAL_HOSTNAMES.has(parsed.hostname)
+        const requestIsLocal = LOCAL_HOSTNAMES.has(requestUrl.hostname)
+        if (!(configuredIsLocal && !requestIsLocal)) return raw
+      }
+    } catch {
+      // An invalid BASE_URL falls back to the request origin.
+    }
+  }
+  return requestUrl.origin
+}
+
+let cachedDeps: { key: string; db: unknown; deps: Promise<Deps> } | undefined
 
 function envKey(env: WorkerEnv): string {
   return JSON.stringify([
@@ -58,11 +94,33 @@ function envKey(env: WorkerEnv): string {
   ])
 }
 
-export async function createWorkerDeps(env: WorkerEnv): Promise<Deps> {
+export type TursoDatabaseFactory = (url: string, authToken?: string) => Database
+
+export function createWorkerDatabase(
+  env: Pick<WorkerEnv, 'DB' | 'TURSO_DATABASE_URL' | 'TURSO_AUTH_TOKEN'>,
+  createTurso: TursoDatabaseFactory = createTursoDatabase,
+): Database {
+  if (env.DB) return createD1Database(env.DB)
+  const url = env.TURSO_DATABASE_URL?.trim()
+  if (url) return createTurso(url, env.TURSO_AUTH_TOKEN?.trim() || undefined)
+  throw new Error('Configure either the Cloudflare D1 binding "DB" or TURSO_DATABASE_URL/TURSO_AUTH_TOKEN')
+}
+
+export async function createWorkerDeps(
+  env: WorkerEnv,
+  createTurso: TursoDatabaseFactory = createTursoDatabase,
+): Promise<Deps> {
+  const password = env.APP_PASSWORD?.trim()
+  const configuredHash = env.APP_PASSWORD_HASH?.trim()
+  const passwordHash = configuredHash || (password
+    ? await hashPassword(password, WORKER_PASSWORD_ITERATIONS)
+    : undefined)
   const config = await loadConfig({
-    BASE_URL: env.BASE_URL,
+    // The effective base URL is resolved per request; this placeholder merely
+    // satisfies config parsing for the cached dependencies.
+    BASE_URL: env.BASE_URL?.trim() || 'http://localhost',
     APP_PASSWORD: env.APP_PASSWORD,
-    ...(env.APP_PASSWORD_HASH !== undefined ? { APP_PASSWORD_HASH: env.APP_PASSWORD_HASH } : {}),
+    ...(passwordHash !== undefined ? { APP_PASSWORD_HASH: passwordHash } : {}),
     ...(env.SESSION_SECRET !== undefined ? { SESSION_SECRET: env.SESSION_SECRET } : {}),
     ...(env.TRAKTIO_PUBLIC !== undefined ? { TRAKTIO_PUBLIC: env.TRAKTIO_PUBLIC } : {}),
     ...(env.TZ !== undefined ? { TZ: env.TZ } : {}),
@@ -71,7 +129,7 @@ export async function createWorkerDeps(env: WorkerEnv): Promise<Deps> {
     ...(env.TRAKT_CLIENT_ID !== undefined ? { TRAKT_CLIENT_ID: env.TRAKT_CLIENT_ID } : {}),
   })
   const logger = createLogger()
-  const db = createTursoDatabase(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)
+  const db = createWorkerDatabase(env, createTurso)
   await migrate(db)
   const metadata = createMetadataService(
     db,
@@ -114,13 +172,13 @@ export async function createWorkerDeps(env: WorkerEnv): Promise<Deps> {
 
 async function getBaseDeps(env: WorkerEnv): Promise<Deps> {
   const key = envKey(env)
-  if (!cachedDeps || cachedDeps.key !== key) {
-    cachedDeps = { key, deps: createWorkerDeps(env) }
+  if (!cachedDeps || cachedDeps.key !== key || cachedDeps.db !== env.DB) {
+    cachedDeps = { key, db: env.DB, deps: createWorkerDeps(env) }
   }
   try {
     return await cachedDeps.deps
   } catch (error) {
-    if (cachedDeps?.key === key) cachedDeps = undefined
+    if (cachedDeps?.key === key && cachedDeps.db === env.DB) cachedDeps = undefined
     throw error
   }
 }
@@ -150,8 +208,23 @@ export function createWorker(getDeps: DepsProvider = getBaseDeps) {
       }
       try {
         const base = await getDeps(env)
+        const baseUrl = resolveWorkerBaseUrl(env.BASE_URL, url)
+        const config = {
+          ...base.config,
+          baseUrl,
+          cookieSecure: baseUrl.startsWith('https://'),
+        }
         const deps: Deps = {
           ...base,
+          config,
+          ...(base.traktClient && base.config.traktClientId
+            ? {
+                traktClient: createTraktClient({
+                  clientId: base.config.traktClientId,
+                  redirectUri: `${baseUrl}/api/trakt/callback`,
+                }),
+              }
+            : {}),
           waitUntil: (promise) => ctx.waitUntil(promise),
         }
         const app = createCoreApp(deps)

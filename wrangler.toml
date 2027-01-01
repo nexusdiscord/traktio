@@ -1,0 +1,55 @@
+# Traktio on Cloudflare Workers (Free plan) with Cloudflare D1 (Free plan).
+#
+# This file is committed so the "Deploy to Cloudflare" button and
+# `bun run deploy` can provision everything automatically:
+#   - the D1 database is created on first deploy because `database_id` is
+#     intentionally omitted (Wrangler / Deploy to Cloudflare fills it in and
+#     writes the new id back into this file)
+#   - the Worker, its static assets and the 6-hour Cron Trigger are created
+#     from this configuration
+#
+# Secrets (APP_PASSWORD, SESSION_SECRET, optional API keys) are never stored
+# here. Set them with `wrangler secret put NAME` or the Cloudflare dashboard.
+# Optional non-secret variables:
+#   BASE_URL  - override the public URL; when omitted the request origin
+#               (https://<worker>.<subdomain>.workers.dev or your custom
+#               domain) is used for install links and Trakt OAuth callbacks.
+#   TRAKTIO_PUBLIC - "true" for a public dashboard, defaults to "false".
+#   TZ        - IANA time zone used to group history by day.
+
+name = "traktio"
+main = "src/worker.ts"
+compatibility_date = "2026-12-22"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = [
+  "/api",
+  "/api/*",
+  "/healthz",
+  "/manifest.json",
+  "/*/manifest.json",
+  "/catalog/*",
+  "/player/*",
+  "/library/*",
+  "/*/catalog/*",
+  "/*/player/*",
+  "/*/library/*",
+  "/*/meta/*",
+  "/*/stream/*",
+  "/*/subtitles/*",
+]
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "traktio-db"
+
+[vars]
+TRAKTIO_PUBLIC = "false"
+TZ = "Asia/Jakarta"

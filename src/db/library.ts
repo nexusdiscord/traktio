@@ -18,6 +18,24 @@ export interface MetaMarkRecord {
   updatedAt: string
 }
 
+export function libraryStateStatement(
+  tokenId: number,
+  metaId: string,
+  inLibrary: boolean,
+  now: string,
+): BatchStatement {
+  return {
+    sql: `
+      INSERT INTO library_items (token_id, meta_id, in_library, updated_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(token_id, meta_id) DO UPDATE SET
+        in_library = excluded.in_library,
+        updated_at = excluded.updated_at
+    `,
+    params: [tokenId, metaId, inLibrary ? 1 : 0, now],
+  }
+}
+
 export async function setLibraryState(
   db: Database,
   tokenId: number,
@@ -25,13 +43,26 @@ export async function setLibraryState(
   inLibrary: boolean,
   now: string,
 ): Promise<void> {
-  await db.query(`
-    INSERT INTO library_items (token_id, meta_id, in_library, updated_at)
-    VALUES (?, ?, ?, ?)
-    ON CONFLICT(token_id, meta_id) DO UPDATE SET
-      in_library = excluded.in_library,
-      updated_at = excluded.updated_at
-  `).run(tokenId, metaId, inLibrary ? 1 : 0, now)
+  const statement = libraryStateStatement(tokenId, metaId, inLibrary, now)
+  await db.query(statement.sql).run(...(statement.params as unknown[]))
+}
+
+export function metaMarkStatement(
+  tokenId: number,
+  metaId: string,
+  state: MetaMarkState,
+  now: string,
+): BatchStatement {
+  return {
+    sql: `
+      INSERT INTO meta_marks (token_id, meta_id, state, updated_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(token_id, meta_id) DO UPDATE SET
+        state = excluded.state,
+        updated_at = excluded.updated_at
+    `,
+    params: [tokenId, metaId, state, now],
+  }
 }
 
 export async function setMetaMark(
@@ -41,13 +72,8 @@ export async function setMetaMark(
   state: MetaMarkState,
   now: string,
 ): Promise<void> {
-  await db.query(`
-    INSERT INTO meta_marks (token_id, meta_id, state, updated_at)
-    VALUES (?, ?, ?, ?)
-    ON CONFLICT(token_id, meta_id) DO UPDATE SET
-      state = excluded.state,
-      updated_at = excluded.updated_at
-  `).run(tokenId, metaId, state, now)
+  const statement = metaMarkStatement(tokenId, metaId, state, now)
+  await db.query(statement.sql).run(...(statement.params as unknown[]))
   if (state === 'watched') {
     await removeFromWatchlist(db, tokenId, metaId)
   }
@@ -86,7 +112,22 @@ export async function listMetaMarks(db: Database, tokenId: number): Promise<Arra
 }
 
 export async function clearMetaMark(db: Database, tokenId: number, metaId: string): Promise<void> {
-  await db.query('DELETE FROM meta_marks WHERE token_id = ? AND meta_id = ?').run(tokenId, metaId)
+  const statement = clearMetaMarkStatement(tokenId, metaId)
+  await db.query(statement.sql).run(...(statement.params as unknown[]))
+}
+
+export function clearMetaMarkStatement(tokenId: number, metaId: string): BatchStatement {
+  return {
+    sql: 'DELETE FROM meta_marks WHERE token_id = ? AND meta_id = ?',
+    params: [tokenId, metaId],
+  }
+}
+
+export function removeFromWatchlistStatement(tokenId: number, metaId: string): BatchStatement {
+  return {
+    sql: 'DELETE FROM watchlist_items WHERE token_id = ? AND meta_id = ?',
+    params: [tokenId, metaId],
+  }
 }
 
 export async function expandMetaMarks(

@@ -238,7 +238,7 @@ export class TraktSyncService {
       counts.skipped = skipped
 
       // Load existing state up front and write everything in one batch so a
-      // sync uses a fixed number of Turso round trips instead of one per item.
+  // sync uses a fixed number of round trips instead of one per item.
       const existingByVideo = new Map(
         (await listAllProgress(db, tokenId)).map((row) => [row.videoId, row]),
       )

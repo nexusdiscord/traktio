@@ -1,10 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'bun:test'
+import { createClient } from '@libsql/client'
+import { createD1Database, type D1DatabaseLike } from '../../src/db/d1'
+import { migrate } from '../../src/db/migrate'
+import { MIGRATIONS } from '../../src/db/migrations'
 import { setTraktAutoSyncEnabled } from '../../src/db/settings'
+import { createTursoDatabase, type LibsqlClientLike } from '../../src/db/turso'
 import type { Deps } from '../../src/deps'
 import { buildConfigSegment } from '../../src/domain/install'
 import type { TraktSyncService } from '../../src/trakt/sync'
-import { createWorker, isWorkerPath, runScheduledTasks, type WorkerEnv } from '../../src/worker'
+import {
+  createWorker,
+  createWorkerDatabase,
+  createWorkerDeps,
+  isWorkerPath,
+  resolveWorkerBaseUrl,
+  runScheduledTasks,
+  type WorkerEnv,
+} from '../../src/worker'
 import { createTestContext } from '../helpers/context'
+import { createSimulatedD1 } from '../helpers/d1'
 
 describe('Workers entrypoint', () => {
   let cleanup: (() => Promise<void>) | undefined
@@ -24,7 +38,7 @@ describe('Workers entrypoint', () => {
     const env: WorkerEnv = {
       BASE_URL: 'https://traktio.example.workers.dev',
       APP_PASSWORD: 'test-password',
-      TURSO_DATABASE_URL: 'libsql://example.turso.io',
+      DB: {} as D1DatabaseLike,
       ASSETS: { fetch: assetsFetch },
     }
     const ctxWorker = { waitUntil: vi.fn() }
@@ -69,7 +83,7 @@ describe('Workers entrypoint', () => {
     await handler.scheduled({}, {
       BASE_URL: 'https://traktio.example.workers.dev',
       APP_PASSWORD: 'test-password',
-      TURSO_DATABASE_URL: 'libsql://example.turso.io',
+      DB: {} as D1DatabaseLike,
     }, { waitUntil })
     expect(waitUntil).toHaveBeenCalledTimes(1)
   })
@@ -91,7 +105,7 @@ describe('Workers entrypoint', () => {
     ), {
       BASE_URL: 'https://traktio.example.workers.dev',
       APP_PASSWORD: 'test-password',
-      TURSO_DATABASE_URL: 'libsql://example.turso.io',
+      DB: {} as D1DatabaseLike,
     }, { waitUntil })
 
     expect(response.status).toBe(200)
@@ -111,7 +125,7 @@ describe('Workers entrypoint', () => {
       await handler.scheduled({}, {
         BASE_URL: 'https://traktio.example.workers.dev',
         APP_PASSWORD: 'test-password',
-        TURSO_DATABASE_URL: 'libsql://example.turso.io',
+        DB: {} as D1DatabaseLike,
       }, { waitUntil })
       expect(waitUntil).toHaveBeenCalledTimes(1)
       await waitUntil.mock.calls[0]?.[0]
@@ -119,5 +133,98 @@ describe('Workers entrypoint', () => {
       console.error = originalError
     }
     expect(logged).toHaveLength(1)
+  })
+
+  it('derives the public base URL from the request unless a public BASE_URL is configured', () => {
+    expect(resolveWorkerBaseUrl(undefined, new URL('https://traktio.example.workers.dev/api/session')))
+      .toBe('https://traktio.example.workers.dev')
+    expect(resolveWorkerBaseUrl('http://localhost:7000', new URL('https://traktio.example.workers.dev/api/session')))
+      .toBe('https://traktio.example.workers.dev')
+    expect(resolveWorkerBaseUrl('https://track.example.com/', new URL('https://traktio.example.workers.dev/api/session')))
+      .toBe('https://track.example.com')
+    expect(resolveWorkerBaseUrl(' ', new URL('http://localhost:8787/api/session')))
+      .toBe('http://localhost:8787')
+  })
+
+  it('creates worker dependencies from the D1 binding and applies migrations on first use', async () => {
+    const sim = createSimulatedD1()
+    cleanup = async () => { sim.close() }
+    const handler = createWorker()
+    const env: WorkerEnv = {
+      APP_PASSWORD: 'test-password',
+      DB: sim,
+      TRAKTIO_PUBLIC: 'true',
+      TRAKT_CLIENT_ID: 'client-id',
+    }
+    const waitUntil = vi.fn()
+
+    const session = await handler.fetch(
+      new Request('https://traktio-d1.example.workers.dev/api/session'),
+      env,
+      { waitUntil },
+    )
+    expect(session.status).toBe(200)
+    expect(await session.json()).toMatchObject({ public: true, passwordRequired: false })
+
+    const status = await handler.fetch(
+      new Request('https://traktio-d1.example.workers.dev/api/trakt/status'),
+      env,
+      { waitUntil },
+    )
+    expect(status.status).toBe(200)
+    expect(await status.json()).toMatchObject({
+      callbackUrl: 'https://traktio-d1.example.workers.dev/api/trakt/callback',
+    })
+
+    const db = createD1Database(sim)
+    expect(await db.query('SELECT MAX(version) AS version FROM schema_migrations').get()).toEqual({
+      version: MIGRATIONS.at(-1)!.version,
+    })
+  })
+
+  it('hashes a plain APP_PASSWORD once with the Workers-friendly iteration count', async () => {
+    const sim = createSimulatedD1()
+    cleanup = async () => { sim.close() }
+
+    const deps = await createWorkerDeps({ APP_PASSWORD: 'test-password', DB: sim })
+
+    expect(deps.config.appPasswordHash?.startsWith('pbkdf2-sha256$10000$')).toBe(true)
+  })
+
+  it('uses D1 when the DB binding exists and falls back to Turso when it is absent', async () => {
+    const sim = createSimulatedD1()
+    const client = createClient({ url: 'file::memory:' })
+    cleanup = async () => {
+      client.close()
+      sim.close()
+    }
+    const createTurso = () => createTursoDatabase(
+      'libsql://example.turso.io',
+      'token',
+      client as unknown as LibsqlClientLike,
+    )
+
+    // The D1 binding wins even when Turso settings are also present.
+    const d1 = createWorkerDatabase({
+      DB: sim,
+      TURSO_DATABASE_URL: 'libsql://example.turso.io',
+      TURSO_AUTH_TOKEN: 'token',
+    }, () => {
+      throw new Error('Turso should not be created when the DB binding exists')
+    })
+    expect(d1.kind).toBe('d1')
+
+    const deps = await createWorkerDeps({
+      APP_PASSWORD: 'test-password',
+      TURSO_DATABASE_URL: 'libsql://example.turso.io',
+      TURSO_AUTH_TOKEN: 'token',
+    }, createTurso)
+    expect(deps.db.kind).toBe('libsql')
+    await migrate(deps.db)
+    expect(await deps.db.query('SELECT MAX(version) AS version FROM schema_migrations').get()).toEqual({
+      version: MIGRATIONS.at(-1)!.version,
+    })
+
+    expect(() => createWorkerDatabase({})).toThrow(/TURSO_DATABASE_URL/)
   })
 })

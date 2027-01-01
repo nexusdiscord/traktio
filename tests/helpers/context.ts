@@ -9,7 +9,7 @@ import type { Deps } from '../../src/deps'
 import { createAddonInterface } from '../../src/addon/handlers'
 
 export async function createTestContext(overrides: Partial<Deps> = {}) {
-  const db = openDatabase(':memory:')
+  const db = overrides.db ?? openDatabase(':memory:')
   await migrate(db)
   const config = await loadConfig({ BASE_URL: 'http://localhost:7000', APP_PASSWORD: 'test-password' })
   const metadata = createMetadataService(db, async () => null, {

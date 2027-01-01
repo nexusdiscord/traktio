@@ -1,0 +1,25 @@
+# Worker secrets for local development (`bun run dev:worker`) and for the
+# "Deploy to Cloudflare" button. Copy this file to .dev.vars and fill it in.
+# Never commit .dev.vars.
+#
+# Note: .env.example is for the Bun/Docker server. This file is for the
+# Cloudflare Worker, so it only lists Worker secrets.
+
+# Required: owner password for the dashboard and add-on link generation.
+# Pick a strong password. The empty default fails loudly instead of shipping
+# a well-known example password.
+APP_PASSWORD=
+
+# Required: random string used to sign the dashboard gate cookie.
+# Generate one with `openssl rand -hex 32`.
+SESSION_SECRET=
+
+# Optional integrations. Add them later in the Cloudflare dashboard
+# (Worker -> Settings -> Variables and Secrets) if you need them.
+# TMDB_API_KEY=
+# MDBLIST_API_KEY=
+# TRAKT_CLIENT_ID=
+#
+# Optional Turso alternative (only used when the D1 binding `DB` is absent):
+# TURSO_DATABASE_URL=
+# TURSO_AUTH_TOKEN=

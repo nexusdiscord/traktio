@@ -1,5 +1,20 @@
-# Copy to wrangler.toml and fill in Cloudflare/Turso settings.
-# Do not commit real secrets; use `wrangler secret put NAME` instead.
+# Alternative Wrangler configuration: Cloudflare Workers + Turso (libSQL).
+#
+# The default `wrangler.toml` in this repository deploys with Cloudflare D1
+# (free plan) and is what the "Deploy to Cloudflare" button uses.
+#
+# To use Turso instead:
+#   1. Create a Turso database and copy its URL and auth token.
+#   2. Replace `wrangler.toml` with this file (`Copy-Item wrangler.toml.example wrangler.toml`).
+#   3. Set TURSO_DATABASE_URL below (or in the Cloudflare dashboard) and run:
+#        bunx wrangler secret put TURSO_AUTH_TOKEN
+#        bunx wrangler secret put APP_PASSWORD
+#        bunx wrangler secret put SESSION_SECRET
+#        bun run deploy
+#
+# When the D1 binding `DB` is absent and TURSO_DATABASE_URL is set, the Worker
+# uses Turso. Secrets are never stored in this file.
+
 name = "traktio"
 main = "src/worker.ts"
 compatibility_date = "2026-12-22"
@@ -29,23 +44,7 @@ run_worker_first = [
 [triggers]
 crons = ["0 */6 * * *"]
 
-# Required Worker variables/secrets:
-# BASE_URL              e.g. https://traktio.example.workers.dev
-# APP_PASSWORD_HASH     preferred: `bun run hash-password <password> [iterations]`
-#                       (use fewer iterations, e.g. 10000, if unlock exceeds Free CPU)
-# APP_PASSWORD          alternative, hashed at runtime (may exceed Free CPU limit)
-# SESSION_SECRET        recommended random secret for gate cookies
-# TURSO_DATABASE_URL    libsql://... or https://...
-# TURSO_AUTH_TOKEN      Turso database token
-# TRAKTIO_PUBLIC        optional true/false
-# TZ                    optional IANA time zone
-# TMDB_API_KEY          optional
-# MDBLIST_API_KEY       optional
-# TRAKT_CLIENT_ID       optional
-#
-# Example:
-# [vars]
-# BASE_URL = "https://traktio.example.workers.dev"
-# TURSO_DATABASE_URL = "libsql://your-db.turso.io"
-# TRAKTIO_PUBLIC = "false"
-# TZ = "Asia/Jakarta"
+[vars]
+TURSO_DATABASE_URL = "libsql://your-database.turso.io"
+TRAKTIO_PUBLIC = "false"
+TZ = "Asia/Jakarta"

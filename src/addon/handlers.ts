@@ -1,13 +1,20 @@
 import { addonBuilder, type AddonInterface } from 'stremio-addon-sdk'
-import { recordEvent } from '../db/events'
+import type { BatchStatement } from '../db/database'
+import { eventStatement, type EventRecord } from '../db/events'
 import { getCustomCatalog } from '../db/catalogs'
-import { getMetaMarkRecord, setLibraryState } from '../db/library'
-import { getProgress, upsertProgress } from '../db/progress'
+import { getMetaMarkRecord, libraryStateStatement } from '../db/library'
+import { getProgress, progressUpsertStatement, pruneCompletedFromWatchlist } from '../db/progress'
 import { isWatchlistEnabled } from '../db/settings'
 import { findPrimaryTrackingIdByRawToken } from '../db/tokens'
 import type { Deps } from '../deps'
-import { applyLibraryEvent, expandPendingMark, type LibraryEvent } from '../domain/library'
-import { applyPlayerEvent, parseVideoId, type MediaType, type ProgressRow } from '../domain/progress'
+import {
+  expandPendingMark,
+  planLibraryEvent,
+  runLibraryCleanup,
+  type LibraryEvent,
+  type LibraryWritePlan,
+} from '../domain/library'
+import { applyPlayerEvent, parseVideoId, type MediaType } from '../domain/progress'
 import { enrichInBackground } from '../metadata/service'
 import { buildCustomCatalogResponse, buildWatchlistCatalogResponse } from './catalog'
 import { withSuppressedManifestWarnings } from './linterFilter'
@@ -90,35 +97,36 @@ export function createAddonInterface(deps: Deps): AddonInterface {
       const positionMs = parseMillis(extra.currentTime)
       const durationMs = parseMillis(extra.duration)
       const parsed = parseVideoId(args.id)
-      let progress: ProgressRow | null = null
-      await deps.db.transaction(async (tx) => {
-        await recordEvent(tx, {
-          tokenId,
-          resource: 'player',
-          action,
-          type,
-          metaId: parsed.metaId,
-          videoId: args.id,
-          positionMs,
-          durationMs,
-          createdAt: now,
-        })
-        progress = applyPlayerEvent(await getProgress(tx, tokenId, args.id), {
-          tokenId,
-          videoId: args.id,
-          type,
-          action,
-          positionMs,
-          durationMs,
-          now,
-          pendingMark: type === 'series'
-            ? await getMetaMarkRecord(tx, tokenId, parsed.metaId)
-            : null,
-        })
-        if (progress) {
-          await upsertProgress(tx, progress)
-        }
+      // D1 has no interactive transactions, so resolve every read first and
+      // commit the event row and the progress upsert together as one batch.
+      const event: EventRecord = {
+        tokenId,
+        resource: 'player',
+        action,
+        type,
+        metaId: parsed.metaId,
+        videoId: args.id,
+        positionMs,
+        durationMs,
+        createdAt: now,
+      }
+      const pendingMark = type === 'series'
+        ? await getMetaMarkRecord(deps.db, tokenId, parsed.metaId)
+        : null
+      const progress = applyPlayerEvent(await getProgress(deps.db, tokenId, args.id), {
+        tokenId,
+        videoId: args.id,
+        type,
+        action,
+        positionMs,
+        durationMs,
+        now,
+        pendingMark,
       })
+      const statements: BatchStatement[] = [eventStatement(event)]
+      if (progress) statements.push(progressUpsertStatement(progress))
+      await deps.db.batch(statements)
+      if (progress) await pruneCompletedFromWatchlist(deps.db, progress)
       scheduleBackground(deps, enrichInBackground(deps.metadata, args.type, parsed.metaId))
       return { success: true }
     } catch (error) {
@@ -154,11 +162,13 @@ export function createAddonInterface(deps: Deps): AddonInterface {
         videoIds,
         now,
       }
-      await deps.db.transaction(async (tx) => {
-        if (action === 'libraryAdd' || action === 'libraryRemove') {
-          await setLibraryState(tx, tokenId, args.id, action === 'libraryAdd', now)
-        }
-        await recordEvent(tx, {
+      // Collect every write into one batch: D1 rejects BEGIN/COMMIT and the
+      // library/progress writes must stay atomic with the raw event row.
+      const statements: BatchStatement[] = []
+      if (action === 'libraryAdd' || action === 'libraryRemove') {
+        statements.push(libraryStateStatement(tokenId, args.id, action === 'libraryAdd', now))
+      }
+      statements.push(eventStatement({
           tokenId,
           resource: 'library',
           action,
@@ -168,11 +178,14 @@ export function createAddonInterface(deps: Deps): AddonInterface {
           positionMs: null,
           durationMs: null,
           createdAt: now,
-        })
-        if (action === 'watched' || action === 'unwatched') {
-          await applyLibraryEvent({ ...deps, db: tx }, event, { deferMetadata: true })
-        }
-      })
+        }))
+      let plan: LibraryWritePlan | undefined
+      if (action === 'watched' || action === 'unwatched') {
+        plan = await planLibraryEvent(deps, event)
+        statements.push(...plan.statements)
+      }
+      await deps.db.batch(statements)
+      if (plan) await runLibraryCleanup(deps.db, plan)
       if ((action === 'watched' || action === 'unwatched') && type === 'series' && videoIds.length === 0) {
         scheduleBackground(deps, expandPendingMark(deps, args.id, now).catch((error) => {
           logHandlerError(deps, 'library', args.type, args.id, error)

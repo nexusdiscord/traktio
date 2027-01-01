@@ -1,4 +1,4 @@
-import type { Database } from './database'
+import type { BatchStatement, Database } from './database'
 
 export type CatalogType = 'movie' | 'series'
 
@@ -89,6 +89,18 @@ export async function createCustomCatalog(
   return (await getCustomCatalog(db, Number(info.lastInsertRowid)))!
 }
 
+export function setCatalogEnabledStatement(
+  tokenId: number,
+  id: number,
+  enabled: boolean,
+  now: string,
+): BatchStatement {
+  return {
+    sql: 'UPDATE custom_catalogs SET enabled = ?, updated_at = ? WHERE id = ? AND token_id = ?',
+    params: [enabled ? 1 : 0, now, id, tokenId],
+  }
+}
+
 export async function setCatalogEnabled(
   db: Database,
   tokenId: number,
@@ -96,21 +108,24 @@ export async function setCatalogEnabled(
   enabled: boolean,
   now: string,
 ): Promise<boolean> {
-  return (await db.query('UPDATE custom_catalogs SET enabled = ?, updated_at = ? WHERE id = ? AND token_id = ?')
-    .run(enabled ? 1 : 0, now, id, tokenId)).changes > 0
+  const statement = setCatalogEnabledStatement(tokenId, id, enabled, now)
+  return (await db.query(statement.sql).run(...(statement.params as unknown[]))).changes > 0
 }
 
 export async function reorderCatalogs(db: Database, tokenId: number, orderedIds: number[]): Promise<boolean> {
   const custom = orderedIds.filter((id) => id !== 0)
   const owned = new Set((await listCustomCatalogs(db, tokenId)).map((catalog) => catalog.id))
   if (custom.some((id) => !owned.has(id))) return false
-  await db.transaction(async (tx) => {
-    for (const [index, id] of orderedIds.entries()) {
-      if (id === 0) continue
-      await tx.query('UPDATE custom_catalogs SET position = ? WHERE id = ? AND token_id = ?')
-        .run(index, id, tokenId)
-    }
-  })
+  // One atomic batch instead of an interactive transaction, which D1 lacks.
+  const statements: BatchStatement[] = []
+  for (const [index, id] of orderedIds.entries()) {
+    if (id === 0) continue
+    statements.push({
+      sql: 'UPDATE custom_catalogs SET position = ? WHERE id = ? AND token_id = ?',
+      params: [index, id, tokenId],
+    })
+  }
+  await db.batch(statements)
   return true
 }
 
@@ -125,15 +140,9 @@ export async function renameCustomCatalog(
     .run(name, now, id, tokenId)).changes > 0
 }
 
-export async function deleteCustomCatalog(db: Database, tokenId: number, id: number): Promise<boolean> {
-  const owned = await db.query(
-    'SELECT 1 AS present FROM custom_catalogs WHERE id = ? AND token_id = ?',
-  ).get(id, tokenId)
-  if (!owned) return false
-
-  // Turso does not enforce foreign keys over remote connections, so delete the
-  // child rows explicitly instead of relying on ON DELETE CASCADE.
-  await db.batch([
+/** Statements that remove a catalog and its items without relying on foreign key cascades. */
+export function deleteCustomCatalogStatements(tokenId: number, id: number): BatchStatement[] {
+  return [
     {
       sql: `DELETE FROM custom_catalog_items WHERE catalog_id IN (
         SELECT id FROM custom_catalogs WHERE id = ? AND token_id = ?
@@ -141,7 +150,16 @@ export async function deleteCustomCatalog(db: Database, tokenId: number, id: num
       params: [id, tokenId],
     },
     { sql: 'DELETE FROM custom_catalogs WHERE id = ? AND token_id = ?', params: [id, tokenId] },
-  ])
+  ]
+}
+
+export async function deleteCustomCatalog(db: Database, tokenId: number, id: number): Promise<boolean> {
+  const owned = await db.query(
+    'SELECT 1 AS present FROM custom_catalogs WHERE id = ? AND token_id = ?',
+  ).get(id, tokenId)
+  if (!owned) return false
+
+  await db.batch(deleteCustomCatalogStatements(tokenId, id))
   return true
 }
 

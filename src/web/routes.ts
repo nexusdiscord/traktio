@@ -9,6 +9,7 @@ import {
   catalogContainsItem,
   createCustomCatalog,
   deleteCustomCatalog,
+  deleteCustomCatalogStatements,
   getCustomCatalog,
   listCatalogItems,
   listCustomCatalogs,
@@ -16,6 +17,7 @@ import {
   renameCustomCatalog,
   reorderCatalogs,
   setCatalogEnabled,
+  setCatalogEnabledStatement,
 } from '../db/catalogs'
 import { addToWatchlist, getCompletedMetaIds, isInWatchlist, isItemWatched, listWatchlistItems, pruneWatchedFromWatchlist, removeFromWatchlist } from '../db/watchlist'
 import { buildCalendarPayload } from '../domain/calendar'
@@ -416,9 +418,7 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
   router.post('/install', ownerGate, async (c) => {
     const now = deps.clock().toISOString()
     const token = generateToken()
-    await deps.db.transaction(async (tx) =>
-      regeneratePrimaryToken(tx, hashToken(token), now, token),
-    )
+    await regeneratePrimaryToken(deps.db, hashToken(token), now, token)
     return c.json({ installUrl: buildInstallUrl(deps.config.baseUrl, token) })
   })
 
@@ -649,12 +649,11 @@ export function createApiRouter(deps: Deps): Hono<AppEnv> {
       return c.json({ error: 'not found' }, 404)
     }
     const now = deps.clock().toISOString()
-    await deps.db.transaction(async (tx) => {
-      for (const id of parsed.data.ids) {
-        if (parsed.data.action === 'delete') await deleteCustomCatalog(tx, tokenId, id)
-        else await setCatalogEnabled(tx, tokenId, id, parsed.data.action === 'enable', now)
-      }
-    })
+    // A single batch keeps bulk edits atomic without interactive transactions.
+    const statements = parsed.data.ids.flatMap((id) => parsed.data.action === 'delete'
+      ? deleteCustomCatalogStatements(tokenId, id)
+      : [setCatalogEnabledStatement(tokenId, id, parsed.data.action === 'enable', now)])
+    await deps.db.batch(statements)
     return c.json({ catalogs: await listCustomCatalogs(deps.db, tokenId) })
   })
 

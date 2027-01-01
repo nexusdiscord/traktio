@@ -15,7 +15,7 @@ export interface SqlStatement<T = Record<string, unknown>> {
 }
 
 export interface Database {
-  readonly kind?: 'sqlite' | 'libsql'
+  readonly kind?: 'sqlite' | 'libsql' | 'd1'
   query<T = Record<string, unknown>>(sql: string): SqlStatement<T>
   run(sql: string, ...params: unknown[]): Promise<RunResult>
   exec(sql: string): Promise<void>
