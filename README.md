@@ -15,7 +15,7 @@ Traktio is a self-hosted Stremio add-on and web dashboard for tracking playback 
 
 ## Requirements
 
-- [Bun](https://bun.sh/) 1.4.3 or newer, or Docker with Docker Compose.
+- [Bun](https://bun.sh/) 1.5.0 or newer, or Docker with Docker Compose.
 - A public HTTPS URL for an internet-facing deployment.
 - For the Cloudflare deployment: a free Cloudflare account and a GitHub account (the Deploy button clones the repository for you).
 
@@ -112,7 +112,7 @@ The first request after deployment applies all SQL migrations to D1 in one atomi
 
 ### Deploy from the CLI with Wrangler
 
-Prerequisites: a free Cloudflare account and [Bun](https://bun.sh/) 1.4.3 or newer.
+Prerequisites: a free Cloudflare account and [Bun](https://bun.sh/) 1.5.0 or newer.
 
 ```sh
 bun install --frozen-lockfile

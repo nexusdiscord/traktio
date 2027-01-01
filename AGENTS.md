@@ -6,7 +6,7 @@ The backend is in `src/`: `domain/` contains core rules, `db/` contains SQLite a
 
 ## Build, Test, and Development Commands
 
-Use Bun 1.4.3 or newer and install with `bun install --frozen-lockfile`.
+Use Bun 1.5.0 or newer and install with `bun install --frozen-lockfile`.
 
 - `bun run dev` starts the backend with hot reload.
 - `bun run dev:web` starts the Vite dashboard and proxies API requests to the local backend.

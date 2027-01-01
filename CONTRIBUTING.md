@@ -4,7 +4,7 @@ Thanks for helping improve Traktio. Please use English for issues, pull requests
 
 ## Development setup
 
-Use Bun 1.4.3 or newer:
+Use Bun 1.5.0 or newer:
 
 ```sh
 bun install --frozen-lockfile
