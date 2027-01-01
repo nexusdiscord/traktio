@@ -4,18 +4,24 @@ Traktio is a self-hosted Stremio add-on and web dashboard for tracking playback 
 
 ## Features
 
-- Track movies and TV series from Stremio.
-- View in-progress titles, playback progress, and full watch history in the dashboard.
-- See episode previews, upcoming air dates, and episode details when metadata is available.
+- Track movies and TV series from Stremio, including playback progress, watched states, and library events.
+- Dashboard with continue watching, up next, playback progress, and full watch history.
+- Watchlist and a release calendar for followed series.
+- Watch statistics with All time, This year, and This month filters.
+- Mark whole titles or individual episodes as watched or unwatched.
+- Title details with cast, directors and creators, similar titles, trailers, and episode previews when metadata is available.
+- Ratings and aggregated scores from TMDB and MDBList when those integrations are configured.
+- Search for movies, series, and people (requires a TMDB API key).
+- Custom Stremio catalogs, including MDBList playlist import (requires an MDBList API key), plus a built-in watchlist catalog.
 - Optionally import watched history and paused playback from Trakt.tv. Sync is one-way: Trakt.tv to Traktio.
 - Protect the dashboard with an owner password or make it public.
-- Run locally with Bun or Docker Compose, or deploy to Cloudflare Workers with a Cloudflare D1 database on the free plans.
+- Run locally with Bun or Docker Compose, or deploy to Cloudflare Workers with Cloudflare D1 or Turso on the free plans.
 
 ## Requirements
 
 - [Bun](https://bun.sh/) 1.5.0 or newer, or Docker with Docker Compose.
 - A public HTTPS URL for an internet-facing deployment.
-- For the Cloudflare deployment: a free Cloudflare account and a GitHub account (the Deploy button clones the repository for you).
+- For the Cloudflare deployment: a free Cloudflare account and a GitHub account (fork the repository, or let the Deploy button copy it into your account).
 
 ## Quick start with Bun
 
@@ -55,21 +61,21 @@ bun run dev:web
 
 ### TMDB
 
-Set `TMDB_API_KEY` in `.env`, or add a TMDB API key in **Configure → TMDB ratings**, to enable movie, series, and episode ratings plus TV episode artwork, air-date, and movie artwork enrichment. A key saved in Configure overrides the environment variable and applies without restarting Traktio. Without a key, Traktio uses available Cinemeta metadata and hides unavailable ratings.
+Set `TMDB_API_KEY` in `.env`, or add a TMDB API key in **Settings → Ratings → TMDB**, to enable movie, series, and episode ratings plus TV episode artwork, air-date, and movie artwork enrichment. A TMDB key is also required for search, title credits, similar titles, trailers, and person/company pages. A key saved in Settings overrides the environment variable and applies without restarting Traktio. Without a key, Traktio uses available Cinemeta metadata and hides unavailable ratings.
 
 ### MDBList
 
-Set `MDBLIST_API_KEY` in `.env`, or add an MDBList API key in **Configure → MDBList ratings**, to show aggregated IMDb, TMDB, Rotten Tomatoes, Metacritic, Trakt, and Letterboxd scores in the title detail dialog. Episode rows show the average of the available TMDB and IMDb episode ratings. A key saved in Configure overrides the environment variable and applies without restarting Traktio.
+Set `MDBLIST_API_KEY` in `.env`, or add an MDBList API key in **Settings → Ratings → MDBList**, to show aggregated IMDb, TMDB, Rotten Tomatoes, Metacritic, Trakt, and Letterboxd scores in the title detail dialog. Episode rows show the average of the available TMDB and IMDb episode ratings. The MDBList key is also required to import an MDBList playlist into a custom catalog. A key saved in Settings overrides the environment variable and applies without restarting Traktio.
 
 ### Trakt.tv
 
-Create an API application on [Trakt](https://trakt.tv/oauth/applications) and set its Client ID as `TRAKT_CLIENT_ID` in `.env`. Register `${BASE_URL}/api/trakt/callback` as the application's redirect URI, then restart Traktio.
+Create an API application on [Trakt](https://trakt.tv/oauth/applications) and set its Client ID as `TRAKT_CLIENT_ID` in `.env` (or as a Worker secret on Cloudflare). Register `${BASE_URL}/api/trakt/callback` as the application's redirect URI, then restart Traktio.
 
-In **Configure**, choose **Connect Trakt account** and authorize access. Traktio imports watched movies and episodes plus active playback progress. It syncs on server startup, every six hours, and when you select **Sync now**. Traktio does not send local activity back to Trakt.tv.
+In **Settings**, choose **Connect Trakt account** and authorize access. Traktio imports watched movies and episodes plus active playback progress. It syncs on server startup, every six hours, and when you select **Sync now**. Traktio does not send local activity back to Trakt.tv.
 
 ## Run with Docker Compose
 
-Create `.env` from `.env.example`, set `BASE_URL` to the public URL, and set a strong `APP_PASSWORD`. Set `TRAKTIO_PUBLIC=false` to password-protect the dashboard or `true` to make it public. Add the optional TMDB and Trakt credentials if needed.
+Create `.env` from `.env.example`, set `BASE_URL` to the public URL, and set a strong `APP_PASSWORD`. Set `TRAKTIO_PUBLIC=false` to password-protect the dashboard or `true` to make it public. Add the optional TMDB, MDBList, and Trakt credentials if needed.
 
 Build and start the service:
 
@@ -107,7 +113,7 @@ Traktio runs on the Cloudflare Workers Free plan with a Cloudflare D1 database b
    Optional integrations can be left empty; add them later in the Cloudflare dashboard under your Worker's **Settings → Variables and Secrets**.
 5. Select **Deploy** and wait for the build to finish.
 6. Open `https://<your-worker>.<your-subdomain>.workers.dev`. `GET /healthz` should return `{"ok":true}`.
-7. Go to `/configure`, enter the owner password, select **Generate add-on link**, then **Install in Stremio**.
+7. Go to `/configure` (**Settings**), enter the owner password, select **Generate add-on link**, then **Install in Stremio**.
 
 The first request after deployment applies all SQL migrations to D1 in one atomic batch, tracked in the `schema_migrations` table. `BASE_URL` is optional on Workers: add-on links and the Trakt OAuth callback use the request origin, so `workers.dev` URLs and custom domains work without extra configuration. To force a different public URL, add `BASE_URL` as a Worker variable (not a secret) in the dashboard or under `[vars]` in `wrangler.toml`.
 
@@ -144,7 +150,7 @@ When `APP_PASSWORD_HASH` is set it takes precedence over `APP_PASSWORD`. The has
 
 ### Alternative database: Turso (libSQL)
 
-Turso is still supported for Workers and can be used instead of D1 on Turso's free tier. The Worker picks the database automatically: a D1 binding named `DB` takes precedence; when it is absent, `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` select Turso. The Deploy to Cloudflare button uses the committed [`wrangler.toml`](wrangler.toml) and therefore provisions D1; for Turso, deploy from the CLI.
+Turso (libSQL) is supported for Workers as an alternative to D1 on Turso's free tier. The Worker picks the database automatically: a D1 binding named `DB` takes precedence; when it is absent, `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` select Turso. The Deploy to Cloudflare button uses the committed [`wrangler.toml`](wrangler.toml) and therefore provisions D1; for Turso, deploy from the CLI.
 
 1. Create a Turso database and note its URL and auth token.
 2. Replace the D1 configuration with the Turso template:
@@ -161,7 +167,7 @@ Turso is still supported for Workers and can be used instead of D1 on Turso's fr
    bunx wrangler secret put SESSION_SECRET
    bun run deploy
    ```
-4. Open `/healthz` and `/configure` as above. Migrations run automatically on the first request and are tracked in `schema_migrations`, exactly like D1.
+4. Open `/healthz` and `/configure` (**Settings**) as above. Migrations run automatically on the first request and are tracked in `schema_migrations`, exactly like D1.
 
 The Worker uses the Turso (libSQL) adapter for this mode, with the same schema and features. Turso's own free-plan limits apply to the database; the D1 limits listed below do not. [`wrangler.toml.example`](wrangler.toml.example) is a template you copy over `wrangler.toml` — Wrangler does not read it automatically.
 
@@ -195,7 +201,7 @@ bunx wrangler d1 export traktio-db --remote --output=traktio-backup.sql
 ## Install the Stremio add-on
 
 1. Open your Traktio URL.
-2. Go to **Configure**, enter `APP_PASSWORD`, and choose **Generate add-on link**.
+2. Go to **Settings** (`/configure`), enter `APP_PASSWORD`, and choose **Generate add-on link**.
 3. Select **Install in Stremio**. If the button does not open Stremio, copy the tokenized install URL and add it through Stremio's add-on page.
 4. Play a movie or episode in Stremio. Open `/dashboard` to review the tracked progress and activity.
 
@@ -206,11 +212,11 @@ Regenerating the add-on token invalidates the old URL. Install the new URL on ea
 | Variable | Required | Description |
 | --- | --- | --- |
 | `BASE_URL` | Yes for Bun/Docker; optional on Workers | Public URL used to generate add-on links and the Trakt OAuth callback. On Workers it defaults to the request origin. |
-| `APP_PASSWORD` | Yes | Owner password for add-on link generation and private dashboard access. |
+| `APP_PASSWORD` | Yes (or set `APP_PASSWORD_HASH`) | Owner password for add-on link generation and private dashboard access. |
 | `APP_PASSWORD_HASH` | No | Precomputed PBKDF2 hash from `bun run hash-password`; alternative to `APP_PASSWORD`. |
 | `SESSION_SECRET` | No | Optional secret used to sign the dashboard gate cookie. |
 | `PORT` | No | Server port. Defaults to `7000`. |
-| `DATABASE_PATH` | No | SQLite database path for Bun/Docker. Defaults to `./data/traktio.db`. Ignored on Workers, which use the `DB` D1 binding. |
+| `DATABASE_PATH` | No | SQLite database path for Bun/Docker. Defaults to `./data/traktio.db`. Ignored on Workers, which use the `DB` D1 binding or Turso instead. |
 | `TURSO_DATABASE_URL` | No | Turso (libSQL) URL for the Workers alternative database. Used only when the D1 binding `DB` is absent. |
 | `TURSO_AUTH_TOKEN` | No | Turso database auth token. Store as a Worker secret, never in `wrangler.toml`. |
 | `TRAKTIO_PUBLIC` | No | Set to `true` to allow public dashboard access; defaults to `false`. |
@@ -228,10 +234,10 @@ On Cloudflare Workers the database comes from the `DB` D1 binding in [`wrangler.
 
 - Traktio starts tracking after the add-on is installed; it does not import older Stremio history.
 - Trakt imports are matched by IMDb ID. Removing an item from Trakt does not erase its local Traktio history.
-- OAuth access and refresh tokens are stored in the SQLite or D1 database. Protect the database volume (or the Cloudflare account and D1 database) and its backups.
+- OAuth access and refresh tokens are stored in the SQLite, D1, or Turso database. Protect the database volume (or your Cloudflare/Turso account and database) and its backups.
 - The add-on URL contains a tracking token. Anyone with the URL can submit activity to that Traktio account; do not share it publicly.
 - Token hashes, rather than raw add-on tokens, are stored in the database.
-- When `TRAKTIO_PUBLIC=true`, anyone can view the dashboard. Use `false` to require the owner password.
+- When `TRAKTIO_PUBLIC=true`, anyone can view the dashboard; owner-only settings still require the owner password. Use `false` to require the owner password for the dashboard too.
 - Metadata and images may be provided by Cinemeta, TMDB, and MDBList and are subject to their availability and terms.
 - Version 1 tracks movies and TV series.
 
@@ -244,7 +250,7 @@ bun run typecheck
 bun run build
 ```
 
-Database schema changes belong in a new numbered migration under `src/db/migrations/`.
+Database schema changes belong in a new numbered migration under `src/db/migrations/`; run `bun run generate:migrations` to regenerate the embedded migration list.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and pull request guidelines. Security issues should be reported privately as described in [SECURITY.md](SECURITY.md).
 
