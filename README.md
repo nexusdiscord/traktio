@@ -98,15 +98,18 @@ Traktio runs on the Cloudflare Workers Free plan with a Cloudflare D1 database b
 
 ### One-click deploy with the button
 
-1. Click **Deploy to Cloudflare** and authorize GitHub and Cloudflare. Cloudflare clones this repository into your own GitHub account, then opens a setup page.
-2. Keep the detected build command (`bun run build`) and deploy command (`bun run deploy`). Cloudflare provisions the Worker, the `traktio-db` D1 database bound as `DB`, the static assets, and the six-hour Cron Trigger from [`wrangler.toml`](wrangler.toml). No database ID or manual D1 setup is required.
-3. On the setup page fill in the two required secrets:
+1. **Fork this repository first** (recommended): choose **Fork** on GitHub so the deployment has its own copy in your account and you can pull future updates. Then open the deploy page for your fork by replacing `<your-github-username>` in this URL:
+   `https://deploy.workers.cloudflare.com/?url=https://github.com/<your-github-username>/traktio`
+   If you skip the fork, clicking the **Deploy to Cloudflare** button above still works: Cloudflare copies the upstream repository into your GitHub account automatically.
+2. Authorize GitHub and Cloudflare. Cloudflare opens the setup page for the repository.
+3. Keep the detected build command (`bun run build`) and deploy command (`bun run deploy`). Cloudflare provisions the Worker, the `traktio-db` D1 database bound as `DB`, the static assets, and the six-hour Cron Trigger from [`wrangler.toml`](wrangler.toml). No database ID or manual D1 setup is required.
+4. On the setup page fill in the two required secrets:
    - `APP_PASSWORD` — a strong owner password for the dashboard and add-on links.
    - `SESSION_SECRET` — any long random string, for example from `openssl rand -hex 32`.
    Optional integrations can be left empty; add them later in the Cloudflare dashboard under your Worker's **Settings → Variables and Secrets**.
-4. Select **Deploy** and wait for the build to finish.
-5. Open `https://<your-worker>.<your-subdomain>.workers.dev`. `GET /healthz` should return `{"ok":true}`.
-6. Go to `/configure`, enter the owner password, select **Generate add-on link**, then **Install in Stremio**.
+5. Select **Deploy** and wait for the build to finish.
+6. Open `https://<your-worker>.<your-subdomain>.workers.dev`. `GET /healthz` should return `{"ok":true}`.
+7. Go to `/configure`, enter the owner password, select **Generate add-on link**, then **Install in Stremio**.
 
 The first request after deployment applies all SQL migrations to D1 in one atomic batch, tracked in the `schema_migrations` table. `BASE_URL` is optional on Workers: add-on links and the Trakt OAuth callback use the request origin, so `workers.dev` URLs and custom domains work without extra configuration. To force a different public URL, add `BASE_URL` as a Worker variable (not a secret) in the dashboard or under `[vars]` in `wrangler.toml`.
 
