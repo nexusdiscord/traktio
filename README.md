@@ -1,7 +1,5 @@
 # Traktio
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/nexusdiscord/traktio)
-
 Traktio is a self-hosted Stremio add-on and web dashboard for tracking playback progress. It records activity from Stremio and can import watched history and active playback progress from Trakt.tv.
 
 ## Features
